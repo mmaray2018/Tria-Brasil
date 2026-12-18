@@ -19,6 +19,9 @@ import { Profile, SafetyReview } from '../types';
 interface SwipeDeckProps {
   profiles: Profile[];
   reviews: SafetyReview[];
+  hasRealProfiles: boolean;
+  showingExample: boolean;
+  onToggleExample: (show: boolean) => void;
   canUndo: boolean;
   onSwipe: (profile: Profile, direction: 'left' | 'right' | 'super') => void;
   onUndo: () => void;
@@ -31,6 +34,9 @@ interface SwipeDeckProps {
 export const SwipeDeck: React.FC<SwipeDeckProps> = ({
   profiles,
   reviews,
+  hasRealProfiles,
+  showingExample,
+  onToggleExample,
   canUndo,
   onSwipe,
   onUndo,
@@ -136,11 +142,14 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
           </div>
           <div className="space-y-2">
             <h2 className="font-display text-2xl font-bold text-white">
-              Você explorou todos os perfis deste filtro
+              {hasRealProfiles
+                ? 'Você explorou todos os perfis deste filtro'
+                : 'Ainda não há perfis reais nesta região'}
             </h2>
             <p className="text-sm text-zinc-400 max-w-md mx-auto">
-              Ajuste o estado, aumente o raio em km ou recarregue o baralho para revisar perfis
-              que você passou.
+              {hasRealProfiles
+                ? 'Ajuste o estado, aumente o raio em km ou recarregue o baralho para revisar perfis que você passou.'
+                : 'Para manter total credibilidade, não exibimos perfis falsos. Você pode ajustar os filtros ou abrir 1 perfil de exemplo para ver como o baralho funciona.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -151,13 +160,23 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
             >
               Ajustar filtros
             </button>
-            <button
-              type="button"
-              onClick={onResetDeck}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] text-white text-sm font-semibold transition-colors cursor-pointer"
-            >
-              Recarregar perfis
-            </button>
+            {hasRealProfiles ? (
+              <button
+                type="button"
+                onClick={onResetDeck}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] text-white text-sm font-semibold transition-colors cursor-pointer"
+              >
+                Recarregar perfis
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onToggleExample(true)}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] text-white text-sm font-semibold transition-colors cursor-pointer"
+              >
+                Ver 1 perfil de exemplo
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -233,6 +252,21 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
 
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24 md:py-8">
+      {showingExample && currentProfile.isExample && (
+        <div className="mb-5 p-3.5 rounded-xl bg-[#161922] border border-amber-400/25 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <span className="text-zinc-200">
+            Visualizando <strong className="text-amber-300">1 perfil de exemplo</strong> para
+            demonstrar o layout e as avaliações de segurança.
+          </span>
+          <button
+            type="button"
+            onClick={() => onToggleExample(false)}
+            className="text-zinc-300 hover:text-white underline underline-offset-4 cursor-pointer whitespace-nowrap"
+          >
+            Fechar exemplo
+          </button>
+        </div>
+      )}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left / Center: Tinder-style Swipe Card + Action Controls */}
         <div className="lg:col-span-5 flex flex-col items-center">
@@ -286,10 +320,15 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
 
               {/* Card Bottom Content (Zero-Pill Metadata) */}
               <div className="absolute bottom-0 left-0 right-0 p-5 sm:p-6 pointer-events-none space-y-2.5">
+                {currentProfile.isExample && (
+                  <p className="text-[11px] font-semibold text-amber-300">
+                    Perfil de exemplo · apenas demonstração visual
+                  </p>
+                )}
                 <div className="flex items-center justify-between gap-3 text-xs font-medium text-zinc-200">
                   <span className="inline-flex items-center gap-1.5 text-emerald-400">
                     <ShieldCheck className="w-4 h-4 shrink-0" />
-                    <span>Verificado +55</span>
+                    <span>{currentProfile.isExample ? 'Exemplo verificado' : 'Verificado +55'}</span>
                   </span>
                   <span className="inline-flex items-center gap-1.5 font-mono-num text-white">
                     <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />

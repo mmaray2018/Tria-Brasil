@@ -5,9 +5,12 @@ import { Header } from './components/Header';
 import { MatchesChat } from './components/MatchesChat';
 import { MatchModal } from './components/MatchModal';
 import { MyProfile } from './components/MyProfile';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { SafetyReviews } from './components/SafetyReviews';
 import { SwipeDeck } from './components/SwipeDeck';
 import {
+  EXAMPLE_PROFILE,
+  EXAMPLE_REVIEW,
   getSmartReply,
   INITIAL_PROFILES,
   INITIAL_REVIEWS,
@@ -34,10 +37,10 @@ import {
 
 const STORAGE_KEYS = {
   session: 'tria_br_session_v1',
-  swiped: 'tria_br_swiped_v1',
-  blocked: 'tria_br_blocked_v1',
-  matches: 'tria_br_matches_v1',
-  reviews: 'tria_br_reviews_v1',
+  swiped: 'tria_br_swiped_v2',
+  blocked: 'tria_br_blocked_v2',
+  matches: 'tria_br_matches_v2',
+  reviews: 'tria_br_reviews_v2',
   filters: 'tria_br_filters_v1',
 };
 
@@ -85,6 +88,8 @@ export default function App() {
   const [justMatchedProfile, setJustMatchedProfile] = useState<Profile | null>(null);
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
   const [reviewTargetId, setReviewTargetId] = useState<string | null>(null);
+  const [showExamplePreview, setShowExamplePreview] = useState(false);
+  const [exampleNotice, setExampleNotice] = useState<string | null>(null);
 
   useEffect(() => {
     window.localStorage.setItem(STORAGE_KEYS.session, JSON.stringify(session));
@@ -119,8 +124,8 @@ export default function App() {
         fetchReviewsFromSupabase(),
       ]);
       if (!active) return;
-      if (dbProfiles && dbProfiles.length > 0) setRemoteProfiles(dbProfiles);
-      if (dbReviews && dbReviews.length > 0) setReviews(dbReviews);
+      if (dbProfiles !== null) setRemoteProfiles(dbProfiles);
+      if (dbReviews !== null) setReviews(dbReviews);
     })();
     return () => {
       active = false;
@@ -175,6 +180,7 @@ export default function App() {
 
   const deckProfiles = useMemo(() => {
     return enrichedProfiles.filter((p) => {
+      if (session && p.id === session.id) return false;
       if (swipedIds.includes(p.id) || blockedIds.includes(p.id)) return false;
       if (filters.state !== 'ALL' && p.state !== filters.state) return false;
       if (
@@ -188,7 +194,17 @@ export default function App() {
       if (p.safety.overall < filters.minRating) return false;
       return true;
     });
-  }, [enrichedProfiles, swipedIds, blockedIds, filters]);
+  }, [enrichedProfiles, session, swipedIds, blockedIds, filters]);
+
+  const activeDeckProfiles =
+    deckProfiles.length > 0
+      ? deckProfiles
+      : showExamplePreview
+        ? [EXAMPLE_PROFILE]
+        : [];
+  const activeDeckReviews =
+    deckProfiles.length > 0 || !showExamplePreview ? reviews : [EXAMPLE_REVIEW];
+  const hasRealProfiles = enrichedProfiles.some((p) => !session || p.id !== session.id);
 
   const unreadMatchesCount = useMemo(
     () => matches.reduce((sum, m) => sum + m.unreadCount, 0),
@@ -204,6 +220,17 @@ export default function App() {
   };
 
   const handleSwipe = (profile: Profile, direction: 'left' | 'right' | 'super') => {
+    if (profile.isExample) {
+      setShowExamplePreview(false);
+      setExampleNotice(
+        direction === 'left'
+          ? 'Exemplo fechado. Assim que perfis reais entrarem, aparecerão aqui.'
+          : 'É assim que funciona um match real — quando houver perfis na sua região, o chat abrirá aqui.'
+      );
+      window.setTimeout(() => setExampleNotice(null), 4200);
+      return;
+    }
+
     setSwipedIds((prev) => (prev.includes(profile.id) ? prev : [...prev, profile.id]));
     if (isSupabaseConfigured && session) {
       void recordSwipeInSupabase(session.id, profile.id, direction);
@@ -398,8 +425,11 @@ export default function App() {
         <main>
           {activeTab === 'discover' && (
             <SwipeDeck
-              profiles={deckProfiles}
-              reviews={reviews}
+              profiles={activeDeckProfiles}
+              reviews={activeDeckReviews}
+              hasRealProfiles={hasRealProfiles}
+              showingExample={deckProfiles.length === 0 && showExamplePreview}
+              onToggleExample={setShowExamplePreview}
               canUndo={swipedIds.length > 0}
               onSwipe={handleSwipe}
               onUndo={handleUndo}
@@ -455,6 +485,17 @@ export default function App() {
           )}
         </main>
       )}
+
+      {exampleNotice && (
+        <div
+          role="status"
+          className="fixed bottom-16 md:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-md w-[calc(100%-2rem)] p-3.5 rounded-xl bg-[#181B23] border border-white/15 text-xs text-zinc-100 text-center shadow-2xl"
+        >
+          {exampleNotice}
+        </div>
+      )}
+
+      <OfflineIndicator />
 
       <FilterModal
         isOpen={filterModalOpen}

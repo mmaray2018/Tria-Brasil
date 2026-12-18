@@ -138,13 +138,20 @@ export const SafetyReviews: React.FC<SafetyReviewsProps> = ({
                   id="rev-target"
                   value={targetId}
                   onChange={(e) => setTargetId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] text-white text-sm focus:outline-none"
+                  disabled={profiles.length === 0}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] disabled:opacity-50 text-white text-sm focus:outline-none"
                 >
-                  {profiles.map((p) => (
-                    <option key={p.id} value={p.id} className="bg-[#12141A]">
-                      {p.name} ({p.city}, {p.state})
+                  {profiles.length === 0 ? (
+                    <option value="" className="bg-[#12141A]">
+                      Nenhum perfil real disponível ainda
                     </option>
-                  ))}
+                  ) : (
+                    profiles.map((p) => (
+                      <option key={p.id} value={p.id} className="bg-[#12141A]">
+                        {p.name} ({p.city}, {p.state})
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
 
@@ -196,7 +203,7 @@ export const SafetyReviews: React.FC<SafetyReviewsProps> = ({
 
               <button
                 type="submit"
-                disabled={!comment.trim()}
+                disabled={!comment.trim() || !targetId || profiles.length === 0}
                 className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] disabled:bg-[#232630] disabled:text-zinc-500 text-white font-semibold text-sm transition-colors cursor-pointer"
               >
                 Publicar avaliação verificada
@@ -242,7 +249,17 @@ export const SafetyReviews: React.FC<SafetyReviewsProps> = ({
           </div>
 
           <div className="space-y-4">
-            {filteredReviews.map((rev) => {
+            {filteredReviews.length === 0 ? (
+              <div className="p-8 rounded-2xl bg-[#12141A] border border-white/[0.08] text-center space-y-2">
+                <p className="font-display text-base font-semibold text-white">
+                  Nenhuma avaliação real registrada ainda
+                </p>
+                <p className="text-xs sm:text-sm text-zinc-400 max-w-md mx-auto">
+                  Assim que houver interações reais na comunidade, as notas de consentimento,
+                  fidelidade às fotos e discrição aparecerão aqui.
+                </p>
+              </div>
+            ) : filteredReviews.map((rev) => {
               const avg = (
                 (rev.consentScore + rev.photoAccuracyScore + rev.discretionScore) /
                 3

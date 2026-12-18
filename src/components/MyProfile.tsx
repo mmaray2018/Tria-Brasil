@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { BRAZIL_CITIES, DYNAMIC_OPTIONS } from '../data/brazilData';
 import { ProfileType, UserSession } from '../types';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface MyProfileProps {
   session: UserSession;
@@ -171,6 +172,7 @@ export const MyProfile: React.FC<MyProfileProps> = ({
 
           <div className="p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-3">
             <h3 className="font-display text-sm font-bold text-white">Conta e Sessão</h3>
+            <PWAInstallButton variant="full" />
             <button
               type="button"
               onClick={onLogout}
@@ -185,7 +187,7 @@ export const MyProfile: React.FC<MyProfileProps> = ({
               className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-transparent hover:bg-white/[0.04] border border-white/[0.08] text-zinc-400 text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>Restaurar baralho e matches iniciais</span>
+              <span>Restaurar filtros e histórico local</span>
             </button>
           </div>
         </div>

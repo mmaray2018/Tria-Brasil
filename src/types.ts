@@ -57,6 +57,7 @@ export interface Profile {
   hosting: string;
   safety: SafetyMetrics;
   likesYou: boolean;
+  isExample?: boolean;
 }
 
 export interface UserSession {

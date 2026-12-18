@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { BRAZIL_CITIES, DYNAMIC_OPTIONS, HERO_IMAGE_URL } from '../data/brazilData';
 import { AuthMethod, ProfileType, UserSession } from '../types';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface AuthEntryProps {
   onCompleteLogin: (session: UserSession) => void;
@@ -583,7 +584,8 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({ onCompleteLogin }) => {
                 )}
               </div>
 
-              <div className="mt-6 pt-5 border-t border-white/[0.08]">
+              <div className="mt-6 pt-5 border-t border-white/[0.08] space-y-3">
+                <PWAInstallButton variant="full" />
                 <p className="text-[11px] text-zinc-500 leading-relaxed">
                   Uso exclusivo para maiores de 18 anos em todo o território brasileiro.
                   Privacidade, sigilo e controle de visibilidade ativos desde o primeiro acesso.

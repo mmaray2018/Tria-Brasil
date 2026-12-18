@@ -110,7 +110,8 @@ export async function fetchProfilesFromSupabase(): Promise<Profile[] | null> {
       supabase.from('profile_safety_scores').select('*'),
     ]);
 
-    if (error || !data || data.length === 0) return null;
+    if (error || !data) return null;
+    if (data.length === 0) return [];
 
     const scoreMap = new Map<
       string,
@@ -131,11 +132,11 @@ export async function fetchProfilesFromSupabase(): Promise<Profile[] | null> {
     return data.map((row) => {
       const id = String(row.id);
       const safety = scoreMap.get(id) ?? {
-        overall: 4.9,
-        consent: 5.0,
-        photoAccuracy: 4.9,
-        discretion: 4.9,
-        totalReviews: 1,
+        overall: 0,
+        consent: 0,
+        photoAccuracy: 0,
+        discretion: 0,
+        totalReviews: 0,
       };
       return {
         id,
@@ -175,7 +176,8 @@ export async function fetchReviewsFromSupabase(): Promise<SafetyReview[] | null>
       .order('created_at', { ascending: false })
       .limit(60);
 
-    if (error || !data || data.length === 0) return null;
+    if (error || !data) return null;
+    if (data.length === 0) return [];
 
     return data.map((row) => {
       const targetName =

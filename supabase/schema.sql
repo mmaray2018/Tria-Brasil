@@ -109,10 +109,10 @@ create or replace view public.profile_safety_scores
 with (security_invoker = true) as
 select
   p.id as profile_id,
-  round(coalesce(avg(r.consent_score), 5.0)::numeric, 1) as consent_score,
-  round(coalesce(avg(r.photo_accuracy_score), 5.0)::numeric, 1) as photo_accuracy_score,
-  round(coalesce(avg(r.discretion_score), 5.0)::numeric, 1) as discretion_score,
-  round(coalesce(avg((r.consent_score + r.photo_accuracy_score + r.discretion_score) / 3.0), 5.0)::numeric, 1) as overall_score,
+  round(coalesce(avg(r.consent_score), 0.0)::numeric, 1) as consent_score,
+  round(coalesce(avg(r.photo_accuracy_score), 0.0)::numeric, 1) as photo_accuracy_score,
+  round(coalesce(avg(r.discretion_score), 0.0)::numeric, 1) as discretion_score,
+  round(coalesce(avg((r.consent_score + r.photo_accuracy_score + r.discretion_score) / 3.0), 0.0)::numeric, 1) as overall_score,
   count(r.id)::integer as total_reviews
 from public.profiles p
 left join public.safety_reviews r on r.target_profile_id = p.id
@@ -309,130 +309,8 @@ begin
 exception when duplicate_object then null;
 end $$;
 
--- 12. Dados iniciais verificados (Brasil)
-insert into public.profiles (
-  id, name, ages, type, city, state, ddd, distance_km, image_url,
-  discreet_mode, verified_phone, verified_selfie, verified_age_18,
-  headline, bio, looking_for, dynamics, boundaries, hosting, likes_you
-) values
-(
-  'prof_sp_01', 'Camila & Rafael', '28 e 31', 'Casal H+M', 'São Paulo', 'SP', '11', 4,
-  '/src/assets/images/profile_casal_sp_1797608662333.jpg',
-  false, true, true, true,
-  'Pinheiros · Química real, drinks antes e liberdade total',
-  'Juntos há 4 anos, buscamos uma mulher ou pessoa não-binária para noites intensas em São Paulo, sem pressa e com respeito absoluto.',
-  array['Mulher Single', 'Pessoa Não-Binária'],
-  array['Menage Feminino (H+M+M)', 'Encontros Casuais Diretos', 'Trisal Contínuo'],
-  'Somente com preservativo, zero fotos no encontro e comunicação franca antes.',
-  'Apartamento próprio em Pinheiros ou suíte reservada',
-  true
-),
-(
-  'prof_rj_02', 'Marina Vasconcelos', '27', 'Mulher Single', 'Rio de Janeiro', 'RJ', '21', 7,
-  '/src/assets/images/profile_single_rj_1797608660057.jpg',
-  false, true, true, true,
-  'Ipanema · Direta ao ponto, bissexual e bem resolvida',
-  'Curto casais com sintonia verdadeira e zero insegurança. Adoro tensão sexual construída numa boa conversa com gin tônica.',
-  array['Casal H+M', 'Casal M+M', 'Trisal'],
-  array['Menage Feminino (H+M+M)', 'Encontros Casuais Diretos'],
-  'Exijo verificação por selfie e encontro inicial em bar movimentado ou hotel.',
-  'Prefiro hotel na Zona Sul',
-  true
-),
-(
-  'prof_sc_03', 'Luana & Thiago', '30 e 33', 'Casal H+M', 'Florianópolis', 'SC', '48', 11,
-  '/src/assets/images/profile_casal_floripa_1797608660316.jpg',
-  false, true, true, true,
-  'Lagoa da Conceição · Abertos a menage masculino ou feminino',
-  'Vivemos sem tabus. Procuramos homens ou mulheres confiantes, educados e com energia leve para experiências a três.',
-  array['Homem Single', 'Mulher Single'],
-  array['Menage Masculino (H+M+H)', 'Menage Feminino (H+M+M)', 'Encontros Casuais Diretos'],
-  'Tudo combinado antes em voz alta. Respeito total ao ritmo dos três.',
-  'Casa reservada na Lagoa ou Jurerê',
-  true
-),
-(
-  'prof_mg_04', 'Bruno Andrade', '32', 'Homem Single', 'Belo Horizonte', 'MG', '31', 6,
-  '/src/assets/images/profile_single_bh_1797608662489.jpg',
-  false, true, true, true,
-  'Savassi · Experiente em dinâmicas H+M+H, discreto e atento',
-  'Arquiteto, tranquilo e muito focado no prazer e no conforto do casal. Sei ler o clima e manter sigilo absoluto.',
-  array['Casal H+M', 'Trisal'],
-  array['Menage Masculino (H+M+H)', 'Experiência para Iniciantes'],
-  'Total discrição profissional, zero contato não solicitado após o encontro.',
-  'Apartamento discreto no Lourdes',
-  true
-),
-(
-  'prof_pr_05', 'Bia, Pedro & Júlia', '28, 31 e 29', 'Trisal', 'Curitiba', 'PR', '41', 9,
-  '/src/assets/images/profile_trisal_curitiba_1797608661043.jpg',
-  false, true, true, true,
-  'Batel · Trisal formado buscando conexões maduras',
-  'Estamos juntos há 2 anos e gostamos de expandir a energia em noites especiais com outros casais ou singles.',
-  array['Casal H+M', 'Mulher Single', 'Homem Single'],
-  array['Troca & Swing Consensual', 'Encontros Casuais Diretos', 'Trisal Contínuo'],
-  'Sem celular à vista durante o encontro. Exames recentes obrigatórios.',
-  'Cobertura no Batel',
-  false
-),
-(
-  'prof_df_06', 'Fernanda & Lucas', '34 e 36', 'Casal H+M', 'Brasília', 'DF', '61', 14,
-  null,
-  true, true, true, true,
-  'Asa Sul · Sigilo máximo, foto liberada após o match',
-  'Atuamos no setor público e optamos pelo Modo Discreto no feed. Buscamos terceira pessoa de confiança para encontros envolventes e frequentes em Brasília ou São Paulo.',
-  array['Mulher Single', 'Homem Single'],
-  array['Menage Feminino (H+M+M)', 'Menage Masculino (H+M+H)'],
-  'Sigilo absoluto. Chamada de vídeo rápida antes de marcar presencial.',
-  'Hotel 5 estrelas no Setor Hoteleiro',
-  true
-),
-(
-  'prof_ba_07', 'Clara & Yasmin', '26 e 28', 'Casal M+M', 'Salvador', 'BA', '71', 8,
-  null,
-  true, true, true, true,
-  'Barra · Casal de mulheres buscando terceira pessoa livre',
-  'Queremos explorar novas sensações com uma mulher ou um homem leve, respeitoso e sem preconceitos. Preferimos começar com um café ou drink na Barra para sentir a química.',
-  array['Mulher Single', 'Homem Single'],
-  array['Encontros Casuais Diretos', 'Experiência para Iniciantes'],
-  'Ritmo conduzido por nós duas. Zero pressão.',
-  'Apartamento com vista para o mar na Barra',
-  true
-)
-on conflict (id) do nothing;
+-- 12. Base limpa para usuários reais (sem perfis falsos)
+-- Se você já executou a versão anterior com perfis de teste, rode as duas linhas abaixo:
+-- delete from public.safety_reviews where author_profile_id in ('seed_author_01', 'seed_author_02', 'seed_author_03');
+-- delete from public.profiles where id in ('prof_sp_01', 'prof_rj_02', 'prof_sc_03', 'prof_mg_04', 'prof_pr_05', 'prof_df_06', 'prof_ba_07');
 
-insert into public.safety_reviews (
-  target_profile_id, author_profile_id, author_name, author_type, author_city,
-  consent_score, photo_accuracy_score, discretion_score, comment, highlights, verified_interaction
-)
-select * from (values
-  (
-    'prof_sp_01', 'seed_author_01', 'Larissa M.', 'Mulher Single', 'São Paulo, SP',
-    5.0, 5.0, 5.0,
-    'Conversa super objetiva antes do encontro. Chegando lá eram exatamente como nas fotos, deixaram tudo leve e respeitaram cada limite combinado.',
-    array['Limites 100% respeitados', 'Fotos fiéis ao encontro', 'Ambiente seguro e confortável'],
-    true
-  ),
-  (
-    'prof_rj_02', 'seed_author_02', 'André & Paula', 'Casal H+M', 'Rio de Janeiro, RJ',
-    5.0, 5.0, 5.0,
-    'Nossa primeira experiência a três e a Marina conduziu com muita naturalidade e clareza. Segurança total do início ao fim.',
-    array['Comunicação direta e clara', 'Discrição absoluta', 'Pontualidade e higiene'],
-    true
-  ),
-  (
-    'prof_mg_04', 'seed_author_03', 'Renata & Caio', 'Casal H+M', 'Belo Horizonte, MG',
-    5.0, 5.0, 5.0,
-    'Extremamente educado, elegante e discreto. Soube respeitar nossos sinais sem nenhuma insistência. Repetimos duas vezes.',
-    array['Discrição absoluta', 'Limites 100% respeitados', 'Pontualidade e higiene'],
-    true
-  )
-) as v(
-  target_profile_id, author_profile_id, author_name, author_type, author_city,
-  consent_score, photo_accuracy_score, discretion_score, comment, highlights, verified_interaction
-)
-where not exists (
-  select 1 from public.safety_reviews existing
-  where existing.author_profile_id = v.author_profile_id
-    and existing.target_profile_id = v.target_profile_id
-);
