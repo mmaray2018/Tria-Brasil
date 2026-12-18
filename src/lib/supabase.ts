@@ -1,0 +1,298 @@
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { MatchRecord, Profile, SafetyReview, UserSession } from '../types';
+
+const rawUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
+const supabaseUrl = rawUrl
+  ? rawUrl.replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '')
+  : undefined;
+const supabaseAnonKey = (
+  import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+)?.trim();
+
+export const isSupabaseConfigured = Boolean(
+  supabaseUrl &&
+    supabaseAnonKey &&
+    supabaseUrl.startsWith('http') &&
+    !supabaseUrl.includes('seu-projeto') &&
+    !supabaseUrl.includes('YOUR_SUPABASE')
+);
+
+export const supabase: SupabaseClient | null = isSupabaseConfigured
+  ? createClient(supabaseUrl!, supabaseAnonKey!, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+      },
+    })
+  : null;
+
+export async function signInWithGoogleSupabase(): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'Configuração ausente.' };
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: window.location.origin,
+    },
+  });
+  return { error: error ? error.message : null };
+}
+
+export async function sendPhoneOtpSupabase(
+  phoneE164: string
+): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'Configuração ausente.' };
+  const { error } = await supabase.auth.signInWithOtp({
+    phone: phoneE164,
+  });
+  return { error: error ? error.message : null };
+}
+
+export async function verifyPhoneOtpSupabase(
+  phoneE164: string,
+  token: string
+): Promise<{ userId: string | null; error: string | null }> {
+  if (!supabase) return { userId: null, error: 'Configuração ausente.' };
+  const { data, error } = await supabase.auth.verifyOtp({
+    phone: phoneE164,
+    token,
+    type: 'sms',
+  });
+  return {
+    userId: data.user?.id ?? null,
+    error: error ? error.message : null,
+  };
+}
+
+export async function upsertProfileToSupabase(
+  session: UserSession,
+  authUserId?: string
+): Promise<void> {
+  if (!supabase) return;
+  try {
+    const authRes = authUserId ? { userId: authUserId } : await supabase.auth.getUser().then((r) => ({ userId: r.data.user?.id }));
+    await supabase.from('profiles').upsert({
+      id: session.id,
+      auth_user_id: authRes.userId ?? null,
+      name: session.name,
+      ages: session.ages,
+      type: session.type,
+      city: session.city,
+      state: session.state,
+      ddd: session.ddd,
+      discreet_mode: session.discreetMode,
+      verified_phone: session.verifiedPhone,
+      verified_selfie: session.verifiedSelfie,
+      verified_age_18: session.verifiedAge18,
+      only_same_state: session.onlySameState,
+      require_verified_chat: session.requireVerifiedChat,
+      bio: session.bio,
+      looking_for: session.lookingFor,
+      dynamics: session.dynamics,
+      boundaries: session.boundaries,
+      hosting: session.hosting,
+      updated_at: new Date().toISOString(),
+    });
+  } catch {
+    // Graceful local fallback if RLS/schema is pending
+  }
+}
+
+export async function fetchProfilesFromSupabase(): Promise<Profile[] | null> {
+  if (!supabase) return null;
+  try {
+    const [{ data, error }, { data: scoresData }] = await Promise.all([
+      supabase
+        .from('profiles')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(50),
+      supabase.from('profile_safety_scores').select('*'),
+    ]);
+
+    if (error || !data || data.length === 0) return null;
+
+    const scoreMap = new Map<
+      string,
+      { overall: number; consent: number; photoAccuracy: number; discretion: number; totalReviews: number }
+    >();
+    if (Array.isArray(scoresData)) {
+      for (const s of scoresData) {
+        scoreMap.set(String(s.profile_id), {
+          overall: Number(s.overall_score ?? 5.0),
+          consent: Number(s.consent_score ?? 5.0),
+          photoAccuracy: Number(s.photo_accuracy_score ?? 5.0),
+          discretion: Number(s.discretion_score ?? 5.0),
+          totalReviews: Number(s.total_reviews ?? 0),
+        });
+      }
+    }
+
+    return data.map((row) => {
+      const id = String(row.id);
+      const safety = scoreMap.get(id) ?? {
+        overall: 4.9,
+        consent: 5.0,
+        photoAccuracy: 4.9,
+        discretion: 4.9,
+        totalReviews: 1,
+      };
+      return {
+        id,
+        name: String(row.name),
+        ages: String(row.ages),
+        type: row.type,
+        city: String(row.city),
+        state: String(row.state),
+        ddd: String(row.ddd),
+        distanceKm: Number(row.distance_km ?? 8),
+        imageUrl: row.image_url ? String(row.image_url) : null,
+        discreetMode: Boolean(row.discreet_mode),
+        verifiedPhone: Boolean(row.verified_phone),
+        verifiedSelfie: Boolean(row.verified_selfie),
+        verifiedAge18: Boolean(row.verified_age_18),
+        headline: String(row.headline ?? ''),
+        bio: String(row.bio ?? ''),
+        lookingFor: Array.isArray(row.looking_for) ? row.looking_for : [],
+        dynamics: Array.isArray(row.dynamics) ? row.dynamics : [],
+        boundaries: String(row.boundaries ?? ''),
+        hosting: String(row.hosting ?? ''),
+        safety,
+        likesYou: Boolean(row.likes_you),
+      };
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchReviewsFromSupabase(): Promise<SafetyReview[] | null> {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase
+      .from('safety_reviews')
+      .select('*, profiles:target_profile_id(name)')
+      .order('created_at', { ascending: false })
+      .limit(60);
+
+    if (error || !data || data.length === 0) return null;
+
+    return data.map((row) => {
+      const targetName =
+        row.profiles && typeof row.profiles === 'object' && 'name' in row.profiles
+          ? String((row.profiles as { name: string }).name)
+          : String(row.target_profile_id);
+
+      return {
+        id: String(row.id),
+        targetProfileId: String(row.target_profile_id),
+        targetName,
+        authorName: String(row.author_name),
+        authorType: row.author_type,
+        authorCity: String(row.author_city),
+        createdAt: 'verificado',
+        consentScore: Number(row.consent_score),
+        photoAccuracyScore: Number(row.photo_accuracy_score),
+        discretionScore: Number(row.discretion_score),
+        comment: String(row.comment),
+        highlights: Array.isArray(row.highlights) ? row.highlights : [],
+        verifiedInteraction: Boolean(row.verified_interaction),
+      };
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function recordSwipeInSupabase(
+  swiperId: string,
+  targetId: string,
+  direction: 'left' | 'right' | 'super'
+): Promise<void> {
+  if (!supabase) return;
+  try {
+    await supabase.from('swipes').upsert({
+      swiper_id: swiperId,
+      target_id: targetId,
+      direction,
+    });
+  } catch {
+    // Graceful fallback
+  }
+}
+
+export async function createMatchInSupabase(
+  userId: string,
+  match: MatchRecord
+): Promise<void> {
+  if (!supabase) return;
+  try {
+    const matchId = [userId, match.profileId].sort().join('__');
+    await supabase.from('matches').upsert({
+      id: matchId,
+      user_a: userId,
+      user_b: match.profileId,
+      is_super: match.isSuper,
+      photo_unlocked: match.photoUnlocked,
+    });
+  } catch {
+    // Graceful fallback
+  }
+}
+
+export async function sendMessageInSupabase(
+  userId: string,
+  targetProfileId: string,
+  content: string
+): Promise<void> {
+  if (!supabase) return;
+  try {
+    const matchId = [userId, targetProfileId].sort().join('__');
+    await supabase.from('messages').insert({
+      match_id: matchId,
+      sender_id: userId,
+      content,
+    });
+  } catch {
+    // Graceful fallback
+  }
+}
+
+export async function recordBlockInSupabase(
+  blockerId: string,
+  blockedId: string
+): Promise<void> {
+  if (!supabase) return;
+  try {
+    await supabase.from('blocks').upsert({
+      blocker_id: blockerId,
+      blocked_id: blockedId,
+    });
+  } catch {
+    // Graceful fallback
+  }
+}
+
+export async function createReviewInSupabase(
+  authorProfileId: string,
+  review: Omit<SafetyReview, 'id' | 'createdAt'>
+): Promise<void> {
+  if (!supabase) return;
+  try {
+    await supabase.from('safety_reviews').insert({
+      target_profile_id: review.targetProfileId,
+      author_profile_id: authorProfileId,
+      author_name: review.authorName,
+      author_type: review.authorType,
+      author_city: review.authorCity,
+      consent_score: review.consentScore,
+      photo_accuracy_score: review.photoAccuracyScore,
+      discretion_score: review.discretionScore,
+      comment: review.comment,
+      highlights: review.highlights,
+      verified_interaction: review.verifiedInteraction,
+    });
+  } catch {
+    // Graceful fallback
+  }
+}

@@ -1,0 +1,317 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  MessageCircle,
+  Send,
+  ShieldCheck,
+  Star,
+} from 'lucide-react';
+import { MatchRecord, Profile } from '../types';
+
+interface MatchesChatProps {
+  matches: MatchRecord[];
+  profiles: Profile[];
+  selectedProfileId: string | null;
+  onSelectMatch: (profileId: string) => void;
+  onSendMessage: (profileId: string, text: string) => void;
+  onTogglePhotoUnlock: (profileId: string) => void;
+  onOpenReviewForProfile: (profileId: string) => void;
+  onGoToDiscover: () => void;
+}
+
+const QUICK_STARTERS = [
+  'Vamos combinar limites e desejos antes?',
+  'Vocês preferem local próprio ou hotel discreto?',
+  'Topam tomar um drink em local neutro antes?',
+];
+
+export const MatchesChat: React.FC<MatchesChatProps> = ({
+  matches,
+  profiles,
+  selectedProfileId,
+  onSelectMatch,
+  onSendMessage,
+  onTogglePhotoUnlock,
+  onOpenReviewForProfile,
+  onGoToDiscover,
+}) => {
+  const [draft, setDraft] = useState('');
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  const activeMatch =
+    matches.find((m) => m.profileId === selectedProfileId) || matches[0] || null;
+  const activeProfile = activeMatch
+    ? profiles.find((p) => p.id === activeMatch.profileId) || null
+    : null;
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [activeMatch?.messages.length, activeMatch?.profileId]);
+
+  if (matches.length === 0) {
+    return (
+      <section className="max-w-3xl mx-auto px-4 py-16 text-center">
+        <div className="p-8 sm:p-12 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-4">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-[#1B1F2A] flex items-center justify-center text-[#FF453A]">
+            <MessageCircle className="w-7 h-7" />
+          </div>
+          <h2 className="font-display text-2xl font-bold text-white">
+            Nenhum match confirmado ainda
+          </h2>
+          <p className="text-sm text-zinc-400 max-w-md mx-auto">
+            Curta perfis verificados no baralho para liberar o chat direto com proteção de
+            discrição e avaliações de segurança.
+          </p>
+          <button
+            type="button"
+            onClick={onGoToDiscover}
+            className="min-h-[44px] px-6 py-2.5 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] text-white text-sm font-semibold transition-colors cursor-pointer"
+          >
+            Ir para Descobrir
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeProfile || !draft.trim()) return;
+    onSendMessage(activeProfile.id, draft.trim());
+    setDraft('');
+  };
+
+  const renderAvatar = (profile: Profile, sizeClass: string) => {
+    const isHidden = profile.discreetMode && !matches.find((m) => m.profileId === profile.id)?.photoUnlocked;
+    if (profile.imageUrl && !failedImages[profile.id] && !isHidden) {
+      return (
+        <img
+          src={profile.imageUrl}
+          alt={profile.name}
+          referrerPolicy="no-referrer"
+          onError={() => setFailedImages((p) => ({ ...p, [profile.id]: true }))}
+          className={`${sizeClass} rounded-xl object-cover shrink-0`}
+        />
+      );
+    }
+    return (
+      <div
+        className={`${sizeClass} rounded-xl bg-[#1C202B] border border-white/10 flex items-center justify-center shrink-0 text-xs font-bold text-zinc-300`}
+      >
+        {isHidden ? <EyeOff className="w-4 h-4 text-[#FF453A]" /> : profile.name.slice(0, 2).toUpperCase()}
+      </div>
+    );
+  };
+
+  return (
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-20 md:py-8">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-[calc(100vh-148px)] min-h-[540px]">
+        {/* Match List */}
+        <aside
+          className={`lg:col-span-4 bg-[#12141A] border border-white/[0.08] rounded-2xl overflow-hidden flex flex-col ${
+            selectedProfileId ? 'hidden lg:flex' : 'flex'
+          }`}
+        >
+          <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
+            <h2 className="font-display text-base font-bold text-white">
+              Conexões ({matches.length})
+            </h2>
+            <span className="text-xs text-zinc-400">Brasil · 18+</span>
+          </div>
+
+          <div className="flex-1 overflow-y-auto divide-y divide-white/[0.06]">
+            {matches.map((match) => {
+              const prof = profiles.find((p) => p.id === match.profileId);
+              if (!prof) return null;
+              const isSelected = activeMatch?.profileId === prof.id;
+              const lastMsg = match.messages[match.messages.length - 1];
+
+              return (
+                <button
+                  key={prof.id}
+                  type="button"
+                  onClick={() => onSelectMatch(prof.id)}
+                  className={`w-full text-left px-4 py-3.5 flex items-center gap-3.5 transition-colors cursor-pointer ${
+                    isSelected ? 'bg-[#1A1E28]' : 'hover:bg-[#161922]'
+                  }`}
+                >
+                  {renderAvatar(prof, 'w-12 h-12')}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-display text-sm font-semibold text-white truncate">
+                        {prof.name}
+                      </p>
+                      <span className="font-mono-num text-[11px] text-zinc-400 shrink-0">
+                        {prof.safety.overall.toFixed(1)}
+                      </span>
+                    </div>
+                    <p className="text-xs text-zinc-400 truncate mt-0.5">
+                      {lastMsg ? lastMsg.text : `${prof.type} · ${prof.city}, ${prof.state}`}
+                    </p>
+                  </div>
+                  {match.unreadCount > 0 && (
+                    <span className="font-mono-num text-[11px] font-bold bg-[#FF453A] text-white px-2 py-0.5 rounded-md">
+                      {match.unreadCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+
+        {/* Chat Room */}
+        <div
+          className={`lg:col-span-8 bg-[#12141A] border border-white/[0.08] rounded-2xl overflow-hidden flex flex-col ${
+            selectedProfileId ? 'flex' : 'hidden lg:flex'
+          }`}
+        >
+          {activeMatch && activeProfile ? (
+            <>
+              {/* Chat Header */}
+              <div className="px-4 sm:px-6 py-3.5 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3 bg-[#14171F]">
+                <div className="flex items-center gap-3 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => onSelectMatch('')}
+                    aria-label="Voltar à lista de matches"
+                    className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-zinc-300 hover:bg-white/5 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-5 h-5" />
+                  </button>
+                  {renderAvatar(activeProfile, 'w-10 h-10')}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-display text-sm sm:text-base font-bold text-white truncate">
+                        {activeProfile.name}
+                      </h3>
+                      <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                    </div>
+                    <p className="text-xs text-zinc-400 truncate">
+                      {activeProfile.type} · {activeProfile.city}, {activeProfile.state} · Nota{' '}
+                      {activeProfile.safety.overall.toFixed(1)}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {activeProfile.discreetMode && (
+                    <button
+                      type="button"
+                      onClick={() => onTogglePhotoUnlock(activeProfile.id)}
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#1D212B] hover:bg-[#252B38] border border-white/10 text-xs font-medium text-zinc-200 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      {activeMatch.photoUnlocked ? (
+                        <>
+                          <EyeOff className="w-3.5 h-3.5 text-[#FF453A]" />
+                          <span>Ocultar discreto</span>
+                        </>
+                      ) : (
+                        <>
+                          <Eye className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>Liberar foto</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => onOpenReviewForProfile(activeProfile.id)}
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#1D212B] hover:bg-[#252B38] border border-white/10 text-xs font-medium text-amber-300 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <Star className="w-3.5 h-3.5 fill-amber-300" />
+                    <span>Avaliar segurança</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Messages */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3 bg-[#0D0F14]">
+                <div className="p-3.5 rounded-xl bg-[#13161E] border border-white/[0.06] text-xs text-zinc-400 leading-relaxed">
+                  <strong className="text-zinc-200">Acordo de conversa TRÍA:</strong> Alinhem
+                  desejos, preservativo, discrição e local antes do encontro. Ao final, avalie
+                  para fortalecer a segurança da comunidade.
+                </div>
+
+                {activeMatch.messages.map((msg) => {
+                  if (msg.sender === 'system') {
+                    return (
+                      <div key={msg.id} className="text-center py-1">
+                        <span className="text-[11px] text-zinc-500">{msg.text}</span>
+                      </div>
+                    );
+                  }
+                  const isMe = msg.sender === 'me';
+                  return (
+                    <div
+                      key={msg.id}
+                      className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}
+                    >
+                      <div
+                        className={`max-w-[82%] sm:max-w-[70%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${
+                          isMe
+                            ? 'bg-[#FF453A] text-white rounded-br-sm'
+                            : 'bg-[#191C24] text-zinc-100 border border-white/[0.07] rounded-bl-sm'
+                        }`}
+                      >
+                        <p>{msg.text}</p>
+                        <p
+                          className={`font-mono-num text-[10px] mt-1 ${
+                            isMe ? 'text-white/75 text-right' : 'text-zinc-500'
+                          }`}
+                        >
+                          {msg.timestamp}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+                <div ref={messagesEndRef} />
+              </div>
+
+              {/* Quick Consent Starters */}
+              <div className="px-4 py-2.5 border-t border-white/[0.06] bg-[#111319] flex items-center gap-2 overflow-x-auto">
+                {QUICK_STARTERS.map((starter) => (
+                  <button
+                    key={starter}
+                    type="button"
+                    onClick={() => onSendMessage(activeProfile.id, starter)}
+                    className="px-3 py-1.5 rounded-lg bg-[#191C24] hover:bg-[#222733] border border-white/10 text-xs text-zinc-300 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {starter}
+                  </button>
+                ))}
+              </div>
+
+              {/* Message Input */}
+              <form
+                onSubmit={handleSubmit}
+                className="p-3 sm:p-4 border-t border-white/[0.08] bg-[#12141A] flex items-center gap-2.5"
+              >
+                <input
+                  type="text"
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder={`Escrever para ${activeProfile.name}...`}
+                  className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] text-white placeholder-zinc-500 text-sm focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={!draft.trim()}
+                  aria-label="Enviar mensagem"
+                  className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] disabled:bg-[#232630] disabled:text-zinc-600 text-white flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              </form>
+            </>
+          ) : null}
+        </div>
+      </div>
+    </section>
+  );
+};

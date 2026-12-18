@@ -1,0 +1,478 @@
+import { useEffect, useMemo, useState } from 'react';
+import { AuthEntry } from './components/AuthEntry';
+import { FilterModal } from './components/FilterModal';
+import { Header } from './components/Header';
+import { MatchesChat } from './components/MatchesChat';
+import { MatchModal } from './components/MatchModal';
+import { MyProfile } from './components/MyProfile';
+import { SafetyReviews } from './components/SafetyReviews';
+import { SwipeDeck } from './components/SwipeDeck';
+import {
+  getSmartReply,
+  INITIAL_PROFILES,
+  INITIAL_REVIEWS,
+} from './data/brazilData';
+import {
+  createMatchInSupabase,
+  createReviewInSupabase,
+  fetchProfilesFromSupabase,
+  fetchReviewsFromSupabase,
+  isSupabaseConfigured,
+  recordBlockInSupabase,
+  recordSwipeInSupabase,
+  sendMessageInSupabase,
+  upsertProfileToSupabase,
+} from './lib/supabase';
+import {
+  AppTab,
+  DiscoveryFilters,
+  MatchRecord,
+  Profile,
+  SafetyReview,
+  UserSession,
+} from './types';
+
+const STORAGE_KEYS = {
+  session: 'tria_br_session_v1',
+  swiped: 'tria_br_swiped_v1',
+  blocked: 'tria_br_blocked_v1',
+  matches: 'tria_br_matches_v1',
+  reviews: 'tria_br_reviews_v1',
+  filters: 'tria_br_filters_v1',
+};
+
+const DEFAULT_FILTERS: DiscoveryFilters = {
+  state: 'ALL',
+  profileTypes: [],
+  maxDistanceKm: 200,
+  onlyVerified: false,
+  minRating: 0,
+};
+
+function readStorage<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export default function App() {
+  const [session, setSession] = useState<UserSession | null>(() =>
+    readStorage<UserSession | null>(STORAGE_KEYS.session, null)
+  );
+  const [activeTab, setActiveTab] = useState<AppTab>('discover');
+  const [swipedIds, setSwipedIds] = useState<string[]>(() =>
+    readStorage<string[]>(STORAGE_KEYS.swiped, [])
+  );
+  const [blockedIds, setBlockedIds] = useState<string[]>(() =>
+    readStorage<string[]>(STORAGE_KEYS.blocked, [])
+  );
+  const [matches, setMatches] = useState<MatchRecord[]>(() =>
+    readStorage<MatchRecord[]>(STORAGE_KEYS.matches, [])
+  );
+  const [reviews, setReviews] = useState<SafetyReview[]>(() =>
+    readStorage<SafetyReview[]>(STORAGE_KEYS.reviews, INITIAL_REVIEWS)
+  );
+  const [remoteProfiles, setRemoteProfiles] = useState<Profile[] | null>(null);
+  const [filters, setFilters] = useState<DiscoveryFilters>(() =>
+    readStorage<DiscoveryFilters>(STORAGE_KEYS.filters, DEFAULT_FILTERS)
+  );
+
+  const [filterModalOpen, setFilterModalOpen] = useState(false);
+  const [justMatchedProfile, setJustMatchedProfile] = useState<Profile | null>(null);
+  const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
+  const [reviewTargetId, setReviewTargetId] = useState<string | null>(null);
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.session, JSON.stringify(session));
+  }, [session]);
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.swiped, JSON.stringify(swipedIds));
+  }, [swipedIds]);
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.blocked, JSON.stringify(blockedIds));
+  }, [blockedIds]);
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.matches, JSON.stringify(matches));
+  }, [matches]);
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.reviews, JSON.stringify(reviews));
+  }, [reviews]);
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.filters, JSON.stringify(filters));
+  }, [filters]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let active = true;
+    void (async () => {
+      const [dbProfiles, dbReviews] = await Promise.all([
+        fetchProfilesFromSupabase(),
+        fetchReviewsFromSupabase(),
+      ]);
+      if (!active) return;
+      if (dbProfiles && dbProfiles.length > 0) setRemoteProfiles(dbProfiles);
+      if (dbReviews && dbReviews.length > 0) setReviews(dbReviews);
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Compute live safety metrics per profile by blending initial baseline with newly added reviews
+  const enrichedProfiles = useMemo(() => {
+    const baseProfiles = remoteProfiles ?? INITIAL_PROFILES;
+    return baseProfiles.map((prof) => {
+      const initialForProf = INITIAL_REVIEWS.filter(
+        (r) => r.targetProfileId === prof.id
+      );
+      const addedForProf = reviews.filter(
+        (r) =>
+          r.targetProfileId === prof.id &&
+          !initialForProf.some((base) => base.id === r.id)
+      );
+
+      if (addedForProf.length === 0) return prof;
+
+      const baseCount = prof.safety.totalReviews;
+      const totalCount = baseCount + addedForProf.length;
+
+      const sumConsent =
+        prof.safety.consent * baseCount +
+        addedForProf.reduce((acc, r) => acc + r.consentScore, 0);
+      const sumPhoto =
+        prof.safety.photoAccuracy * baseCount +
+        addedForProf.reduce((acc, r) => acc + r.photoAccuracyScore, 0);
+      const sumDiscretion =
+        prof.safety.discretion * baseCount +
+        addedForProf.reduce((acc, r) => acc + r.discretionScore, 0);
+
+      const consent = Number((sumConsent / totalCount).toFixed(1));
+      const photoAccuracy = Number((sumPhoto / totalCount).toFixed(1));
+      const discretion = Number((sumDiscretion / totalCount).toFixed(1));
+      const overall = Number(((consent + photoAccuracy + discretion) / 3).toFixed(1));
+
+      return {
+        ...prof,
+        safety: {
+          overall,
+          consent,
+          photoAccuracy,
+          discretion,
+          totalReviews: totalCount,
+        },
+      };
+    });
+  }, [reviews]);
+
+  const deckProfiles = useMemo(() => {
+    return enrichedProfiles.filter((p) => {
+      if (swipedIds.includes(p.id) || blockedIds.includes(p.id)) return false;
+      if (filters.state !== 'ALL' && p.state !== filters.state) return false;
+      if (
+        filters.profileTypes.length > 0 &&
+        !filters.profileTypes.includes(p.type)
+      ) {
+        return false;
+      }
+      if (p.distanceKm > filters.maxDistanceKm) return false;
+      if (filters.onlyVerified && (!p.verifiedPhone || !p.verifiedSelfie)) return false;
+      if (p.safety.overall < filters.minRating) return false;
+      return true;
+    });
+  }, [enrichedProfiles, swipedIds, blockedIds, filters]);
+
+  const unreadMatchesCount = useMemo(
+    () => matches.reduce((sum, m) => sum + m.unreadCount, 0),
+    [matches]
+  );
+
+  const handleCompleteLogin = (nextSession: UserSession) => {
+    setSession(nextSession);
+    setActiveTab('discover');
+    if (isSupabaseConfigured) {
+      void upsertProfileToSupabase(nextSession);
+    }
+  };
+
+  const handleSwipe = (profile: Profile, direction: 'left' | 'right' | 'super') => {
+    setSwipedIds((prev) => (prev.includes(profile.id) ? prev : [...prev, profile.id]));
+    if (isSupabaseConfigured && session) {
+      void recordSwipeInSupabase(session.id, profile.id, direction);
+    }
+
+    if (direction === 'right' || direction === 'super') {
+      const isMatch = profile.likesYou || direction === 'super';
+      if (isMatch) {
+        const alreadyMatched = matches.some((m) => m.profileId === profile.id);
+        if (!alreadyMatched) {
+          const nowTime = new Date().toLocaleTimeString('pt-BR', {
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+          const opener =
+            direction === 'super'
+              ? `Conexão Prioritária aceita! Curtimos muito o perfil de vocês. Como estão por ${profile.city}?`
+              : `Oi! Deu match por aqui. Gostamos da vibe direta de vocês — o que estão buscando hoje?`;
+
+          const newMatch: MatchRecord = {
+            profileId: profile.id,
+            matchedAt: new Date().toISOString(),
+            isSuper: direction === 'super',
+            photoUnlocked: !profile.discreetMode,
+            unreadCount: 1,
+            messages: [
+              {
+                id: `sys_${Date.now()}`,
+                sender: 'system',
+                text: `Match confirmado em ${profile.city}, ${profile.state}`,
+                timestamp: nowTime,
+              },
+              {
+                id: `msg_${Date.now() + 1}`,
+                sender: 'them',
+                text: opener,
+                timestamp: nowTime,
+              },
+            ],
+          };
+          setMatches((prev) => [newMatch, ...prev]);
+          setJustMatchedProfile(profile);
+          if (isSupabaseConfigured && session) {
+            void createMatchInSupabase(session.id, newMatch);
+          }
+        }
+      }
+    }
+  };
+
+  const handleUndo = () => {
+    if (swipedIds.length === 0) return;
+    const lastId = swipedIds[swipedIds.length - 1];
+    setSwipedIds((prev) => prev.slice(0, -1));
+    setMatches((prev) => prev.filter((m) => m.profileId !== lastId));
+  };
+
+  const handleResetDeck = () => {
+    setSwipedIds([]);
+  };
+
+  const handleBlockProfile = (profileId: string) => {
+    setBlockedIds((prev) => (prev.includes(profileId) ? prev : [...prev, profileId]));
+    setMatches((prev) => prev.filter((m) => m.profileId !== profileId));
+    if (isSupabaseConfigured && session) {
+      void recordBlockInSupabase(session.id, profileId);
+    }
+  };
+
+  const handleSelectTab = (tab: AppTab) => {
+    setActiveTab(tab);
+    if (tab !== 'reviews') {
+      setReviewTargetId(null);
+    }
+  };
+
+  const handleSelectMatch = (profileId: string) => {
+    setSelectedChatId(profileId || null);
+    if (profileId) {
+      setMatches((prev) =>
+        prev.map((m) =>
+          m.profileId === profileId ? { ...m, unreadCount: 0 } : m
+        )
+      );
+    }
+  };
+
+  const handleSendMessage = (profileId: string, text: string) => {
+    const profile = enrichedProfiles.find((p) => p.id === profileId);
+    if (!profile) return;
+
+    const nowTime = new Date().toLocaleTimeString('pt-BR', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    const userMsgId = `me_${Date.now()}`;
+    setMatches((prev) =>
+      prev.map((m) =>
+        m.profileId === profileId
+          ? {
+              ...m,
+              unreadCount: 0,
+              messages: [
+                ...m.messages,
+                { id: userMsgId, sender: 'me', text, timestamp: nowTime },
+              ],
+            }
+          : m
+      )
+    );
+    if (isSupabaseConfigured && session) {
+      void sendMessageInSupabase(session.id, profileId, text);
+    }
+
+    window.setTimeout(() => {
+      const replyTime = new Date().toLocaleTimeString('pt-BR', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const replyText = getSmartReply(profile, text);
+      setMatches((prev) =>
+        prev.map((m) =>
+          m.profileId === profileId
+            ? {
+                ...m,
+                messages: [
+                  ...m.messages,
+                  {
+                    id: `them_${Date.now()}`,
+                    sender: 'them',
+                    text: replyText,
+                    timestamp: replyTime,
+                  },
+                ],
+              }
+            : m
+        )
+      );
+    }, 650);
+  };
+
+  const handleTogglePhotoUnlock = (profileId: string) => {
+    setMatches((prev) =>
+      prev.map((m) =>
+        m.profileId === profileId ? { ...m, photoUnlocked: !m.photoUnlocked } : m
+      )
+    );
+  };
+
+  const handleAddReview = (reviewData: Omit<SafetyReview, 'id' | 'createdAt'>) => {
+    const newReview: SafetyReview = {
+      ...reviewData,
+      id: `rev_${Date.now()}`,
+      createdAt: 'agora mesmo',
+    };
+    setReviews((prev) => [newReview, ...prev]);
+    if (isSupabaseConfigured && session) {
+      void createReviewInSupabase(session.id, reviewData);
+    }
+  };
+
+  const handleLogout = () => {
+    setSession(null);
+    setActiveTab('discover');
+  };
+
+  const handleResetApp = () => {
+    setSwipedIds([]);
+    setBlockedIds([]);
+    setMatches([]);
+    setReviews(INITIAL_REVIEWS);
+    setFilters(DEFAULT_FILTERS);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#090A0D] text-[#F4F4F5]">
+      <Header
+        session={session}
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
+        onOpenFilters={() => setFilterModalOpen(true)}
+        onScrollToEntry={() => {
+          document.getElementById('entrar')?.scrollIntoView({ behavior: 'smooth' });
+        }}
+        unreadMatchesCount={unreadMatchesCount}
+      />
+
+      {!session ? (
+        <AuthEntry onCompleteLogin={handleCompleteLogin} />
+      ) : (
+        <main>
+          {activeTab === 'discover' && (
+            <SwipeDeck
+              profiles={deckProfiles}
+              reviews={reviews}
+              canUndo={swipedIds.length > 0}
+              onSwipe={handleSwipe}
+              onUndo={handleUndo}
+              onResetDeck={handleResetDeck}
+              onBlockProfile={handleBlockProfile}
+              onOpenReviewsTab={(profileId) => {
+                setReviewTargetId(profileId);
+                setActiveTab('reviews');
+              }}
+              onOpenFilters={() => setFilterModalOpen(true)}
+            />
+          )}
+
+          {activeTab === 'matches' && (
+            <MatchesChat
+              matches={matches}
+              profiles={enrichedProfiles}
+              selectedProfileId={selectedChatId}
+              onSelectMatch={handleSelectMatch}
+              onSendMessage={handleSendMessage}
+              onTogglePhotoUnlock={handleTogglePhotoUnlock}
+              onOpenReviewForProfile={(profileId) => {
+                setReviewTargetId(profileId);
+                setActiveTab('reviews');
+              }}
+              onGoToDiscover={() => setActiveTab('discover')}
+            />
+          )}
+
+          {activeTab === 'reviews' && (
+            <SafetyReviews
+              profiles={enrichedProfiles}
+              matches={matches}
+              reviews={reviews}
+              session={session}
+              initialTargetProfileId={reviewTargetId}
+              onAddReview={handleAddReview}
+            />
+          )}
+
+          {activeTab === 'profile' && (
+            <MyProfile
+              session={session}
+              onUpdateSession={(nextSession) => {
+                setSession(nextSession);
+                if (isSupabaseConfigured) {
+                  void upsertProfileToSupabase(nextSession);
+                }
+              }}
+              onLogout={handleLogout}
+              onResetApp={handleResetApp}
+            />
+          )}
+        </main>
+      )}
+
+      <FilterModal
+        isOpen={filterModalOpen}
+        filters={filters}
+        onChange={setFilters}
+        onReset={() => setFilters(DEFAULT_FILTERS)}
+        onClose={() => setFilterModalOpen(false)}
+      />
+
+      <MatchModal
+        profile={justMatchedProfile}
+        onStartChat={(profileId) => {
+          setJustMatchedProfile(null);
+          handleSelectMatch(profileId);
+          setActiveTab('matches');
+        }}
+        onClose={() => setJustMatchedProfile(null)}
+      />
+    </div>
+  );
+}

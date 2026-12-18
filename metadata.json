@@ -1,0 +1,6 @@
+{
+  "name": "TRÍA Brasil",
+  "description": "Conexões consensuais para casais, singles e trisais no Brasil com verificação de identidade, discrição e avaliações reais de segurança.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

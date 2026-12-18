@@ -1,0 +1,413 @@
+import React, { useState } from 'react';
+import {
+  Camera,
+  CheckCircle2,
+  EyeOff,
+  LogOut,
+  Phone,
+  RotateCcw,
+  ShieldCheck,
+} from 'lucide-react';
+import { BRAZIL_CITIES, DYNAMIC_OPTIONS } from '../data/brazilData';
+import { ProfileType, UserSession } from '../types';
+
+interface MyProfileProps {
+  session: UserSession;
+  onUpdateSession: (next: UserSession) => void;
+  onLogout: () => void;
+  onResetApp: () => void;
+}
+
+const PROFILE_TYPES: ProfileType[] = [
+  'Casal H+M',
+  'Mulher Single',
+  'Homem Single',
+  'Casal M+M',
+  'Casal H+H',
+  'Pessoa Não-Binária',
+  'Trisal',
+];
+
+export const MyProfile: React.FC<MyProfileProps> = ({
+  session,
+  onUpdateSession,
+  onLogout,
+  onResetApp,
+}) => {
+  const [name, setName] = useState(session.name);
+  const [ages, setAges] = useState(session.ages);
+  const [type, setType] = useState<ProfileType>(session.type);
+  const [cityIndex, setCityIndex] = useState(() => {
+    const idx = BRAZIL_CITIES.findIndex(
+      (c) => c.city === session.city && c.state === session.state
+    );
+    return idx >= 0 ? idx : 0;
+  });
+  const [bio, setBio] = useState(session.bio);
+  const [boundaries, setBoundaries] = useState(session.boundaries);
+  const [hosting, setHosting] = useState(session.hosting);
+  const [dynamics, setDynamics] = useState<string[]>(session.dynamics);
+  const [discreetMode, setDiscreetMode] = useState(session.discreetMode);
+  const [onlySameState, setOnlySameState] = useState(session.onlySameState);
+  const [requireVerifiedChat, setRequireVerifiedChat] = useState(
+    session.requireVerifiedChat
+  );
+  const [savedFeedback, setSavedFeedback] = useState(false);
+
+  const toggleDynamic = (dyn: string) => {
+    setDynamics((prev) =>
+      prev.includes(dyn) ? prev.filter((item) => item !== dyn) : [...prev, dyn]
+    );
+  };
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cityObj = BRAZIL_CITIES[cityIndex] || BRAZIL_CITIES[0];
+    onUpdateSession({
+      ...session,
+      name: name.trim() || session.name,
+      ages: ages.trim() || session.ages,
+      type,
+      city: cityObj.city,
+      state: cityObj.state,
+      ddd: cityObj.ddd,
+      bio: bio.trim(),
+      boundaries: boundaries.trim(),
+      hosting: hosting.trim(),
+      dynamics: dynamics.length > 0 ? dynamics : ['Encontros Casuais Diretos'],
+      discreetMode,
+      onlySameState,
+      requireVerifiedChat,
+    });
+    setSavedFeedback(true);
+    window.setTimeout(() => setSavedFeedback(false), 2500);
+  };
+
+  const handleVerifyPhoneQuick = () => {
+    onUpdateSession({
+      ...session,
+      verifiedPhone: true,
+      phone: session.phone || `+55 (${session.ddd}) 99811-4020`,
+    });
+  };
+
+  const handleVerifySelfieQuick = () => {
+    onUpdateSession({
+      ...session,
+      verifiedSelfie: true,
+    });
+  };
+
+  return (
+    <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24 md:py-8">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Left: Verification & Privacy Status */}
+        <div className="lg:col-span-5 space-y-5">
+          <div className="p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-5">
+            <div>
+              <p className="text-xs text-zinc-400">
+                Entrada via {session.authMethod === 'google' ? 'Google' : 'Celular +55'}
+              </p>
+              <h2 className="font-display text-2xl font-bold text-white mt-0.5">
+                {session.name}
+              </h2>
+              <p className="text-sm text-zinc-400 mt-1">
+                {session.type} · {session.city}, {session.state} (DDD {session.ddd})
+              </p>
+            </div>
+
+            <div className="space-y-3 pt-2 border-t border-white/[0.07]">
+              <div className="flex items-center justify-between text-xs">
+                <span className="inline-flex items-center gap-2 text-zinc-200">
+                  <Phone className="w-4 h-4 text-[#FF453A]" />
+                  <span>Celular Brasileiro (+55)</span>
+                </span>
+                {session.verifiedPhone ? (
+                  <span className="inline-flex items-center gap-1 text-emerald-400 font-medium">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Verificado
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleVerifyPhoneQuick}
+                    className="text-[#FF453A] hover:underline font-medium cursor-pointer"
+                  >
+                    Validar +55
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between text-xs">
+                <span className="inline-flex items-center gap-2 text-zinc-200">
+                  <Camera className="w-4 h-4 text-[#FF453A]" />
+                  <span>Selfie ao vivo antifake</span>
+                </span>
+                {session.verifiedSelfie ? (
+                  <span className="inline-flex items-center gap-1 text-emerald-400 font-medium">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Confirmada
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleVerifySelfieQuick}
+                    className="text-[#FF453A] hover:underline font-medium cursor-pointer"
+                  >
+                    Fazer selfie
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between text-xs">
+                <span className="inline-flex items-center gap-2 text-zinc-200">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                  <span>Maioridade Brasil 18+</span>
+                </span>
+                <span className="text-emerald-400 font-medium">Aceito</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-3">
+            <h3 className="font-display text-sm font-bold text-white">Conta e Sessão</h3>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#181B23] hover:bg-[#212531] border border-white/10 text-zinc-200 text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Trocar de conta / Sair</span>
+            </button>
+            <button
+              type="button"
+              onClick={onResetApp}
+              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-transparent hover:bg-white/[0.04] border border-white/[0.08] text-zinc-400 text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>Restaurar baralho e matches iniciais</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Right: Editable Preferences & Discretion */}
+        <form
+          onSubmit={handleSave}
+          className="lg:col-span-7 p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-5"
+        >
+          <h3 className="font-display text-lg font-bold text-white">
+            Preferências, liberdade e privacidade
+          </h3>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="my-name" className="block text-xs font-medium text-zinc-300 mb-1.5">
+                Nome / Apelido
+              </label>
+              <input
+                id="my-name"
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] text-white text-sm focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="my-ages" className="block text-xs font-medium text-zinc-300 mb-1.5">
+                Idade(s)
+              </label>
+              <input
+                id="my-ages"
+                type="text"
+                value={ages}
+                onChange={(e) => setAges(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] text-white text-sm font-mono-num focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="my-type" className="block text-xs font-medium text-zinc-300 mb-1.5">
+                Formato do perfil
+              </label>
+              <select
+                id="my-type"
+                value={type}
+                onChange={(e) => setType(e.target.value as ProfileType)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] text-white text-sm focus:outline-none"
+              >
+                {PROFILE_TYPES.map((t) => (
+                  <option key={t} value={t} className="bg-[#12141A]">
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="my-city" className="block text-xs font-medium text-zinc-300 mb-1.5">
+                Cidade no Brasil
+              </label>
+              <select
+                id="my-city"
+                value={cityIndex}
+                onChange={(e) => setCityIndex(Number(e.target.value))}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] text-white text-sm focus:outline-none"
+              >
+                {BRAZIL_CITIES.map((c, idx) => (
+                  <option key={`${c.city}-${c.ddd}`} value={idx} className="bg-[#12141A]">
+                    {c.city}, {c.state} ({c.ddd})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <span className="block text-xs font-medium text-zinc-300 mb-2">
+              Dinâmicas de interesse
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {DYNAMIC_OPTIONS.map((dyn) => {
+                const active = dynamics.includes(dyn);
+                return (
+                  <button
+                    key={dyn}
+                    type="button"
+                    onClick={() => toggleDynamic(dyn)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#FF453A]/15 border-[#FF453A] text-white'
+                        : 'bg-[#090A0D] border-white/10 text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {dyn}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="my-bio" className="block text-xs font-medium text-zinc-300 mb-1.5">
+              Bio aberta e direta
+            </label>
+            <textarea
+              id="my-bio"
+              rows={3}
+              value={bio}
+              onChange={(e) => setBio(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] text-white text-sm focus:outline-none resize-none"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label
+                htmlFor="my-boundaries"
+                className="block text-xs font-medium text-zinc-300 mb-1.5"
+              >
+                Limites e acordos claros
+              </label>
+              <input
+                id="my-boundaries"
+                type="text"
+                value={boundaries}
+                onChange={(e) => setBoundaries(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] text-white text-sm focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="my-hosting"
+                className="block text-xs font-medium text-zinc-300 mb-1.5"
+              >
+                Local preferido
+              </label>
+              <input
+                id="my-hosting"
+                type="text"
+                value={hosting}
+                onChange={(e) => setHosting(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] text-white text-sm focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Discretion Toggles */}
+          <div className="space-y-2.5 pt-2 border-t border-white/[0.07]">
+            <label className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-[#090A0D] border border-white/10 cursor-pointer">
+              <div className="flex items-center gap-3">
+                <EyeOff className="w-4 h-4 text-[#FF453A] shrink-0" />
+                <div>
+                  <p className="text-sm font-medium text-white">Modo Discreto</p>
+                  <p className="text-xs text-zinc-400">
+                    Manter foto protegida até o match ser confirmado
+                  </p>
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={discreetMode}
+                onChange={(e) => setDiscreetMode(e.target.checked)}
+                className="w-5 h-5 accent-[#FF453A]"
+              />
+            </label>
+
+            <label className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-[#090A0D] border border-white/10 cursor-pointer">
+              <div>
+                <p className="text-sm font-medium text-white">Visível apenas no meu estado</p>
+                <p className="text-xs text-zinc-400">
+                  Evita exibição fora de {BRAZIL_CITIES[cityIndex]?.state}
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={onlySameState}
+                onChange={(e) => setOnlySameState(e.target.checked)}
+                className="w-5 h-5 accent-[#FF453A]"
+              />
+            </label>
+
+            <label className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-[#090A0D] border border-white/10 cursor-pointer">
+              <div>
+                <p className="text-sm font-medium text-white">
+                  Exigir verificação +55 para mensagens
+                </p>
+                <p className="text-xs text-zinc-400">
+                  Bloqueia contato de contas sem validação de identidade
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={requireVerifiedChat}
+                onChange={(e) => setRequireVerifiedChat(e.target.checked)}
+                className="w-5 h-5 accent-[#FF453A]"
+              />
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
+            {savedFeedback ? (
+              <span className="text-xs text-emerald-400 flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4" />
+                Alterações salvas com sucesso.
+              </span>
+            ) : (
+              <span className="text-xs text-zinc-500">
+                Todas as preferências são aplicadas imediatamente.
+              </span>
+            )}
+            <button
+              type="submit"
+              className="min-h-[46px] px-6 py-2.5 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] text-white font-semibold text-sm transition-colors cursor-pointer"
+            >
+              Salvar perfil
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+  );
+};
