@@ -36,14 +36,71 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
   : null;
 
 export async function signInWithGoogleSupabase(): Promise<{ error: string | null }> {
-  if (!supabase) return { error: 'Configuração ausente.' };
+  if (!supabase) return { error: 'Login com Google não está disponível no momento.' };
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
-      redirectTo: window.location.origin,
+      redirectTo: `${window.location.origin}/`,
+      queryParams: {
+        prompt: 'select_account',
+      },
     },
   });
   return { error: error ? error.message : null };
+}
+
+export async function signOutSupabase(): Promise<void> {
+  if (!supabase) return;
+  try {
+    await supabase.auth.signOut();
+  } catch {
+    // Graceful cleanup
+  }
+}
+
+export async function fetchMyProfileByAuthUserId(
+  authUserId: string,
+  fallbackEmail?: string
+): Promise<UserSession | null> {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('auth_user_id', authUserId)
+      .maybeSingle();
+
+    if (error || !data) return null;
+
+    return {
+      id: String(data.id),
+      name: String(data.name),
+      ages: String(data.ages),
+      authMethod: data.verified_phone ? 'phone' : 'google',
+      email: fallbackEmail,
+      type: data.type,
+      city: String(data.city),
+      state: String(data.state),
+      ddd: String(data.ddd),
+      bio: String(data.bio ?? ''),
+      lookingFor: Array.isArray(data.looking_for) ? data.looking_for : [],
+      dynamics: Array.isArray(data.dynamics) ? data.dynamics : [],
+      boundaries: String(data.boundaries ?? ''),
+      hosting: String(data.hosting ?? ''),
+      discreetMode: Boolean(data.discreet_mode),
+      verifiedPhone: Boolean(data.verified_phone),
+      verifiedSelfie: Boolean(data.verified_selfie),
+      verifiedAge18: Boolean(data.verified_age_18),
+      onlySameState: Boolean(data.only_same_state),
+      requireVerifiedChat: Boolean(data.require_verified_chat),
+      planTier: (data.plan_tier as UserSession['planTier']) ?? 'free',
+      priorityCredits: Number(data.priority_credits ?? 0),
+      boostCredits: Number(data.boost_credits ?? 0),
+      createdAt: String(data.created_at ?? new Date().toISOString()),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function sendPhoneOtpSupabase(

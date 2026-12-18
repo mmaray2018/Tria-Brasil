@@ -1,19 +1,34 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
   EyeOff,
+  Loader2,
   Lock,
   Phone,
   ShieldCheck,
   UserCheck,
 } from 'lucide-react';
 import { BRAZIL_CITIES, DYNAMIC_OPTIONS, HERO_IMAGE_URL } from '../data/brazilData';
+import {
+  isSupabaseConfigured,
+  sendPhoneOtpSupabase,
+  signInWithGoogleSupabase,
+  verifyPhoneOtpSupabase,
+} from '../lib/supabase';
 import { AuthMethod, ProfileType, UserSession } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
 
+export interface PendingGoogleAuth {
+  authUserId: string;
+  email: string;
+  name: string;
+}
+
 interface AuthEntryProps {
-  onCompleteLogin: (session: UserSession) => void;
+  pendingGoogleAuth?: PendingGoogleAuth | null;
+  onCancelPendingAuth?: () => void;
+  onCompleteLogin: (session: UserSession, authUserId?: string) => void;
 }
 
 const PROFILE_TYPES: ProfileType[] = [
@@ -33,21 +48,54 @@ function formatBrazilPhone(raw: string): string {
   return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
 }
 
-export const AuthEntry: React.FC<AuthEntryProps> = ({ onCompleteLogin }) => {
-  const [authMethod, setAuthMethod] = useState<AuthMethod>('phone');
-  const [step, setStep] = useState<'credentials' | 'otp' | 'profile'>('credentials');
+const GoogleLogo: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
+  <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
+    <path
+      fill="#4285F4"
+      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+    />
+    <path
+      fill="#34A853"
+      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+    />
+    <path
+      fill="#EA4335"
+      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+    />
+  </svg>
+);
+
+export const AuthEntry: React.FC<AuthEntryProps> = ({
+  pendingGoogleAuth,
+  onCancelPendingAuth,
+  onCompleteLogin,
+}) => {
+  const [authMethod, setAuthMethod] = useState<AuthMethod>('google');
+  const [showPhoneForm, setShowPhoneForm] = useState(false);
+  const [step, setStep] = useState<'credentials' | 'otp' | 'profile'>(() =>
+    pendingGoogleAuth ? 'profile' : 'credentials'
+  );
+
+  // Loading states
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [phoneLoading, setPhoneLoading] = useState(false);
 
   // Phone flow
   const [phoneInput, setPhoneInput] = useState('');
+  const [phoneE164, setPhoneE164] = useState('');
   const [otpInput, setOtpInput] = useState('');
-  const [generatedOtp, setGeneratedOtp] = useState('482910');
-
-  // Google flow
-  const [googleEmail, setGoogleEmail] = useState('');
-  const [googleName, setGoogleName] = useState('');
+  const [verifiedAuthUserId, setVerifiedAuthUserId] = useState<string | undefined>(
+    pendingGoogleAuth?.authUserId
+  );
 
   // Quick profile setup
-  const [profileName, setProfileName] = useState('');
+  const [profileName, setProfileName] = useState(
+    pendingGoogleAuth?.name || pendingGoogleAuth?.email?.split('@')[0] || ''
+  );
   const [ages, setAges] = useState('28 e 30');
   const [profileType, setProfileType] = useState<ProfileType>('Casal H+M');
   const [cityIndex, setCityIndex] = useState(0);
@@ -61,9 +109,39 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({ onCompleteLogin }) => {
   const [errorMsg, setErrorMsg] = useState('');
   const [heroImgFailed, setHeroImgFailed] = useState(false);
 
+  useEffect(() => {
+    if (pendingGoogleAuth) {
+      setAuthMethod('google');
+      setVerifiedAuthUserId(pendingGoogleAuth.authUserId);
+      setProfileName((prev) =>
+        prev.trim()
+          ? prev
+          : pendingGoogleAuth.name || pendingGoogleAuth.email.split('@')[0] || ''
+      );
+      setStep('profile');
+      setErrorMsg('');
+    }
+  }, [pendingGoogleAuth]);
+
   const selectedCity = BRAZIL_CITIES[cityIndex] || BRAZIL_CITIES[0];
 
-  const handlePhoneSubmit = (e: React.FormEvent) => {
+  const handleGoogleLogin = async () => {
+    setErrorMsg('');
+    if (!isSupabaseConfigured) {
+      setErrorMsg(
+        'O login com Google não está disponível neste ambiente. Tente novamente em instantes.'
+      );
+      return;
+    }
+    setGoogleLoading(true);
+    const { error } = await signInWithGoogleSupabase();
+    if (error) {
+      setGoogleLoading(false);
+      setErrorMsg('Não foi possível abrir o login do Google agora. Tente novamente.');
+    }
+  };
+
+  const handlePhoneSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
     const digits = phoneInput.replace(/\D/g, '');
@@ -76,33 +154,50 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({ onCompleteLogin }) => {
       setErrorMsg('DDD brasileiro inválido. Use um código entre 11 e 99.');
       return;
     }
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    setGeneratedOtp(code);
+
+    const e164 = `+55${digits}`;
+    setPhoneE164(e164);
+
+    if (!isSupabaseConfigured) {
+      setErrorMsg('Use "Continuar com Google" para entrar agora.');
+      return;
+    }
+
+    setPhoneLoading(true);
+    const { error } = await sendPhoneOtpSupabase(e164);
+    setPhoneLoading(false);
+
+    if (error) {
+      setErrorMsg(
+        'O envio de SMS +55 ainda não está ativo neste servidor. Entre agora em 1 clique com sua conta Google.'
+      );
+      return;
+    }
+
+    setAuthMethod('phone');
     setOtpInput('');
     setStep('otp');
   };
 
-  const handleOtpSubmit = (e: React.FormEvent) => {
+  const handleOtpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
-    if (otpInput.trim() !== generatedOtp) {
-      setErrorMsg('Código incorreto. Confira os 6 dígitos enviados.');
+    const token = otpInput.trim();
+    if (token.length < 6) {
+      setErrorMsg('Digite o código de 6 dígitos enviado por SMS.');
       return;
     }
-    setStep('profile');
-  };
+    setPhoneLoading(true);
+    const { userId, error } = await verifyPhoneOtpSupabase(phoneE164, token);
+    setPhoneLoading(false);
 
-  const handleGoogleConnect = (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg('');
-    const cleanEmail = googleEmail.trim() || 'contato@triabrasil.com.br';
-    if (!cleanEmail.includes('@')) {
-      setErrorMsg('Digite um e-mail Google válido.');
+    if (error) {
+      setErrorMsg('Código inválido ou expirado. Confira o SMS e tente novamente.');
       return;
     }
-    if (!profileName.trim()) {
-      setProfileName(googleName.trim() || cleanEmail.split('@')[0]);
-    }
+
+    if (userId) setVerifiedAuthUserId(userId);
+    setAuthMethod('phone');
     setStep('profile');
   };
 
@@ -124,13 +219,14 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({ onCompleteLogin }) => {
       return;
     }
     const cleanDigits = phoneInput.replace(/\D/g, '');
+    const authId = pendingGoogleAuth?.authUserId ?? verifiedAuthUserId;
     const session: UserSession = {
-      id: `user_${Date.now()}`,
+      id: authId || `user_${Date.now()}`,
       name: profileName.trim(),
       ages: ages.trim() || '28',
-      authMethod,
-      email: authMethod === 'google' ? googleEmail.trim() || 'conta.google@gmail.com' : undefined,
-      phone: authMethod === 'phone' ? `+55 ${formatBrazilPhone(cleanDigits)}` : undefined,
+      authMethod: pendingGoogleAuth ? 'google' : authMethod,
+      email: pendingGoogleAuth?.email || undefined,
+      phone: authMethod === 'phone' && cleanDigits ? `+55 ${formatBrazilPhone(cleanDigits)}` : undefined,
       type: profileType,
       city: selectedCity.city,
       state: selectedCity.state,
@@ -148,13 +244,16 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({ onCompleteLogin }) => {
       hosting: 'Local reservado ou hotel na região',
       discreetMode,
       verifiedPhone: authMethod === 'phone',
-      verifiedSelfie: true,
+      verifiedSelfie: false,
       verifiedAge18: true,
       onlySameState: false,
       requireVerifiedChat: true,
+      planTier: 'free',
+      priorityCredits: 0,
+      boostCredits: 0,
       createdAt: new Date().toISOString(),
     };
-    onCompleteLogin(session);
+    onCompleteLogin(session, authId);
   };
 
   return (
@@ -215,8 +314,8 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({ onCompleteLogin }) => {
                     Swipes rápidos, modo discreto e nota de confiança visível
                   </p>
                 </div>
-                <div className="font-mono-num text-xs text-zinc-200 bg-black/60 backdrop-blur-sm px-3 py-1.5 rounded-lg border border-white/10">
-                  98,4% perfis verificados +55
+                <div className="text-xs text-zinc-200 bg-black/60 backdrop-blur-sm px-3 py-1.5 rounded-lg border border-white/10">
+                  Sigilo nativo · 18+ Brasil
                 </div>
               </div>
             </div>
@@ -229,62 +328,68 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({ onCompleteLogin }) => {
                 <div className="flex items-center justify-between gap-4 mb-6">
                   <div>
                     <h2 className="font-display text-2xl font-bold text-white tracking-tight">
-                      Entrada direta
+                      {step === 'profile' ? 'Finalize seu perfil' : 'Entrar no TRÍA'}
                     </h2>
                     <p className="text-sm text-zinc-400 mt-1">
-                      {step === 'credentials' && 'Entre em segundos com celular brasileiro ou Google.'}
+                      {step === 'credentials' &&
+                        'Um toque com sua conta Google para criar ou acessar sua conta.'}
                       {step === 'otp' && 'Confirme o código SMS para validar seu DDD +55.'}
-                      {step === 'profile' && 'Defina quem você é e o que busca com liberdade.'}
+                      {step === 'profile' &&
+                        'Escolha como quer aparecer e entre direto no feed.'}
                     </p>
                   </div>
-                  <span className="font-mono-num text-xs text-zinc-400">
+                  <span className="font-mono-num text-xs text-zinc-400 shrink-0">
                     {step === 'credentials' ? '01 / 02' : step === 'otp' ? 'SMS' : '02 / 02'}
                   </span>
                 </div>
 
                 {step === 'credentials' && (
-                  <>
-                    {/* Segmented Switcher */}
-                    <div className="grid grid-cols-2 gap-1 p-1 bg-[#0B0C10] border border-white/[0.07] rounded-xl mb-6">
+                  <div className="space-y-5">
+                    {/* Primary 1-Click Google Button */}
+                    <div className="space-y-2.5">
+                      <button
+                        type="button"
+                        onClick={handleGoogleLogin}
+                        disabled={googleLoading}
+                        className="w-full min-h-[54px] px-5 py-3 rounded-xl bg-white hover:bg-zinc-100 disabled:opacity-75 text-[#090A0D] font-semibold text-sm sm:text-base flex items-center justify-center gap-3 transition-colors cursor-pointer"
+                      >
+                        {googleLoading ? (
+                          <Loader2 className="w-5 h-5 animate-spin text-[#090A0D]" />
+                        ) : (
+                          <GoogleLogo className="w-5 h-5 shrink-0" />
+                        )}
+                        <span>
+                          {googleLoading ? 'Abrindo conta Google...' : 'Continuar com Google'}
+                        </span>
+                      </button>
+                      <p className="text-xs text-zinc-400 text-center">
+                        Cria sua conta automaticamente ou entra no seu perfil em segundos.
+                      </p>
+                    </div>
+
+                    {/* Subtle Divider */}
+                    <div className="flex items-center gap-3">
+                      <div className="h-px flex-1 bg-white/[0.08]" />
+                      <span className="text-[11px] text-zinc-500">ou</span>
+                      <div className="h-px flex-1 bg-white/[0.08]" />
+                    </div>
+
+                    {/* Secondary +55 Phone Option */}
+                    {!showPhoneForm ? (
                       <button
                         type="button"
                         onClick={() => {
+                          setShowPhoneForm(true);
                           setAuthMethod('phone');
                           setErrorMsg('');
                         }}
-                        className={`min-h-[44px] px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2 cursor-pointer ${
-                          authMethod === 'phone'
-                            ? 'bg-[#1C2029] text-white'
-                            : 'text-zinc-400 hover:text-zinc-200'
-                        }`}
+                        className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#181B23] hover:bg-[#202430] border border-white/10 text-zinc-200 font-medium text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
                       >
                         <Phone className="w-4 h-4 text-[#FF453A]" />
-                        <span>Celular +55</span>
+                        <span>Entrar com celular brasileiro (+55)</span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAuthMethod('google');
-                          setErrorMsg('');
-                        }}
-                        className={`min-h-[44px] px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2 cursor-pointer ${
-                          authMethod === 'google'
-                            ? 'bg-[#1C2029] text-white'
-                            : 'text-zinc-400 hover:text-zinc-200'
-                        }`}
-                      >
-                        <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
-                          <path
-                            fill="#EA4335"
-                            d="M12 10.2v3.9h5.5c-.2 1.2-1.5 3.6-5.5 3.6-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.9 1.5l2.7-2.6C16.9 3 14.7 2 12 2 6.5 2 2 6.5 2 12s4.5 10 10 10c5.8 0 9.6-4.1 9.6-9.8 0-.7-.1-1.2-.2-2H12z"
-                          />
-                        </svg>
-                        <span>Google</span>
-                      </button>
-                    </div>
-
-                    {authMethod === 'phone' ? (
-                      <form onSubmit={handlePhoneSubmit} className="space-y-4">
+                    ) : (
+                      <form onSubmit={handlePhoneSubmit} className="space-y-3.5">
                         <div>
                           <label
                             htmlFor="phone-br"
@@ -308,78 +413,43 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({ onCompleteLogin }) => {
                           </div>
                         </div>
 
-                        <button
-                          type="submit"
-                          className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                        >
-                          <span>Receber código por SMS</span>
-                          <ArrowRight className="w-4 h-4" />
-                        </button>
-                      </form>
-                    ) : (
-                      <form onSubmit={handleGoogleConnect} className="space-y-4">
-                        <div>
-                          <label
-                            htmlFor="google-email"
-                            className="block text-xs font-medium text-zinc-300 mb-2"
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowPhoneForm(false);
+                              setAuthMethod('google');
+                              setErrorMsg('');
+                            }}
+                            className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#181B23] hover:bg-[#202430] text-zinc-300 text-xs font-medium cursor-pointer"
                           >
-                            E-mail da conta Google
-                          </label>
-                          <input
-                            id="google-email"
-                            type="email"
-                            value={googleEmail}
-                            onChange={(e) => setGoogleEmail(e.target.value)}
-                            placeholder="seunome@gmail.com"
-                            className="w-full px-3.5 py-3 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] text-white placeholder-zinc-600 text-sm focus:outline-none transition-colors"
-                          />
-                        </div>
-                        <div>
-                          <label
-                            htmlFor="google-name"
-                            className="block text-xs font-medium text-zinc-300 mb-2"
+                            Voltar
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={phoneLoading}
+                            className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] disabled:opacity-70 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
                           >
-                            Nome ou apelido do casal / single
-                          </label>
-                          <input
-                            id="google-name"
-                            type="text"
-                            value={googleName}
-                            onChange={(e) => setGoogleName(e.target.value)}
-                            placeholder="Ex: Ana & Lucas ou Marina"
-                            className="w-full px-3.5 py-3 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] text-white placeholder-zinc-600 text-sm focus:outline-none transition-colors"
-                          />
+                            {phoneLoading ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <>
+                                <span>Receber código SMS</span>
+                                <ArrowRight className="w-4 h-4" />
+                              </>
+                            )}
+                          </button>
                         </div>
-                        <button
-                          type="submit"
-                          className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-white hover:bg-zinc-200 text-[#090A0D] font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
-                        >
-                          <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
-                            <path
-                              fill="#EA4335"
-                              d="M12 10.2v3.9h5.5c-.2 1.2-1.5 3.6-5.5 3.6-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.9 1.5l2.7-2.6C16.9 3 14.7 2 12 2 6.5 2 2 6.5 2 12s4.5 10 10 10c5.8 0 9.6-4.1 9.6-9.8 0-.7-.1-1.2-.2-2H12z"
-                            />
-                          </svg>
-                          <span>Continuar com Google</span>
-                        </button>
                       </form>
                     )}
-                  </>
+                  </div>
                 )}
 
                 {step === 'otp' && (
                   <form onSubmit={handleOtpSubmit} className="space-y-4">
-                    <div className="p-3.5 rounded-xl bg-[#181B23] border border-white/10 text-xs text-zinc-300 flex items-center justify-between gap-3">
-                      <span>
-                        Código enviado para <strong className="text-white">+55 {phoneInput}</strong>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setOtpInput(generatedOtp)}
-                        className="font-mono-num text-[#FF453A] hover:underline whitespace-nowrap cursor-pointer"
-                      >
-                        Usar {generatedOtp}
-                      </button>
+                    <div className="p-3.5 rounded-xl bg-[#181B23] border border-white/10 text-xs text-zinc-300">
+                      Código enviado por SMS para{' '}
+                      <strong className="text-white">+55 {phoneInput}</strong>
                     </div>
 
                     <div>
@@ -411,10 +481,17 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({ onCompleteLogin }) => {
                       </button>
                       <button
                         type="submit"
-                        className="flex-1 min-h-[48px] px-5 py-3 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                        disabled={phoneLoading}
+                        className="flex-1 min-h-[48px] px-5 py-3 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] disabled:opacity-70 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
                       >
-                        <span>Confirmar celular</span>
-                        <ArrowRight className="w-4 h-4" />
+                        {phoneLoading ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <>
+                            <span>Confirmar celular</span>
+                            <ArrowRight className="w-4 h-4" />
+                          </>
+                        )}
                       </button>
                     </div>
                   </form>
@@ -422,6 +499,29 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({ onCompleteLogin }) => {
 
                 {step === 'profile' && (
                   <form onSubmit={handleProfileSubmit} className="space-y-4">
+                    {pendingGoogleAuth && (
+                      <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/25 flex items-center justify-between gap-3 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <GoogleLogo className="w-4 h-4 shrink-0" />
+                          <span className="text-zinc-200 truncate">
+                            {pendingGoogleAuth.email}
+                          </span>
+                        </div>
+                        {onCancelPendingAuth && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStep('credentials');
+                              onCancelPendingAuth();
+                            }}
+                            className="text-zinc-300 hover:text-white underline whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            Trocar
+                          </button>
+                        )}
+                      </div>
+                    )}
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label
@@ -530,7 +630,7 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({ onCompleteLogin }) => {
                         htmlFor="prof-bio"
                         className="block text-xs font-medium text-zinc-300 mb-1.5"
                       >
-                        Bio direta (desejos e estilo)
+                        Bio direta (opcional)
                       </label>
                       <textarea
                         id="prof-bio"
@@ -578,7 +678,7 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({ onCompleteLogin }) => {
                 )}
 
                 {errorMsg && (
-                  <p className="mt-3 text-xs text-[#FF6961]" role="alert">
+                  <p className="mt-4 text-xs text-[#FF6961] leading-relaxed" role="alert">
                     {errorMsg}
                   </p>
                 )}
@@ -619,8 +719,8 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({ onCompleteLogin }) => {
                 Google ou Celular +55
               </h3>
               <p className="text-sm text-zinc-400 leading-relaxed">
-                Sem formulários intermináveis. Valide seu DDD brasileiro ou conta Google e acesse
-                o baralho de perfis da sua região em menos de um minuto.
+                Sem formulários intermináveis. Entre em um clique com sua conta Google ou celular
+                brasileiro e acesse o baralho da sua região em segundos.
               </p>
             </div>
 

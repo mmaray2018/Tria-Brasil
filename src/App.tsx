@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AuthEntry } from './components/AuthEntry';
+import { AuthEntry, PendingGoogleAuth } from './components/AuthEntry';
 import { FilterModal } from './components/FilterModal';
 import { Header } from './components/Header';
 import { MatchesChat } from './components/MatchesChat';
@@ -22,12 +22,15 @@ import {
   createReviewInSupabase,
   createSubscriptionOrderInSupabase,
   fetchMyOrdersFromSupabase,
+  fetchMyProfileByAuthUserId,
   fetchProfilesFromSupabase,
   fetchReviewsFromSupabase,
   isSupabaseConfigured,
   recordBlockInSupabase,
   recordSwipeInSupabase,
   sendMessageInSupabase,
+  signOutSupabase,
+  supabase,
   upsertProfileToSupabase,
 } from './lib/supabase';
 import {
@@ -99,6 +102,9 @@ export default function App() {
   const [reviewTargetId, setReviewTargetId] = useState<string | null>(null);
   const [showExamplePreview, setShowExamplePreview] = useState(false);
   const [exampleNotice, setExampleNotice] = useState<string | null>(null);
+  const [pendingGoogleAuth, setPendingGoogleAuth] = useState<PendingGoogleAuth | null>(
+    null
+  );
 
   useEffect(() => {
     window.localStorage.setItem(STORAGE_KEYS.session, JSON.stringify(session));
@@ -142,6 +148,68 @@ export default function App() {
     })();
     return () => {
       active = false;
+    };
+  }, []);
+
+  // Resolve real Supabase Google OAuth callbacks and existing sessions
+  useEffect(() => {
+    const client = supabase;
+    if (!isSupabaseConfigured || !client) return;
+    let active = true;
+
+    const handleAuthUser = async (authUser: {
+      id: string;
+      email?: string;
+      user_metadata?: Record<string, unknown>;
+    }) => {
+      const existing = await fetchMyProfileByAuthUserId(authUser.id, authUser.email);
+      if (!active) return;
+
+      if (existing) {
+        setSession(existing);
+        setPendingGoogleAuth(null);
+        setActiveTab('discover');
+      } else {
+        setSession((current) => {
+          if (current && current.id === authUser.id) return current;
+          return null;
+        });
+        const metaName =
+          (typeof authUser.user_metadata?.full_name === 'string' &&
+            authUser.user_metadata.full_name) ||
+          (typeof authUser.user_metadata?.name === 'string' &&
+            authUser.user_metadata.name) ||
+          '';
+        setPendingGoogleAuth({
+          authUserId: authUser.id,
+          email: authUser.email ?? '',
+          name: metaName,
+        });
+      }
+
+      if (
+        window.location.hash.includes('access_token=') ||
+        window.location.search.includes('code=')
+      ) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    };
+
+    void client.auth.getSession().then(({ data }) => {
+      if (data.session?.user && active) {
+        void handleAuthUser(data.session.user);
+      }
+    });
+
+    const { data: listener } = client.auth.onAuthStateChange((event, authSession) => {
+      if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && authSession?.user) {
+        void handleAuthUser(authSession.user);
+      }
+    });
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
     };
   }, []);
 
@@ -237,11 +305,12 @@ export default function App() {
     [matches]
   );
 
-  const handleCompleteLogin = (nextSession: UserSession) => {
+  const handleCompleteLogin = (nextSession: UserSession, authUserId?: string) => {
     setSession(nextSession);
+    setPendingGoogleAuth(null);
     setActiveTab('discover');
     if (isSupabaseConfigured) {
-      void upsertProfileToSupabase(nextSession);
+      void upsertProfileToSupabase(nextSession, authUserId);
     }
   };
 
@@ -432,7 +501,9 @@ export default function App() {
 
   const handleLogout = () => {
     setSession(null);
+    setPendingGoogleAuth(null);
     setActiveTab('discover');
+    void signOutSupabase();
   };
 
   const handleResetApp = () => {
@@ -457,7 +528,11 @@ export default function App() {
       />
 
       {!session ? (
-        <AuthEntry onCompleteLogin={handleCompleteLogin} />
+        <AuthEntry
+          pendingGoogleAuth={pendingGoogleAuth}
+          onCancelPendingAuth={handleLogout}
+          onCompleteLogin={handleCompleteLogin}
+        />
       ) : (
         <main>
           {activeTab === 'discover' && (
