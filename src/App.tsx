@@ -6,6 +6,7 @@ import { MatchesChat } from './components/MatchesChat';
 import { MatchModal } from './components/MatchModal';
 import { MyProfile } from './components/MyProfile';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { PlansView } from './components/PlansView';
 import { SafetyReviews } from './components/SafetyReviews';
 import { SwipeDeck } from './components/SwipeDeck';
 import {
@@ -16,8 +17,11 @@ import {
   INITIAL_REVIEWS,
 } from './data/brazilData';
 import {
+  createBoostOrderInSupabase,
   createMatchInSupabase,
   createReviewInSupabase,
+  createSubscriptionOrderInSupabase,
+  fetchMyOrdersFromSupabase,
   fetchProfilesFromSupabase,
   fetchReviewsFromSupabase,
   isSupabaseConfigured,
@@ -30,6 +34,7 @@ import {
   AppTab,
   DiscoveryFilters,
   MatchRecord,
+  OrderRecord,
   Profile,
   SafetyReview,
   UserSession,
@@ -42,6 +47,7 @@ const STORAGE_KEYS = {
   matches: 'tria_br_matches_v2',
   reviews: 'tria_br_reviews_v2',
   filters: 'tria_br_filters_v1',
+  orders: 'tria_br_orders_v1',
 };
 
 const DEFAULT_FILTERS: DiscoveryFilters = {
@@ -83,6 +89,9 @@ export default function App() {
   const [filters, setFilters] = useState<DiscoveryFilters>(() =>
     readStorage<DiscoveryFilters>(STORAGE_KEYS.filters, DEFAULT_FILTERS)
   );
+  const [orders, setOrders] = useState<OrderRecord[]>(() =>
+    readStorage<OrderRecord[]>(STORAGE_KEYS.orders, [])
+  );
 
   const [filterModalOpen, setFilterModalOpen] = useState(false);
   const [justMatchedProfile, setJustMatchedProfile] = useState<Profile | null>(null);
@@ -116,6 +125,10 @@ export default function App() {
   }, [filters]);
 
   useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(orders));
+  }, [orders]);
+
+  useEffect(() => {
     if (!isSupabaseConfigured) return;
     let active = true;
     void (async () => {
@@ -131,6 +144,19 @@ export default function App() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !session) return;
+    let active = true;
+    void (async () => {
+      const dbOrders = await fetchMyOrdersFromSupabase(session.id);
+      if (!active || dbOrders === null) return;
+      if (dbOrders.length > 0) setOrders(dbOrders);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [session?.id]);
 
   // Compute live safety metrics per profile by blending initial baseline with newly added reviews
   const enrichedProfiles = useMemo(() => {
@@ -393,6 +419,17 @@ export default function App() {
     }
   };
 
+  const handleCreateOrder = (order: OrderRecord) => {
+    setOrders((prev) => [order, ...prev]);
+    if (isSupabaseConfigured) {
+      if (order.kind === 'subscription') {
+        void createSubscriptionOrderInSupabase(order);
+      } else {
+        void createBoostOrderInSupabase(order);
+      }
+    }
+  };
+
   const handleLogout = () => {
     setSession(null);
     setActiveTab('discover');
@@ -470,6 +507,14 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'plans' && (
+            <PlansView
+              session={session}
+              orders={orders}
+              onCreateOrder={handleCreateOrder}
+            />
+          )}
+
           {activeTab === 'profile' && (
             <MyProfile
               session={session}
@@ -479,6 +524,7 @@ export default function App() {
                   void upsertProfileToSupabase(nextSession);
                 }
               }}
+              onOpenPlans={() => setActiveTab('plans')}
               onLogout={handleLogout}
               onResetApp={handleResetApp}
             />

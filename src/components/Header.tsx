@@ -1,5 +1,5 @@
 import React from 'react';
-import { Flame, MessageCircle, ShieldCheck, SlidersHorizontal, User } from 'lucide-react';
+import { Crown, Flame, MessageCircle, ShieldCheck, SlidersHorizontal, User } from 'lucide-react';
 import { AppTab, UserSession } from '../types';
 
 interface HeaderProps {
@@ -71,16 +71,44 @@ export const Header: React.FC<HeaderProps> = ({
     );
   }
 
-  const navItems: { id: AppTab; label: string; icon: React.ReactNode; count?: number }[] = [
-    { id: 'discover', label: 'Descobrir', icon: <Flame className="w-5 h-5" /> },
+  const navItems: {
+    id: AppTab;
+    label: string;
+    mobileLabel: string;
+    icon: React.ReactNode;
+    count?: number;
+  }[] = [
+    {
+      id: 'discover',
+      label: 'Descobrir',
+      mobileLabel: 'Descobrir',
+      icon: <Flame className="w-5 h-5" />,
+    },
     {
       id: 'matches',
       label: 'Matches',
+      mobileLabel: 'Matches',
       icon: <MessageCircle className="w-5 h-5" />,
       count: unreadMatchesCount,
     },
-    { id: 'reviews', label: 'Avaliações', icon: <ShieldCheck className="w-5 h-5" /> },
-    { id: 'profile', label: 'Meu Perfil', icon: <User className="w-5 h-5" /> },
+    {
+      id: 'reviews',
+      label: 'Avaliações',
+      mobileLabel: 'Aval.',
+      icon: <ShieldCheck className="w-5 h-5" />,
+    },
+    {
+      id: 'plans',
+      label: 'Planos',
+      mobileLabel: 'Planos',
+      icon: <Crown className="w-5 h-5" />,
+    },
+    {
+      id: 'profile',
+      label: 'Meu Perfil',
+      mobileLabel: 'Perfil',
+      icon: <User className="w-5 h-5" />,
+    },
   ];
 
   return (
@@ -138,7 +166,7 @@ export const Header: React.FC<HeaderProps> = ({
         aria-label="Navegação principal"
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-[#0B0C10]/95 backdrop-blur-md border-t border-white/[0.08]"
       >
-        <div className="grid grid-cols-4 h-full">
+        <div className="grid grid-cols-5 h-full">
           {navItems.map((item) => {
             const isActive = activeTab === item.id;
             return (
@@ -159,7 +187,7 @@ export const Header: React.FC<HeaderProps> = ({
                   )}
                 </div>
                 <span className="text-[11px] font-medium tracking-tight whitespace-nowrap">
-                  {item.label}
+                  {item.mobileLabel}
                 </span>
               </button>
             );

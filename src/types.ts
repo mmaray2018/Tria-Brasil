@@ -9,7 +9,45 @@ export type ProfileType =
 
 export type AuthMethod = 'google' | 'phone';
 
-export type AppTab = 'discover' | 'matches' | 'reviews' | 'profile';
+export type AppTab = 'discover' | 'matches' | 'reviews' | 'plans' | 'profile';
+
+export type PlanTier = 'free' | 'plus' | 'black';
+
+export type BillingCycle = 'monthly' | 'quarterly' | 'yearly';
+
+export type PaymentMethod = 'pix' | 'card';
+
+export type OrderStatus = 'pending_payment' | 'active' | 'cancelled';
+
+export interface SubscriptionOrder {
+  id: string;
+  profileId: string;
+  kind: 'subscription';
+  planTier: PlanTier;
+  billingCycle: BillingCycle;
+  label: string;
+  amountBrl: number;
+  paymentMethod: PaymentMethod;
+  status: OrderStatus;
+  externalReference: string;
+  createdAt: string;
+}
+
+export interface BoostOrder {
+  id: string;
+  profileId: string;
+  kind: 'boost';
+  itemType: 'priority_pack' | 'local_boost' | 'verification_fast_track';
+  quantity: number;
+  label: string;
+  amountBrl: number;
+  paymentMethod: PaymentMethod;
+  status: OrderStatus;
+  externalReference: string;
+  createdAt: string;
+}
+
+export type OrderRecord = SubscriptionOrder | BoostOrder;
 
 export interface SafetyMetrics {
   overall: number;
@@ -82,6 +120,9 @@ export interface UserSession {
   verifiedAge18: boolean;
   onlySameState: boolean;
   requireVerifiedChat: boolean;
+  planTier?: PlanTier;
+  priorityCredits?: number;
+  boostCredits?: number;
   createdAt: string;
 }
 

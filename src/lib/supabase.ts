@@ -1,5 +1,13 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { MatchRecord, Profile, SafetyReview, UserSession } from '../types';
+import {
+  BoostOrder,
+  MatchRecord,
+  OrderRecord,
+  Profile,
+  SafetyReview,
+  SubscriptionOrder,
+  UserSession,
+} from '../types';
 
 const rawUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
 const supabaseUrl = rawUrl
@@ -298,3 +306,118 @@ export async function createReviewInSupabase(
     // Graceful fallback
   }
 }
+
+const CYCLE_LABEL: Record<string, string> = {
+  monthly: 'Mensal',
+  quarterly: 'Trimestral',
+  yearly: 'Anual',
+};
+
+const BOOST_LABEL: Record<string, string> = {
+  priority_pack: '5 Conexões Prioritárias',
+  local_boost: 'Destaque Local 24h',
+  verification_fast_track: 'Verificação Prioritária',
+};
+
+export async function createSubscriptionOrderInSupabase(
+  order: SubscriptionOrder
+): Promise<void> {
+  if (!supabase) return;
+  try {
+    const { data: authData } = await supabase.auth.getUser();
+    await supabase.from('subscriptions').insert({
+      profile_id: order.profileId,
+      auth_user_id: authData.user?.id ?? null,
+      plan_tier: order.planTier,
+      billing_cycle: order.billingCycle,
+      amount_brl: order.amountBrl,
+      payment_method: order.paymentMethod,
+      status: 'pending_payment',
+      external_reference: order.externalReference,
+    });
+  } catch {
+    // Graceful local fallback if Tab 6 SQL or auth session is pending
+  }
+}
+
+export async function createBoostOrderInSupabase(
+  order: BoostOrder
+): Promise<void> {
+  if (!supabase) return;
+  try {
+    const { data: authData } = await supabase.auth.getUser();
+    await supabase.from('boost_orders').insert({
+      profile_id: order.profileId,
+      auth_user_id: authData.user?.id ?? null,
+      item_type: order.itemType,
+      quantity: order.quantity,
+      amount_brl: order.amountBrl,
+      payment_method: order.paymentMethod,
+      status: 'pending_payment',
+      external_reference: order.externalReference,
+    });
+  } catch {
+    // Graceful local fallback if Tab 6 SQL or auth session is pending
+  }
+}
+
+export async function fetchMyOrdersFromSupabase(
+  profileId: string
+): Promise<OrderRecord[] | null> {
+  if (!supabase) return null;
+  try {
+    const [subsRes, boostsRes] = await Promise.all([
+      supabase
+        .from('subscriptions')
+        .select('*')
+        .eq('profile_id', profileId)
+        .order('created_at', { ascending: false })
+        .limit(30),
+      supabase
+        .from('boost_orders')
+        .select('*')
+        .eq('profile_id', profileId)
+        .order('created_at', { ascending: false })
+        .limit(30),
+    ]);
+
+    if (subsRes.error || boostsRes.error) return null;
+
+    const subs: SubscriptionOrder[] = (subsRes.data ?? []).map((row) => ({
+      id: String(row.id),
+      profileId: String(row.profile_id),
+      kind: 'subscription',
+      planTier: row.plan_tier,
+      billingCycle: row.billing_cycle,
+      label: `${row.plan_tier === 'black' ? 'TRÍA Black' : 'TRÍA Plus'} · ${
+        CYCLE_LABEL[String(row.billing_cycle)] ?? String(row.billing_cycle)
+      }`,
+      amountBrl: Number(row.amount_brl),
+      paymentMethod: row.payment_method,
+      status: row.status,
+      externalReference: String(row.external_reference),
+      createdAt: String(row.created_at),
+    }));
+
+    const boosts: BoostOrder[] = (boostsRes.data ?? []).map((row) => ({
+      id: String(row.id),
+      profileId: String(row.profile_id),
+      kind: 'boost',
+      itemType: row.item_type,
+      quantity: Number(row.quantity ?? 1),
+      label: BOOST_LABEL[String(row.item_type)] ?? 'Crédito avulso',
+      amountBrl: Number(row.amount_brl),
+      paymentMethod: row.payment_method,
+      status: row.status,
+      externalReference: String(row.external_reference),
+      createdAt: String(row.created_at),
+    }));
+
+    return [...subs, ...boosts].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  } catch {
+    return null;
+  }
+}
+
