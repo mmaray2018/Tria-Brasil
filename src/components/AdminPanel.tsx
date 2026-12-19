@@ -1,0 +1,986 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Activity,
+  Ban,
+  Check,
+  CheckCircle2,
+  Crown,
+  CreditCard,
+  Loader2,
+  MessageSquare,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  fetchFounderDashboardData,
+  FOUNDER_EMAIL,
+  founderDeleteBlock,
+  founderDeleteMessage,
+  founderDeleteProfile,
+  founderDeleteReview,
+  founderUpdateOrderStatus,
+  founderUpdateProfile,
+} from '../lib/supabase';
+import { FounderDashboardData, OrderRecord, PlanTier } from '../types';
+
+type AdminSection =
+  | 'overview'
+  | 'users'
+  | 'activity'
+  | 'messages'
+  | 'moderation'
+  | 'orders';
+
+interface AdminPanelProps {
+  isFounder: boolean;
+  onRefreshPublicData?: () => void;
+}
+
+function formatBRL(value: number): string {
+  return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+function formatDateTime(iso?: string | null): string {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+const DIRECTION_LABEL: Record<'left' | 'right' | 'super', string> = {
+  left: 'Passou',
+  right: 'Curtiu',
+  super: 'Prioritária',
+};
+
+const PLAN_LABEL: Record<PlanTier, string> = {
+  free: 'Essencial',
+  plus: 'TRÍA Plus',
+  black: 'TRÍA Black',
+};
+
+export const AdminPanel: React.FC<AdminPanelProps> = ({
+  isFounder,
+  onRefreshPublicData,
+}) => {
+  const [section, setSection] = useState<AdminSection>('overview');
+  const [data, setData] = useState<FounderDashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [confirmKey, setConfirmKey] = useState<string | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+
+  const loadDashboard = useCallback(async () => {
+    if (!isFounder) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setErrorMsg(null);
+    const res = await fetchFounderDashboardData();
+    setLoading(false);
+    if (res.error) {
+      setErrorMsg(res.error);
+    } else {
+      setData(res.data);
+    }
+  }, [isFounder]);
+
+  useEffect(() => {
+    void loadDashboard();
+  }, [loadDashboard]);
+
+  const showNotice = (msg: string) => {
+    setFeedback(msg);
+    window.setTimeout(() => setFeedback(null), 3000);
+  };
+
+  const profileNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of data?.profiles ?? []) {
+      map.set(p.id, p.name);
+    }
+    return map;
+  }, [data]);
+
+  const nameFor = (id: string) => profileNameMap.get(id) ?? id.slice(0, 10);
+
+  const kpis = useMemo(() => {
+    const orders = data?.orders ?? [];
+    const confirmedRevenue = orders
+      .filter((o) => o.status === 'active')
+      .reduce((sum, o) => sum + o.amountBrl, 0);
+    const pendingOrders = orders.filter((o) => o.status === 'pending_payment').length;
+
+    return {
+      authCount: data?.authUsers.length ?? 0,
+      profilesCount: data?.profiles.length ?? 0,
+      swipesCount: data?.swipes.length ?? 0,
+      matchesCount: data?.matches.length ?? 0,
+      messagesCount: data?.messages.length ?? 0,
+      reviewsCount: data?.reviews.length ?? 0,
+      blocksCount: data?.blocks.length ?? 0,
+      pendingOrders,
+      confirmedRevenue,
+    };
+  }, [data]);
+
+  const recentFeed = useMemo(() => {
+    if (!data) return [];
+    const events: { id: string; kind: string; text: string; createdAt: string }[] = [];
+
+    for (const p of data.profiles.slice(0, 15)) {
+      events.push({
+        id: `p_${p.id}`,
+        kind: 'Cadastro',
+        text: `${p.name} (${p.type}, ${p.city}/${p.state})`,
+        createdAt: p.createdAt,
+      });
+    }
+    for (const s of data.swipes.slice(0, 20)) {
+      events.push({
+        id: `s_${s.id}`,
+        kind: DIRECTION_LABEL[s.direction],
+        text: `${nameFor(s.swiperId)} → ${nameFor(s.targetId)}`,
+        createdAt: s.createdAt,
+      });
+    }
+    for (const m of data.matches.slice(0, 15)) {
+      events.push({
+        id: `m_${m.id}`,
+        kind: 'Match',
+        text: `${nameFor(m.userA)} + ${nameFor(m.userB)}`,
+        createdAt: m.createdAt,
+      });
+    }
+    for (const msg of data.messages.slice(0, 15)) {
+      events.push({
+        id: `msg_${msg.id}`,
+        kind: 'Mensagem',
+        text: `${nameFor(msg.senderId)}: "${msg.content.slice(0, 72)}"`,
+        createdAt: msg.createdAt,
+      });
+    }
+    for (const r of data.reviews.slice(0, 10)) {
+      events.push({
+        id: `r_${r.id}`,
+        kind: 'Avaliação',
+        text: `${r.authorName} avaliou ${nameFor(r.targetProfileId)}`,
+        createdAt: r.createdAt,
+      });
+    }
+    for (const b of data.blocks.slice(0, 10)) {
+      events.push({
+        id: `b_${b.id}`,
+        kind: 'Bloqueio',
+        text: `${nameFor(b.blockerId)} bloqueou ${nameFor(b.blockedId)}`,
+        createdAt: b.createdAt,
+      });
+    }
+    for (const o of data.orders.slice(0, 10)) {
+      events.push({
+        id: `o_${o.id}`,
+        kind: 'Pedido',
+        text: `${nameFor(o.profileId)} · ${o.label} (${formatBRL(o.amountBrl)})`,
+        createdAt: o.createdAt,
+      });
+    }
+
+    return events
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 30);
+  }, [data, profileNameMap]);
+
+  const query = searchQuery.trim().toLowerCase();
+
+  const filteredProfiles = useMemo(() => {
+    const list = data?.profiles ?? [];
+    if (!query) return list;
+    return list.filter(
+      (p) =>
+        p.name.toLowerCase().includes(query) ||
+        (p.email ?? '').toLowerCase().includes(query) ||
+        p.city.toLowerCase().includes(query) ||
+        p.state.toLowerCase().includes(query) ||
+        p.type.toLowerCase().includes(query)
+    );
+  }, [data, query]);
+
+  const filteredMessages = useMemo(() => {
+    const list = data?.messages ?? [];
+    if (!query) return list;
+    return list.filter(
+      (m) =>
+        m.content.toLowerCase().includes(query) ||
+        nameFor(m.senderId).toLowerCase().includes(query) ||
+        m.matchId.toLowerCase().includes(query)
+    );
+  }, [data, query, profileNameMap]);
+
+  const handleToggleSelfie = async (profileId: string, current: boolean) => {
+    setBusyKey(`selfie_${profileId}`);
+    const { error } = await founderUpdateProfile(profileId, { verified_selfie: !current });
+    setBusyKey(null);
+    if (error) {
+      setErrorMsg(error);
+      return;
+    }
+    showNotice(!current ? 'Selfie aprovada.' : 'Verificação de selfie removida.');
+    await loadDashboard();
+    onRefreshPublicData?.();
+  };
+
+  const handleChangePlan = async (profileId: string, planTier: PlanTier) => {
+    setBusyKey(`plan_${profileId}`);
+    const { error } = await founderUpdateProfile(profileId, { plan_tier: planTier });
+    setBusyKey(null);
+    if (error) {
+      setErrorMsg(error);
+      return;
+    }
+    showNotice(`Plano alterado para ${PLAN_LABEL[planTier]}.`);
+    await loadDashboard();
+  };
+
+  const handleDeleteProfile = async (profileId: string) => {
+    setBusyKey(`del_p_${profileId}`);
+    const { error } = await founderDeleteProfile(profileId);
+    setBusyKey(null);
+    setConfirmKey(null);
+    if (error) {
+      setErrorMsg(error);
+      return;
+    }
+    showNotice('Perfil removido do banco.');
+    await loadDashboard();
+    onRefreshPublicData?.();
+  };
+
+  const handleDeleteMessage = async (messageId: string) => {
+    setBusyKey(`del_m_${messageId}`);
+    const { error } = await founderDeleteMessage(messageId);
+    setBusyKey(null);
+    setConfirmKey(null);
+    if (error) {
+      setErrorMsg(error);
+      return;
+    }
+    showNotice('Mensagem apagada.');
+    await loadDashboard();
+  };
+
+  const handleDeleteReview = async (reviewId: string) => {
+    setBusyKey(`del_r_${reviewId}`);
+    const { error } = await founderDeleteReview(reviewId);
+    setBusyKey(null);
+    setConfirmKey(null);
+    if (error) {
+      setErrorMsg(error);
+      return;
+    }
+    showNotice('Avaliação removida.');
+    await loadDashboard();
+    onRefreshPublicData?.();
+  };
+
+  const handleDeleteBlock = async (blockId: string) => {
+    setBusyKey(`del_b_${blockId}`);
+    const { error } = await founderDeleteBlock(blockId);
+    setBusyKey(null);
+    if (error) {
+      setErrorMsg(error);
+      return;
+    }
+    showNotice('Bloqueio removido.');
+    await loadDashboard();
+  };
+
+  const handleOrderStatus = async (
+    order: OrderRecord,
+    nextStatus: 'active' | 'cancelled'
+  ) => {
+    setBusyKey(`ord_${order.id}`);
+    const prof = data?.profiles.find((p) => p.id === order.profileId);
+    const { error } = await founderUpdateOrderStatus(order, nextStatus, prof);
+    setBusyKey(null);
+    if (error) {
+      setErrorMsg(error);
+      return;
+    }
+    showNotice(
+      nextStatus === 'active'
+        ? 'Pagamento confirmado e benefício ativado.'
+        : 'Pedido cancelado.'
+    );
+    await loadDashboard();
+  };
+
+  if (!isFounder) {
+    return (
+      <section className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
+        <div className="w-12 h-12 mx-auto rounded-2xl bg-[#12141A] border border-white/10 flex items-center justify-center">
+          <ShieldAlert className="w-6 h-6 text-[#FF453A]" />
+        </div>
+        <h1 className="font-display text-2xl font-bold text-white">Acesso restrito</h1>
+        <p className="text-sm text-zinc-400">
+          Este painel é exclusivo do Criador e Fundador do TRÍA Brasil e exige login
+          autenticado com a conta Google autorizada.
+        </p>
+      </section>
+    );
+  }
+
+  const tabs: { id: AdminSection; label: string; icon: React.ReactNode }[] = [
+    { id: 'overview', label: 'Visão Geral', icon: <Activity className="w-4 h-4" /> },
+    { id: 'users', label: `Cadastros (${kpis.profilesCount})`, icon: <Users className="w-4 h-4" /> },
+    { id: 'activity', label: 'Swipes & Matches', icon: <Crown className="w-4 h-4" /> },
+    { id: 'messages', label: `Mensagens (${kpis.messagesCount})`, icon: <MessageSquare className="w-4 h-4" /> },
+    { id: 'moderation', label: `Avaliações & Denúncias`, icon: <ShieldCheck className="w-4 h-4" /> },
+    { id: 'orders', label: `Pedidos & Pix (${kpis.pendingOrders})`, icon: <CreditCard className="w-4 h-4" /> },
+  ];
+
+  return (
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24 md:py-8 space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/[0.08] pb-5">
+        <div>
+          <p className="text-xs font-semibold text-[#FF453A]">
+            Criador e Fundador · {FOUNDER_EMAIL}
+          </p>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight mt-1">
+            Painel de Controle Total
+          </h1>
+          <p className="text-xs sm:text-sm text-zinc-400 mt-1">
+            Visão completa de cadastros, ações, conversas, avaliações, denúncias e pedidos.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void loadDashboard()}
+          disabled={loading}
+          className="min-h-[42px] px-4 py-2 rounded-xl bg-[#161922] hover:bg-[#1F2330] border border-white/10 text-zinc-100 text-xs font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
+        >
+          {loading ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <RefreshCw className="w-4 h-4 text-[#FF453A]" />
+          )}
+          <span>Atualizar agora</span>
+        </button>
+      </div>
+
+      {/* Notices */}
+      {feedback && (
+        <div
+          role="status"
+          className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-400/30 text-xs text-emerald-200 flex items-center gap-2"
+        >
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{feedback}</span>
+        </div>
+      )}
+
+      {errorMsg && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl bg-[#FF453A]/10 border border-[#FF453A]/35 text-xs text-[#FF8A84]"
+        >
+          {errorMsg}
+        </div>
+      )}
+
+      {data && (!data.authRpcAvailable || !data.ordersAvailable) && (
+        <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-200 leading-relaxed">
+          Para liberar 100% da leitura (incluindo todas as contas Auth e pedidos Pix), execute a{' '}
+          <strong>Aba 7</strong> (`supabase/07_painel_fundador.sql`) no SQL Editor do Supabase.
+        </div>
+      )}
+
+      {/* Sub-navigation */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        {tabs.map((tab) => {
+          const active = section === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                setSection(tab.id);
+                setConfirmKey(null);
+              }}
+              className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                active
+                  ? 'bg-[#FF453A] border-[#FF453A] text-white'
+                  : 'bg-[#12141A] border-white/[0.08] text-zinc-300 hover:text-white'
+              }`}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Loading skeleton */}
+      {loading && !data ? (
+        <div className="p-12 rounded-2xl bg-[#12141A] border border-white/[0.08] flex items-center justify-center gap-3 text-sm text-zinc-400">
+          <Loader2 className="w-5 h-5 animate-spin text-[#FF453A]" />
+          <span>Carregando dados do Supabase...</span>
+        </div>
+      ) : (
+        <>
+          {/* OVERVIEW */}
+          {section === 'overview' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+                {[
+                  { label: 'Perfis ativos', value: kpis.profilesCount },
+                  { label: 'Contas Google/SMS', value: kpis.authCount },
+                  { label: 'Swipes totais', value: kpis.swipesCount },
+                  { label: 'Matches formados', value: kpis.matchesCount },
+                  { label: 'Mensagens', value: kpis.messagesCount },
+                  { label: 'Avaliações', value: kpis.reviewsCount },
+                  { label: 'Bloqueios / Denúncias', value: kpis.blocksCount },
+                  { label: 'Receita confirmada', value: formatBRL(kpis.confirmedRevenue) },
+                ].map((item) => (
+                  <div
+                    key={item.label}
+                    className="p-4 rounded-2xl bg-[#12141A] border border-white/[0.08]"
+                  >
+                    <p className="text-[11px] text-zinc-400">{item.label}</p>
+                    <p className="font-mono-num text-xl sm:text-2xl font-bold text-white mt-1">
+                      {item.value}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] overflow-hidden">
+                <div className="px-5 py-4 border-b border-white/[0.07]">
+                  <h2 className="font-display text-base font-bold text-white">
+                    Linha do tempo recente (tudo que aconteceu no app)
+                  </h2>
+                </div>
+                {recentFeed.length === 0 ? (
+                  <p className="p-6 text-xs text-zinc-400">
+                    Nenhuma atividade registrada no banco ainda.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-white/[0.06]">
+                    {recentFeed.map((ev) => (
+                      <div
+                        key={ev.id}
+                        className="px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-semibold text-[#FF453A] mr-2">
+                            {ev.kind}
+                          </span>
+                          <span className="text-zinc-200 break-words">{ev.text}</span>
+                        </div>
+                        <span className="font-mono-num text-[11px] text-zinc-500 shrink-0">
+                          {formatDateTime(ev.createdAt)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* USERS / SIGNUPS */}
+          {section === 'users' && (
+            <div className="space-y-6">
+              <div className="relative max-w-md">
+                <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Buscar por nome, e-mail, cidade ou tipo..."
+                  className="w-full min-h-[42px] pl-10 pr-4 py-2 rounded-xl bg-[#12141A] border border-white/10 focus:border-[#FF453A] text-white text-xs sm:text-sm focus:outline-none"
+                />
+              </div>
+
+              {/* Auth accounts table */}
+              {data && data.authUsers.length > 0 && (
+                <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-white/[0.07]">
+                    <h2 className="font-display text-sm font-bold text-white">
+                      Contas cadastradas no Login ({data.authUsers.length})
+                    </h2>
+                  </div>
+                  <div className="divide-y divide-white/[0.06]">
+                    {data.authUsers.map((u) => (
+                      <div
+                        key={u.id}
+                        className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-semibold text-white break-all">
+                            {u.email || u.phone || u.id}
+                          </p>
+                          <p className="text-[11px] text-zinc-400">
+                            Provedor: {u.provider} · Criada: {formatDateTime(u.createdAt)} ·
+                            Último login: {formatDateTime(u.lastSignInAt)}
+                          </p>
+                        </div>
+                        {u.email?.toLowerCase() === FOUNDER_EMAIL && (
+                          <span className="text-[11px] font-semibold text-[#FF453A]">
+                            Criador e Fundador
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Profiles management */}
+              <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-white/[0.07]">
+                  <h2 className="font-display text-sm font-bold text-white">
+                    Perfis no app ({filteredProfiles.length})
+                  </h2>
+                </div>
+                {filteredProfiles.length === 0 ? (
+                  <p className="p-6 text-xs text-zinc-400">Nenhum perfil encontrado.</p>
+                ) : (
+                  <div className="divide-y divide-white/[0.06]">
+                    {filteredProfiles.map((p) => (
+                      <div
+                        key={p.id}
+                        className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                      >
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2 text-sm">
+                            <span className="font-display font-bold text-white">{p.name}</span>
+                            <span className="text-zinc-500">·</span>
+                            <span className="font-mono-num text-xs text-zinc-300">{p.ages}</span>
+                            <span className="text-zinc-500">·</span>
+                            <span className="text-xs text-zinc-400">{p.type}</span>
+                            {p.role === 'founder' && (
+                              <>
+                                <span className="text-zinc-500">·</span>
+                                <span className="text-xs font-semibold text-[#FF453A]">
+                                  Fundador
+                                </span>
+                              </>
+                            )}
+                          </div>
+                          <p className="text-xs text-zinc-400 break-all">
+                            {p.city}, {p.state} (DDD {p.ddd})
+                            {p.email ? ` · ${p.email}` : ''}
+                            {p.discreetMode ? ' · Modo Discreto' : ''}
+                            {p.verifiedPhone ? ' · +55 OK' : ''}
+                            {p.verifiedSelfie ? ' · Selfie OK' : ' · Selfie pendente'}
+                            {' · '}
+                            {formatDateTime(p.createdAt)}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <select
+                            aria-label={`Plano de ${p.name}`}
+                            value={p.planTier}
+                            disabled={busyKey === `plan_${p.id}`}
+                            onChange={(e) =>
+                              void handleChangePlan(p.id, e.target.value as PlanTier)
+                            }
+                            className="min-h-[38px] px-2.5 py-1 rounded-lg bg-[#090A0D] border border-white/10 text-xs text-white focus:outline-none focus:border-[#FF453A]"
+                          >
+                            <option value="free">Essencial</option>
+                            <option value="plus">TRÍA Plus</option>
+                            <option value="black">TRÍA Black</option>
+                          </select>
+
+                          <button
+                            type="button"
+                            disabled={busyKey === `selfie_${p.id}`}
+                            onClick={() => void handleToggleSelfie(p.id, p.verifiedSelfie)}
+                            className="min-h-[38px] px-3 py-1 rounded-lg bg-[#181B23] hover:bg-[#222634] border border-white/10 text-xs font-medium text-zinc-200 cursor-pointer"
+                          >
+                            {p.verifiedSelfie ? 'Remover selfie' : 'Aprovar selfie'}
+                          </button>
+
+                          {p.role !== 'founder' &&
+                            (confirmKey === `del_p_${p.id}` ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={busyKey === `del_p_${p.id}`}
+                                  onClick={() => void handleDeleteProfile(p.id)}
+                                  className="min-h-[38px] px-3 py-1 rounded-lg bg-[#FF453A] text-white text-xs font-semibold cursor-pointer"
+                                >
+                                  Confirmar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmKey(null)}
+                                  className="min-h-[38px] px-2 rounded-lg bg-[#181B23] text-zinc-300 cursor-pointer"
+                                  aria-label="Cancelar exclusão"
+                                >
+                                  <X className="w-4 h-4" />
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmKey(`del_p_${p.id}`)}
+                                className="min-h-[38px] px-3 py-1 rounded-lg bg-[#181B23] hover:bg-[#FF453A]/20 border border-white/10 text-xs text-zinc-300 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>Excluir</span>
+                              </button>
+                            ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* SWIPES & MATCHES */}
+          {section === 'activity' && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-white/[0.07]">
+                  <h2 className="font-display text-sm font-bold text-white">
+                    Swipes ({data?.swipes.length ?? 0})
+                  </h2>
+                </div>
+                {(data?.swipes.length ?? 0) === 0 ? (
+                  <p className="p-6 text-xs text-zinc-400">Nenhum swipe registrado ainda.</p>
+                ) : (
+                  <div className="divide-y divide-white/[0.06] max-h-[540px] overflow-y-auto">
+                    {data?.swipes.map((s) => (
+                      <div
+                        key={s.id}
+                        className="px-5 py-3 flex items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <span className="text-white font-medium">{nameFor(s.swiperId)}</span>
+                          <span className="text-zinc-500 mx-1.5">→</span>
+                          <span className="text-zinc-200">{nameFor(s.targetId)}</span>
+                          <span className="text-zinc-500 mx-1.5">·</span>
+                          <span
+                            className={
+                              s.direction === 'super'
+                                ? 'text-[#FF453A] font-semibold'
+                                : s.direction === 'right'
+                                  ? 'text-emerald-400'
+                                  : 'text-zinc-400'
+                            }
+                          >
+                            {DIRECTION_LABEL[s.direction]}
+                          </span>
+                        </div>
+                        <span className="font-mono-num text-[11px] text-zinc-500 shrink-0">
+                          {formatDateTime(s.createdAt)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-white/[0.07]">
+                  <h2 className="font-display text-sm font-bold text-white">
+                    Matches ({data?.matches.length ?? 0})
+                  </h2>
+                </div>
+                {(data?.matches.length ?? 0) === 0 ? (
+                  <p className="p-6 text-xs text-zinc-400">Nenhum match formado ainda.</p>
+                ) : (
+                  <div className="divide-y divide-white/[0.06] max-h-[540px] overflow-y-auto">
+                    {data?.matches.map((m) => (
+                      <div
+                        key={m.id}
+                        className="px-5 py-3 flex items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <span className="text-white font-semibold">
+                            {nameFor(m.userA)} + {nameFor(m.userB)}
+                          </span>
+                          <span className="text-zinc-500 mx-1.5">·</span>
+                          <span className="text-zinc-400">
+                            {m.isSuper ? 'Prioritária' : 'Mútuo'} ·{' '}
+                            {m.photoUnlocked ? 'Foto liberada' : 'Foto protegida'}
+                          </span>
+                        </div>
+                        <span className="font-mono-num text-[11px] text-zinc-500 shrink-0">
+                          {formatDateTime(m.createdAt)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* MESSAGES */}
+          {section === 'messages' && (
+            <div className="space-y-4">
+              <div className="relative max-w-md">
+                <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Filtrar mensagens por conteúdo ou remetente..."
+                  className="w-full min-h-[42px] pl-10 pr-4 py-2 rounded-xl bg-[#12141A] border border-white/10 focus:border-[#FF453A] text-white text-xs sm:text-sm focus:outline-none"
+                />
+              </div>
+
+              <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] overflow-hidden">
+                {filteredMessages.length === 0 ? (
+                  <p className="p-6 text-xs text-zinc-400">Nenhuma mensagem encontrada.</p>
+                ) : (
+                  <div className="divide-y divide-white/[0.06]">
+                    {filteredMessages.map((msg) => (
+                      <div
+                        key={msg.id}
+                        className="px-5 py-3.5 flex flex-wrap items-start justify-between gap-3 text-xs"
+                      >
+                        <div className="space-y-1 min-w-0 flex-1">
+                          <p className="text-zinc-400">
+                            <strong className="text-white">{nameFor(msg.senderId)}</strong>
+                            {' · '}Match: <span className="font-mono-num">{msg.matchId}</span>
+                            {' · '}
+                            <span className="font-mono-num">{formatDateTime(msg.createdAt)}</span>
+                          </p>
+                          <p className="text-zinc-200 leading-relaxed break-words">
+                            {msg.content}
+                          </p>
+                        </div>
+
+                        {confirmKey === `del_m_${msg.id}` ? (
+                          <div className="inline-flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={busyKey === `del_m_${msg.id}`}
+                              onClick={() => void handleDeleteMessage(msg.id)}
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#FF453A] text-white text-[11px] font-semibold cursor-pointer"
+                            >
+                              Apagar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmKey(null)}
+                              className="min-h-[34px] px-2 rounded-lg bg-[#181B23] text-zinc-300 cursor-pointer"
+                              aria-label="Cancelar"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmKey(`del_m_${msg.id}`)}
+                            className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#181B23] hover:bg-[#FF453A]/20 border border-white/10 text-zinc-300 text-[11px] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Apagar</span>
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* MODERATION (REVIEWS & BLOCKS) */}
+          {section === 'moderation' && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-white/[0.07]">
+                  <h2 className="font-display text-sm font-bold text-white">
+                    Avaliações ({data?.reviews.length ?? 0})
+                  </h2>
+                </div>
+                {(data?.reviews.length ?? 0) === 0 ? (
+                  <p className="p-6 text-xs text-zinc-400">Nenhuma avaliação registrada ainda.</p>
+                ) : (
+                  <div className="divide-y divide-white/[0.06]">
+                    {data?.reviews.map((r) => (
+                      <div key={r.id} className="p-5 space-y-2 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-white font-semibold">
+                            {r.authorName} → {nameFor(r.targetProfileId)}
+                          </p>
+                          <span className="font-mono-num text-[11px] text-zinc-500">
+                            {formatDateTime(r.createdAt)}
+                          </span>
+                        </div>
+                        <p className="font-mono-num text-[11px] text-zinc-400">
+                          Consentimento {r.consentScore.toFixed(1)} · Fotos{' '}
+                          {r.photoAccuracyScore.toFixed(1)} · Discrição{' '}
+                          {r.discretionScore.toFixed(1)}
+                        </p>
+                        <p className="text-zinc-200 leading-relaxed">{r.comment}</p>
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            disabled={busyKey === `del_r_${r.id}`}
+                            onClick={() => void handleDeleteReview(r.id)}
+                            className="text-[11px] text-[#FF6961] hover:underline cursor-pointer"
+                          >
+                            Remover avaliação
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-white/[0.07]">
+                  <h2 className="font-display text-sm font-bold text-white">
+                    Bloqueios e Denúncias ({data?.blocks.length ?? 0})
+                  </h2>
+                </div>
+                {(data?.blocks.length ?? 0) === 0 ? (
+                  <p className="p-6 text-xs text-zinc-400">
+                    Nenhum bloqueio ou denúncia registrado.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-white/[0.06]">
+                    {data?.blocks.map((b) => (
+                      <div key={b.id} className="p-5 space-y-2 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-white font-semibold">
+                            <Ban className="w-3.5 h-3.5 text-[#FF453A]" />
+                            {nameFor(b.blockerId)} bloqueou {nameFor(b.blockedId)}
+                          </span>
+                          <span className="font-mono-num text-[11px] text-zinc-500">
+                            {formatDateTime(b.createdAt)}
+                          </span>
+                        </div>
+                        {b.reason && (
+                          <p className="text-zinc-300">Motivo: {b.reason}</p>
+                        )}
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            disabled={busyKey === `del_b_${b.id}`}
+                            onClick={() => void handleDeleteBlock(b.id)}
+                            className="text-[11px] text-zinc-400 hover:text-white underline cursor-pointer"
+                          >
+                            Remover bloqueio
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ORDERS & PIX */}
+          {section === 'orders' && (
+            <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-sm font-bold text-white">
+                  Assinaturas e pedidos Pix ({data?.orders.length ?? 0})
+                </h2>
+                <span className="font-mono-num text-xs text-emerald-400">
+                  Confirmado: {formatBRL(kpis.confirmedRevenue)}
+                </span>
+              </div>
+              {(data?.orders.length ?? 0) === 0 ? (
+                <p className="p-6 text-xs text-zinc-400">
+                  Nenhum pedido registrado ainda.
+                </p>
+              ) : (
+                <div className="divide-y divide-white/[0.06]">
+                  {data?.orders.map((order) => (
+                    <div
+                      key={order.id}
+                      className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs"
+                    >
+                      <div className="space-y-1">
+                        <p className="font-semibold text-white">
+                          {nameFor(order.profileId)} · {order.label}
+                        </p>
+                        <p className="font-mono-num text-[11px] text-zinc-400">
+                          Ref: {order.externalReference} ·{' '}
+                          {order.paymentMethod === 'pix' ? 'Pix' : 'Cartão'} ·{' '}
+                          {formatDateTime(order.createdAt)}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3 shrink-0">
+                        <span className="font-mono-num text-sm font-bold text-white">
+                          {formatBRL(order.amountBrl)}
+                        </span>
+                        <span
+                          className={`text-[11px] font-semibold ${
+                            order.status === 'active'
+                              ? 'text-emerald-400'
+                              : order.status === 'cancelled'
+                                ? 'text-zinc-500'
+                                : 'text-amber-300'
+                          }`}
+                        >
+                          {order.status === 'active'
+                            ? 'Ativo'
+                            : order.status === 'cancelled'
+                              ? 'Cancelado'
+                              : 'Pendente'}
+                        </span>
+
+                        {order.status === 'pending_payment' && (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busyKey === `ord_${order.id}`}
+                              onClick={() => void handleOrderStatus(order, 'active')}
+                              className="min-h-[36px] px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Ativar</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyKey === `ord_${order.id}`}
+                              onClick={() => void handleOrderStatus(order, 'cancelled')}
+                              className="min-h-[36px] px-3 py-1 rounded-lg bg-[#181B23] hover:bg-[#232836] border border-white/10 text-zinc-300 text-[11px] cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+};

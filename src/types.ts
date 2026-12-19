@@ -9,7 +9,9 @@ export type ProfileType =
 
 export type AuthMethod = 'google' | 'phone';
 
-export type AppTab = 'discover' | 'matches' | 'reviews' | 'plans' | 'profile';
+export type AppTab = 'discover' | 'matches' | 'reviews' | 'plans' | 'profile' | 'admin';
+
+export type UserRole = 'member' | 'founder';
 
 export type PlanTier = 'free' | 'plus' | 'black';
 
@@ -123,6 +125,7 @@ export interface UserSession {
   planTier?: PlanTier;
   priorityCredits?: number;
   boostCredits?: number;
+  role?: UserRole;
   createdAt: string;
 }
 
@@ -149,3 +152,93 @@ export interface DiscoveryFilters {
   onlyVerified: boolean;
   minRating: number;
 }
+
+export interface AdminAuthUser {
+  id: string;
+  email: string | null;
+  phone: string | null;
+  provider: string;
+  createdAt: string;
+  lastSignInAt: string | null;
+}
+
+export interface AdminProfileRow {
+  id: string;
+  authUserId: string | null;
+  email: string | null;
+  name: string;
+  ages: string;
+  type: ProfileType;
+  city: string;
+  state: string;
+  ddd: string;
+  role: UserRole;
+  planTier: PlanTier;
+  priorityCredits: number;
+  boostCredits: number;
+  discreetMode: boolean;
+  verifiedPhone: boolean;
+  verifiedSelfie: boolean;
+  createdAt: string;
+}
+
+export interface AdminSwipeRow {
+  id: string;
+  swiperId: string;
+  targetId: string;
+  direction: 'left' | 'right' | 'super';
+  createdAt: string;
+}
+
+export interface AdminMatchRow {
+  id: string;
+  userA: string;
+  userB: string;
+  isSuper: boolean;
+  photoUnlocked: boolean;
+  createdAt: string;
+}
+
+export interface AdminMessageRow {
+  id: string;
+  matchId: string;
+  senderId: string;
+  content: string;
+  createdAt: string;
+}
+
+export interface AdminReviewRow {
+  id: string;
+  targetProfileId: string;
+  authorProfileId: string;
+  authorName: string;
+  authorType: string;
+  authorCity: string;
+  consentScore: number;
+  photoAccuracyScore: number;
+  discretionScore: number;
+  comment: string;
+  createdAt: string;
+}
+
+export interface AdminBlockRow {
+  id: string;
+  blockerId: string;
+  blockedId: string;
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface FounderDashboardData {
+  authUsers: AdminAuthUser[];
+  profiles: AdminProfileRow[];
+  swipes: AdminSwipeRow[];
+  matches: AdminMatchRow[];
+  messages: AdminMessageRow[];
+  reviews: AdminReviewRow[];
+  blocks: AdminBlockRow[];
+  orders: OrderRecord[];
+  authRpcAvailable: boolean;
+  ordersAvailable: boolean;
+}
+

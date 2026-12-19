@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Crown,
   EyeOff,
+  LayoutDashboard,
   LogOut,
   Phone,
   RotateCcw,
@@ -15,8 +16,10 @@ import { PWAInstallButton } from './PWAInstallButton';
 
 interface MyProfileProps {
   session: UserSession;
+  isFounder?: boolean;
   onUpdateSession: (next: UserSession) => void;
   onOpenPlans: () => void;
+  onOpenAdmin?: () => void;
   onLogout: () => void;
   onResetApp: () => void;
 }
@@ -33,8 +36,10 @@ const PROFILE_TYPES: ProfileType[] = [
 
 export const MyProfile: React.FC<MyProfileProps> = ({
   session,
+  isFounder = false,
   onUpdateSession,
   onOpenPlans,
+  onOpenAdmin,
   onLogout,
   onResetApp,
 }) => {
@@ -110,6 +115,11 @@ export const MyProfile: React.FC<MyProfileProps> = ({
           <div className="p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-5">
             <div>
               <p className="text-xs text-zinc-400">
+                {isFounder ? (
+                  <span className="font-semibold text-[#FF453A]">
+                    Criador e Fundador ·{' '}
+                  </span>
+                ) : null}
                 Entrada via {session.authMethod === 'google' ? 'Google' : 'Celular +55'}
               </p>
               <h2 className="font-display text-2xl font-bold text-white mt-0.5">
@@ -193,6 +203,16 @@ export const MyProfile: React.FC<MyProfileProps> = ({
               >
                 Ver planos e Pix
               </button>
+              {isFounder && onOpenAdmin && (
+                <button
+                  type="button"
+                  onClick={onOpenAdmin}
+                  className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <LayoutDashboard className="w-4 h-4" />
+                  <span>Abrir Painel do Fundador</span>
+                </button>
+              )}
             </div>
           </div>
 

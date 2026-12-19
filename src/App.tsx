@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AdminPanel } from './components/AdminPanel';
 import { AuthEntry, PendingGoogleAuth } from './components/AuthEntry';
 import { FilterModal } from './components/FilterModal';
 import { Header } from './components/Header';
@@ -25,6 +26,7 @@ import {
   fetchMyProfileByAuthUserId,
   fetchProfilesFromSupabase,
   fetchReviewsFromSupabase,
+  isFounderEmail,
   isSupabaseConfigured,
   recordBlockInSupabase,
   recordSwipeInSupabase,
@@ -105,6 +107,7 @@ export default function App() {
   const [pendingGoogleAuth, setPendingGoogleAuth] = useState<PendingGoogleAuth | null>(
     null
   );
+  const [isFounder, setIsFounder] = useState(false);
 
   useEffect(() => {
     window.localStorage.setItem(STORAGE_KEYS.session, JSON.stringify(session));
@@ -134,22 +137,20 @@ export default function App() {
     window.localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(orders));
   }, [orders]);
 
+  const refreshPublicData = useCallback(async () => {
+    if (!isSupabaseConfigured) return;
+    const [dbProfiles, dbReviews] = await Promise.all([
+      fetchProfilesFromSupabase(),
+      fetchReviewsFromSupabase(),
+    ]);
+    if (dbProfiles !== null) setRemoteProfiles(dbProfiles);
+    if (dbReviews !== null) setReviews(dbReviews);
+  }, []);
+
   useEffect(() => {
     if (!isSupabaseConfigured) return;
-    let active = true;
-    void (async () => {
-      const [dbProfiles, dbReviews] = await Promise.all([
-        fetchProfilesFromSupabase(),
-        fetchReviewsFromSupabase(),
-      ]);
-      if (!active) return;
-      if (dbProfiles !== null) setRemoteProfiles(dbProfiles);
-      if (dbReviews !== null) setReviews(dbReviews);
-    })();
-    return () => {
-      active = false;
-    };
-  }, []);
+    void refreshPublicData();
+  }, [refreshPublicData]);
 
   // Resolve real Supabase Google OAuth callbacks and existing sessions
   useEffect(() => {
@@ -162,13 +163,16 @@ export default function App() {
       email?: string;
       user_metadata?: Record<string, unknown>;
     }) => {
+      const founderVerified = isFounderEmail(authUser.email);
+      setIsFounder(founderVerified);
+
       const existing = await fetchMyProfileByAuthUserId(authUser.id, authUser.email);
       if (!active) return;
 
       if (existing) {
         setSession(existing);
         setPendingGoogleAuth(null);
-        setActiveTab('discover');
+        setActiveTab((prev) => (prev === 'admin' && founderVerified ? 'admin' : 'discover'));
       } else {
         setSession((current) => {
           if (current && current.id === authUser.id) return current;
@@ -196,14 +200,20 @@ export default function App() {
     };
 
     void client.auth.getSession().then(({ data }) => {
-      if (data.session?.user && active) {
+      if (!active) return;
+      if (data.session?.user) {
         void handleAuthUser(data.session.user);
+      } else {
+        setIsFounder(false);
       }
     });
 
     const { data: listener } = client.auth.onAuthStateChange((event, authSession) => {
       if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && authSession?.user) {
         void handleAuthUser(authSession.user);
+      } else if (event === 'SIGNED_OUT') {
+        setIsFounder(false);
+        setActiveTab((prev) => (prev === 'admin' ? 'discover' : prev));
       }
     });
 
@@ -502,6 +512,7 @@ export default function App() {
   const handleLogout = () => {
     setSession(null);
     setPendingGoogleAuth(null);
+    setIsFounder(false);
     setActiveTab('discover');
     void signOutSupabase();
   };
@@ -519,6 +530,7 @@ export default function App() {
       <Header
         session={session}
         activeTab={activeTab}
+        isFounder={isFounder}
         onSelectTab={handleSelectTab}
         onOpenFilters={() => setFilterModalOpen(true)}
         onScrollToEntry={() => {
@@ -593,6 +605,7 @@ export default function App() {
           {activeTab === 'profile' && (
             <MyProfile
               session={session}
+              isFounder={isFounder}
               onUpdateSession={(nextSession) => {
                 setSession(nextSession);
                 if (isSupabaseConfigured) {
@@ -600,8 +613,16 @@ export default function App() {
                 }
               }}
               onOpenPlans={() => setActiveTab('plans')}
+              onOpenAdmin={() => setActiveTab('admin')}
               onLogout={handleLogout}
               onResetApp={handleResetApp}
+            />
+          )}
+
+          {activeTab === 'admin' && (
+            <AdminPanel
+              isFounder={isFounder}
+              onRefreshPublicData={() => void refreshPublicData()}
             />
           )}
         </main>

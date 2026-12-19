@@ -1,10 +1,11 @@
 import React from 'react';
-import { Crown, Flame, MessageCircle, ShieldCheck, SlidersHorizontal, User } from 'lucide-react';
+import { Crown, Flame, LayoutDashboard, MessageCircle, ShieldCheck, SlidersHorizontal, User } from 'lucide-react';
 import { AppTab, UserSession } from '../types';
 
 interface HeaderProps {
   session: UserSession | null;
   activeTab: AppTab;
+  isFounder?: boolean;
   onSelectTab: (tab: AppTab) => void;
   onOpenFilters: () => void;
   onScrollToEntry: () => void;
@@ -14,6 +15,7 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({
   session,
   activeTab,
+  isFounder = false,
   onSelectTab,
   onOpenFilters,
   onScrollToEntry,
@@ -149,14 +151,28 @@ export const Header: React.FC<HeaderProps> = ({
             })}
           </nav>
 
-          <div className="flex items-center shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            {isFounder && (
+              <button
+                type="button"
+                onClick={() => onSelectTab('admin')}
+                className={`min-h-[40px] px-3 sm:px-4 py-2 rounded-lg border text-xs sm:text-sm font-semibold transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeTab === 'admin'
+                    ? 'bg-[#FF453A] border-[#FF453A] text-white'
+                    : 'bg-[#FF453A]/15 hover:bg-[#FF453A]/25 border-[#FF453A]/50 text-white'
+                }`}
+              >
+                <LayoutDashboard className="w-4 h-4" />
+                <span>Painel</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenFilters}
-              className="min-h-[40px] px-4 py-2 rounded-lg bg-[#161920] hover:bg-[#1E222B] border border-white/10 text-zinc-100 text-xs sm:text-sm font-medium transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[40px] px-3 sm:px-4 py-2 rounded-lg bg-[#161920] hover:bg-[#1E222B] border border-white/10 text-zinc-100 text-xs sm:text-sm font-medium transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <SlidersHorizontal className="w-4 h-4 text-[#FF453A]" />
-              <span>Filtros</span>
+              <span className="hidden sm:inline">Filtros</span>
             </button>
           </div>
         </div>

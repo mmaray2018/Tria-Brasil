@@ -1,13 +1,30 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import {
+  AdminAuthUser,
+  AdminBlockRow,
+  AdminMatchRow,
+  AdminMessageRow,
+  AdminProfileRow,
+  AdminReviewRow,
+  AdminSwipeRow,
   BoostOrder,
+  FounderDashboardData,
   MatchRecord,
   OrderRecord,
+  OrderStatus,
+  PlanTier,
   Profile,
   SafetyReview,
   SubscriptionOrder,
+  UserRole,
   UserSession,
 } from '../types';
+
+export const FOUNDER_EMAIL = 'rosspowdark@gmail.com';
+
+export function isFounderEmail(email?: string | null): boolean {
+  return Boolean(email && email.trim().toLowerCase() === FOUNDER_EMAIL);
+}
 
 const rawUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
 const supabaseUrl = rawUrl
@@ -72,12 +89,16 @@ export async function fetchMyProfileByAuthUserId(
 
     if (error || !data) return null;
 
+    const resolvedEmail = (data.email ? String(data.email) : fallbackEmail) ?? undefined;
+    const resolvedRole: UserRole =
+      data.role === 'founder' || isFounderEmail(resolvedEmail) ? 'founder' : 'member';
+
     return {
       id: String(data.id),
       name: String(data.name),
       ages: String(data.ages),
       authMethod: data.verified_phone ? 'phone' : 'google',
-      email: fallbackEmail,
+      email: resolvedEmail,
       type: data.type,
       city: String(data.city),
       state: String(data.state),
@@ -96,6 +117,7 @@ export async function fetchMyProfileByAuthUserId(
       planTier: (data.plan_tier as UserSession['planTier']) ?? 'free',
       priorityCredits: Number(data.priority_credits ?? 0),
       boostCredits: Number(data.boost_credits ?? 0),
+      role: resolvedRole,
       createdAt: String(data.created_at ?? new Date().toISOString()),
     };
   } catch {
@@ -135,7 +157,9 @@ export async function upsertProfileToSupabase(
 ): Promise<void> {
   if (!supabase) return;
   try {
-    const authRes = authUserId ? { userId: authUserId } : await supabase.auth.getUser().then((r) => ({ userId: r.data.user?.id }));
+    const authRes = authUserId
+      ? { userId: authUserId }
+      : await supabase.auth.getUser().then((r) => ({ userId: r.data.user?.id }));
     await supabase.from('profiles').upsert({
       id: session.id,
       auth_user_id: authRes.userId ?? null,
@@ -169,7 +193,9 @@ export async function fetchProfilesFromSupabase(): Promise<Profile[] | null> {
     const [{ data, error }, { data: scoresData }] = await Promise.all([
       supabase
         .from('profiles')
-        .select('*')
+        .select(
+          'id, name, ages, type, city, state, ddd, distance_km, image_url, discreet_mode, verified_phone, verified_selfie, verified_age_18, headline, bio, looking_for, dynamics, boundaries, hosting, likes_you, created_at'
+        )
         .order('created_at', { ascending: false })
         .limit(50),
       supabase.from('profile_safety_scores').select('*'),
@@ -477,4 +503,289 @@ export async function fetchMyOrdersFromSupabase(
     return null;
   }
 }
+
+export async function fetchFounderDashboardData(): Promise<{
+  data: FounderDashboardData | null;
+  error: string | null;
+}> {
+  if (!supabase) {
+    return { data: null, error: 'Conexão com o banco não está configurada.' };
+  }
+
+  const { data: userRes } = await supabase.auth.getUser();
+  if (!isFounderEmail(userRes.user?.email)) {
+    return { data: null, error: 'Acesso exclusivo do Criador e Fundador.' };
+  }
+
+  try {
+    const [
+      authUsersRes,
+      profilesRes,
+      swipesRes,
+      matchesRes,
+      messagesRes,
+      reviewsRes,
+      blocksRes,
+      subsRes,
+      boostsRes,
+    ] = await Promise.all([
+      supabase.rpc('founder_list_auth_users'),
+      supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(200),
+      supabase.from('swipes').select('*').order('created_at', { ascending: false }).limit(300),
+      supabase.from('matches').select('*').order('created_at', { ascending: false }).limit(200),
+      supabase.from('messages').select('*').order('created_at', { ascending: false }).limit(300),
+      supabase
+        .from('safety_reviews')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(200),
+      supabase.from('blocks').select('*').order('created_at', { ascending: false }).limit(200),
+      supabase
+        .from('subscriptions')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(200),
+      supabase
+        .from('boost_orders')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(200),
+    ]);
+
+    const authUsers: AdminAuthUser[] =
+      !authUsersRes.error && Array.isArray(authUsersRes.data)
+        ? authUsersRes.data.map((u) => ({
+            id: String(u.id),
+            email: u.email ? String(u.email) : null,
+            phone: u.phone ? String(u.phone) : null,
+            provider: String(u.provider ?? 'email'),
+            createdAt: String(u.created_at),
+            lastSignInAt: u.last_sign_in_at ? String(u.last_sign_in_at) : null,
+          }))
+        : [];
+
+    const authEmailById = new Map<string, string>();
+    for (const u of authUsers) {
+      if (u.email) authEmailById.set(u.id, u.email);
+    }
+
+    const profiles: AdminProfileRow[] = (profilesRes.data ?? []).map((row) => {
+      const linkedAuthId = row.auth_user_id ? String(row.auth_user_id) : null;
+      return {
+        id: String(row.id),
+        authUserId: linkedAuthId,
+        email: linkedAuthId ? (authEmailById.get(linkedAuthId) ?? null) : null,
+        name: String(row.name),
+        ages: String(row.ages),
+        type: row.type,
+        city: String(row.city),
+        state: String(row.state),
+        ddd: String(row.ddd),
+        role: row.role === 'founder' ? 'founder' : 'member',
+        planTier: (row.plan_tier as PlanTier) ?? 'free',
+        priorityCredits: Number(row.priority_credits ?? 0),
+        boostCredits: Number(row.boost_credits ?? 0),
+        discreetMode: Boolean(row.discreet_mode),
+        verifiedPhone: Boolean(row.verified_phone),
+        verifiedSelfie: Boolean(row.verified_selfie),
+        createdAt: String(row.created_at),
+      };
+    });
+
+    const swipes: AdminSwipeRow[] = (swipesRes.data ?? []).map((row) => ({
+      id: String(row.id),
+      swiperId: String(row.swiper_id),
+      targetId: String(row.target_id),
+      direction: row.direction,
+      createdAt: String(row.created_at),
+    }));
+
+    const matches: AdminMatchRow[] = (matchesRes.data ?? []).map((row) => ({
+      id: String(row.id),
+      userA: String(row.user_a),
+      userB: String(row.user_b),
+      isSuper: Boolean(row.is_super),
+      photoUnlocked: Boolean(row.photo_unlocked),
+      createdAt: String(row.created_at),
+    }));
+
+    const messages: AdminMessageRow[] = (messagesRes.data ?? []).map((row) => ({
+      id: String(row.id),
+      matchId: String(row.match_id),
+      senderId: String(row.sender_id),
+      content: String(row.content),
+      createdAt: String(row.created_at),
+    }));
+
+    const reviews: AdminReviewRow[] = (reviewsRes.data ?? []).map((row) => ({
+      id: String(row.id),
+      targetProfileId: String(row.target_profile_id),
+      authorProfileId: String(row.author_profile_id),
+      authorName: String(row.author_name),
+      authorType: String(row.author_type),
+      authorCity: String(row.author_city),
+      consentScore: Number(row.consent_score),
+      photoAccuracyScore: Number(row.photo_accuracy_score),
+      discretionScore: Number(row.discretion_score),
+      comment: String(row.comment),
+      createdAt: String(row.created_at),
+    }));
+
+    const blocks: AdminBlockRow[] = (blocksRes.data ?? []).map((row) => ({
+      id: String(row.id),
+      blockerId: String(row.blocker_id),
+      blockedId: String(row.blocked_id),
+      reason: row.reason ? String(row.reason) : null,
+      createdAt: String(row.created_at),
+    }));
+
+    const ordersAvailable = !subsRes.error && !boostsRes.error;
+    const subs: SubscriptionOrder[] = !subsRes.error
+      ? (subsRes.data ?? []).map((row) => ({
+          id: String(row.id),
+          profileId: String(row.profile_id),
+          kind: 'subscription',
+          planTier: row.plan_tier,
+          billingCycle: row.billing_cycle,
+          label: `${row.plan_tier === 'black' ? 'TRÍA Black' : 'TRÍA Plus'} · ${
+            CYCLE_LABEL[String(row.billing_cycle)] ?? String(row.billing_cycle)
+          }`,
+          amountBrl: Number(row.amount_brl),
+          paymentMethod: row.payment_method,
+          status: row.status,
+          externalReference: String(row.external_reference),
+          createdAt: String(row.created_at),
+        }))
+      : [];
+
+    const boosts: BoostOrder[] = !boostsRes.error
+      ? (boostsRes.data ?? []).map((row) => ({
+          id: String(row.id),
+          profileId: String(row.profile_id),
+          kind: 'boost',
+          itemType: row.item_type,
+          quantity: Number(row.quantity ?? 1),
+          label: BOOST_LABEL[String(row.item_type)] ?? 'Crédito avulso',
+          amountBrl: Number(row.amount_brl),
+          paymentMethod: row.payment_method,
+          status: row.status,
+          externalReference: String(row.external_reference),
+          createdAt: String(row.created_at),
+        }))
+      : [];
+
+    const orders = [...subs, ...boosts].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+
+    return {
+      data: {
+        authUsers,
+        profiles,
+        swipes,
+        matches,
+        messages,
+        reviews,
+        blocks,
+        orders,
+        authRpcAvailable: !authUsersRes.error,
+        ordersAvailable,
+      },
+      error: null,
+    };
+  } catch {
+    return {
+      data: null,
+      error: 'Não foi possível carregar os dados. Confira se a Aba 7 do SQL foi executada.',
+    };
+  }
+}
+
+export async function founderUpdateProfile(
+  profileId: string,
+  patch: Partial<{
+    verified_selfie: boolean;
+    verified_phone: boolean;
+    plan_tier: PlanTier;
+    priority_credits: number;
+    boost_credits: number;
+  }>
+): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'Banco indisponível.' };
+  const { error } = await supabase.from('profiles').update(patch).eq('id', profileId);
+  return { error: error ? error.message : null };
+}
+
+export async function founderDeleteProfile(
+  profileId: string
+): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'Banco indisponível.' };
+  const { error } = await supabase.from('profiles').delete().eq('id', profileId);
+  return { error: error ? error.message : null };
+}
+
+export async function founderDeleteMessage(
+  messageId: string
+): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'Banco indisponível.' };
+  const { error } = await supabase.from('messages').delete().eq('id', messageId);
+  return { error: error ? error.message : null };
+}
+
+export async function founderDeleteReview(
+  reviewId: string
+): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'Banco indisponível.' };
+  const { error } = await supabase.from('safety_reviews').delete().eq('id', reviewId);
+  return { error: error ? error.message : null };
+}
+
+export async function founderDeleteBlock(
+  blockId: string
+): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'Banco indisponível.' };
+  const { error } = await supabase.from('blocks').delete().eq('id', blockId);
+  return { error: error ? error.message : null };
+}
+
+export async function founderUpdateOrderStatus(
+  order: OrderRecord,
+  nextStatus: OrderStatus,
+  currentProfile?: AdminProfileRow
+): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'Banco indisponível.' };
+  const table = order.kind === 'subscription' ? 'subscriptions' : 'boost_orders';
+  const { error } = await supabase
+    .from(table)
+    .update({ status: nextStatus })
+    .eq('id', order.id);
+
+  if (error) return { error: error.message };
+
+  if (nextStatus === 'active') {
+    if (order.kind === 'subscription') {
+      await supabase
+        .from('profiles')
+        .update({ plan_tier: order.planTier })
+        .eq('id', order.profileId);
+    } else if (order.itemType === 'priority_pack') {
+      await supabase
+        .from('profiles')
+        .update({
+          priority_credits: (currentProfile?.priorityCredits ?? 0) + order.quantity,
+        })
+        .eq('id', order.profileId);
+    } else if (order.itemType === 'local_boost') {
+      await supabase
+        .from('profiles')
+        .update({
+          boost_credits: (currentProfile?.boostCredits ?? 0) + order.quantity,
+        })
+        .eq('id', order.profileId);
+    }
+  }
+
+  return { error: null };
+}
+
 
