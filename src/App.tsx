@@ -108,6 +108,7 @@ export default function App() {
     null
   );
   const [isFounder, setIsFounder] = useState(false);
+  const [authEmail, setAuthEmail] = useState<string | null>(null);
 
   useEffect(() => {
     window.localStorage.setItem(STORAGE_KEYS.session, JSON.stringify(session));
@@ -165,6 +166,7 @@ export default function App() {
     }) => {
       const founderVerified = isFounderEmail(authUser.email);
       setIsFounder(founderVerified);
+      setAuthEmail(authUser.email ?? null);
 
       const existing = await fetchMyProfileByAuthUserId(authUser.id, authUser.email);
       if (!active) return;
@@ -205,6 +207,7 @@ export default function App() {
         void handleAuthUser(data.session.user);
       } else {
         setIsFounder(false);
+        setAuthEmail(null);
       }
     });
 
@@ -213,6 +216,7 @@ export default function App() {
         void handleAuthUser(authSession.user);
       } else if (event === 'SIGNED_OUT') {
         setIsFounder(false);
+        setAuthEmail(null);
         setActiveTab((prev) => (prev === 'admin' ? 'discover' : prev));
       }
     });
@@ -513,6 +517,7 @@ export default function App() {
     setSession(null);
     setPendingGoogleAuth(null);
     setIsFounder(false);
+    setAuthEmail(null);
     setActiveTab('discover');
     void signOutSupabase();
   };
@@ -606,6 +611,7 @@ export default function App() {
             <MyProfile
               session={session}
               isFounder={isFounder}
+              authEmail={authEmail}
               onUpdateSession={(nextSession) => {
                 setSession(nextSession);
                 if (isSupabaseConfigured) {

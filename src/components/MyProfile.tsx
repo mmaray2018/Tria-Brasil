@@ -17,6 +17,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 interface MyProfileProps {
   session: UserSession;
   isFounder?: boolean;
+  authEmail?: string | null;
   onUpdateSession: (next: UserSession) => void;
   onOpenPlans: () => void;
   onOpenAdmin?: () => void;
@@ -37,6 +38,7 @@ const PROFILE_TYPES: ProfileType[] = [
 export const MyProfile: React.FC<MyProfileProps> = ({
   session,
   isFounder = false,
+  authEmail = null,
   onUpdateSession,
   onOpenPlans,
   onOpenAdmin,
@@ -218,6 +220,11 @@ export const MyProfile: React.FC<MyProfileProps> = ({
 
           <div className="p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-3">
             <h3 className="font-display text-sm font-bold text-white">Conta e Sessão</h3>
+            <p className="text-xs text-zinc-400 break-all">
+              {authEmail
+                ? `Conectado como ${authEmail}`
+                : 'Conecte com Google para sincronizar sua conta.'}
+            </p>
             <PWAInstallButton variant="full" />
             <button
               type="button"
