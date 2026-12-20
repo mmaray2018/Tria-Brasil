@@ -240,5 +240,7 @@ export interface FounderDashboardData {
   orders: OrderRecord[];
   authRpcAvailable: boolean;
   ordersAvailable: boolean;
+  authRpcError?: string | null;
+  ordersError?: string | null;
 }
 

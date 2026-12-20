@@ -22,6 +22,7 @@ import {
   createMatchInSupabase,
   createReviewInSupabase,
   createSubscriptionOrderInSupabase,
+  deleteMyAccountSupabase,
   fetchMyOrdersFromSupabase,
   fetchMyProfileByAuthUserId,
   fetchProfilesFromSupabase,
@@ -530,6 +531,32 @@ export default function App() {
     setFilters(DEFAULT_FILTERS);
   };
 
+  const handleDeleteAccount = async (): Promise<{ error: string | null }> => {
+    if (isSupabaseConfigured) {
+      const res = await deleteMyAccountSupabase();
+      if (res.error) return { error: res.error };
+    }
+
+    Object.values(STORAGE_KEYS).forEach((key) => {
+      window.localStorage.removeItem(key);
+    });
+    setSession(null);
+    setPendingGoogleAuth(null);
+    setIsFounder(false);
+    setAuthEmail(null);
+    setSwipedIds([]);
+    setBlockedIds([]);
+    setMatches([]);
+    setOrders([]);
+    setFilters(DEFAULT_FILTERS);
+    setActiveTab('discover');
+    await signOutSupabase();
+    void refreshPublicData();
+    setExampleNotice('Sua conta e seus dados foram removidos.');
+    window.setTimeout(() => setExampleNotice(null), 4500);
+    return { error: null };
+  };
+
   return (
     <div className="min-h-screen bg-[#090A0D] text-[#F4F4F5]">
       <Header
@@ -622,6 +649,7 @@ export default function App() {
               onOpenAdmin={() => setActiveTab('admin')}
               onLogout={handleLogout}
               onResetApp={handleResetApp}
+              onDeleteAccount={handleDeleteAccount}
             />
           )}
 

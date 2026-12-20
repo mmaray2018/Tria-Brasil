@@ -403,9 +403,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       )}
 
       {data && (!data.authRpcAvailable || !data.ordersAvailable) && (
-        <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-200 leading-relaxed">
-          Para liberar 100% da leitura (incluindo todas as contas Auth e pedidos Pix), execute a{' '}
-          <strong>Aba 7</strong> (`supabase/07_painel_fundador.sql`) no SQL Editor do Supabase.
+        <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-200 leading-relaxed space-y-1">
+          <p>
+            Falta concluir uma etapa no SQL Editor do Supabase (execute a{' '}
+            <strong>Aba 7 atualizada</strong>):
+          </p>
+          {!data.authRpcAvailable && (
+            <p className="text-amber-100">
+              · Contas Auth: {data.authRpcError || 'função founder_list_auth_users ainda não encontrada.'}
+            </p>
+          )}
+          {!data.ordersAvailable && (
+            <p className="text-amber-100">
+              · Pedidos Pix: {data.ordersError || 'tabelas subscriptions / boost_orders ainda não encontradas.'}
+            </p>
+          )}
         </div>
       )}
 

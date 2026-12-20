@@ -5,13 +5,16 @@ import {
   Crown,
   EyeOff,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Phone,
   RotateCcw,
   ShieldCheck,
+  Trash2,
 } from 'lucide-react';
 import { BRAZIL_CITIES, DYNAMIC_OPTIONS } from '../data/brazilData';
 import { ProfileType, UserSession } from '../types';
+import { PrivacyTrustSection } from './PrivacyTrustSection';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface MyProfileProps {
@@ -23,6 +26,7 @@ interface MyProfileProps {
   onOpenAdmin?: () => void;
   onLogout: () => void;
   onResetApp: () => void;
+  onDeleteAccount: () => Promise<{ error: string | null }>;
 }
 
 const PROFILE_TYPES: ProfileType[] = [
@@ -44,6 +48,7 @@ export const MyProfile: React.FC<MyProfileProps> = ({
   onOpenAdmin,
   onLogout,
   onResetApp,
+  onDeleteAccount,
 }) => {
   const [name, setName] = useState(session.name);
   const [ages, setAges] = useState(session.ages);
@@ -64,6 +69,24 @@ export const MyProfile: React.FC<MyProfileProps> = ({
     session.requireVerifiedChat
   );
   const [savedFeedback, setSavedFeedback] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const handleConfirmDeleteAccount = async () => {
+    setDeleteError(null);
+    if (deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR') {
+      setDeleteError('Digite EXCLUIR em letras maiúsculas para confirmar.');
+      return;
+    }
+    setDeleteBusy(true);
+    const res = await onDeleteAccount();
+    setDeleteBusy(false);
+    if (res.error) {
+      setDeleteError(res.error);
+    }
+  };
 
   const toggleDynamic = (dyn: string) => {
     setDynamics((prev) =>
@@ -218,6 +241,8 @@ export const MyProfile: React.FC<MyProfileProps> = ({
             </div>
           </div>
 
+          <PrivacyTrustSection variant="compact" />
+
           <div className="p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-3">
             <h3 className="font-display text-sm font-bold text-white">Conta e Sessão</h3>
             <p className="text-xs text-zinc-400 break-all">
@@ -242,6 +267,77 @@ export const MyProfile: React.FC<MyProfileProps> = ({
               <RotateCcw className="w-4 h-4" />
               <span>Restaurar filtros e histórico local</span>
             </button>
+
+            <div className="pt-3 border-t border-white/[0.07] space-y-2.5">
+              {isFounder ? (
+                <p className="text-[11px] text-zinc-500 leading-relaxed">
+                  A exclusão direta está desabilitada para a conta do Criador e Fundador para
+                  evitar perda acidental de acesso ao painel.
+                </p>
+              ) : !deleteOpen ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeleteOpen(true);
+                    setDeleteError(null);
+                    setDeleteConfirmText('');
+                  }}
+                  className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-transparent hover:bg-[#FF453A]/10 border border-[#FF453A]/30 text-[#FF8A84] text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Excluir minha conta e meus dados (LGPD)</span>
+                </button>
+              ) : (
+                <div className="p-3.5 rounded-xl bg-[#090A0D] border border-[#FF453A]/35 space-y-3">
+                  <p className="text-xs text-zinc-300 leading-relaxed">
+                    Esta ação remove permanentemente seu perfil, swipes, matches, mensagens
+                    enviadas e histórico local. Para confirmar, digite{' '}
+                    <strong className="text-white">EXCLUIR</strong>:
+                  </p>
+                  <input
+                    type="text"
+                    value={deleteConfirmText}
+                    onChange={(e) => setDeleteConfirmText(e.target.value)}
+                    placeholder="EXCLUIR"
+                    aria-label="Confirme digitando EXCLUIR"
+                    className="w-full px-3 py-2 rounded-lg bg-[#12141A] border border-white/10 focus:border-[#FF453A] text-white text-xs font-mono-num focus:outline-none"
+                  />
+                  {deleteError && (
+                    <p className="text-[11px] text-[#FF6961]" role="alert">
+                      {deleteError}
+                    </p>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={deleteBusy}
+                      onClick={() => void handleConfirmDeleteAccount()}
+                      className="flex-1 min-h-[38px] px-3 py-1.5 rounded-lg bg-[#FF453A] hover:bg-[#FF5B52] disabled:opacity-65 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      {deleteBusy ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <>
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Confirmar exclusão</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deleteBusy}
+                      onClick={() => {
+                        setDeleteOpen(false);
+                        setDeleteError(null);
+                      }}
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#181B23] text-zinc-300 text-xs cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

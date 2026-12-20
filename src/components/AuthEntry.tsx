@@ -2,12 +2,8 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
-  EyeOff,
   Loader2,
-  Lock,
   Phone,
-  ShieldCheck,
-  UserCheck,
 } from 'lucide-react';
 import { BRAZIL_CITIES, DYNAMIC_OPTIONS, HERO_IMAGE_URL } from '../data/brazilData';
 import {
@@ -18,6 +14,7 @@ import {
 } from '../lib/supabase';
 import { AuthMethod, ProfileType, UserSession } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
+import { PrivacyTrustSection } from './PrivacyTrustSection';
 
 export interface PendingGoogleAuth {
   authUserId: string;
@@ -687,8 +684,14 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({
               <div className="mt-6 pt-5 border-t border-white/[0.08] space-y-3">
                 <PWAInstallButton variant="full" />
                 <p className="text-[11px] text-zinc-500 leading-relaxed">
-                  Uso exclusivo para maiores de 18 anos em todo o território brasileiro.
-                  Privacidade, sigilo e controle de visibilidade ativos desde o primeiro acesso.
+                  Uso exclusivo para maiores de 18 anos no Brasil.{' '}
+                  <a
+                    href="#seguranca"
+                    className="text-zinc-300 hover:text-white underline underline-offset-2"
+                  >
+                    Privacidade, discrição e LGPD
+                  </a>{' '}
+                  ativos desde o primeiro acesso.
                 </p>
               </div>
             </div>
@@ -749,69 +752,8 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({
         </div>
       </section>
 
-      {/* Safety & Reviews Proof Section */}
-      <section id="seguranca" className="border-t border-white/[0.07] py-16 md:py-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-            <div className="lg:col-span-5 space-y-4">
-              <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight text-balance">
-                Avaliações que trazem segurança real antes de marcar.
-              </h2>
-              <p className="text-sm sm:text-base text-zinc-400 leading-relaxed">
-                Cada perfil carrega um histórico verificável de quem já conversou ou saiu.
-                Transparência total para eliminar perfis falsos, falta de respeito ou quebras de
-                sigilo.
-              </p>
-            </div>
-
-            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="p-5 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-2">
-                <div className="flex items-center gap-2 text-emerald-400 text-sm font-semibold">
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>Consentimento & Limites</span>
-                </div>
-                <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                  Nota dada por matches reais avaliando respeito aos acordos combinados antes e
-                  durante o encontro.
-                </p>
-              </div>
-
-              <div className="p-5 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-2">
-                <div className="flex items-center gap-2 text-emerald-400 text-sm font-semibold">
-                  <UserCheck className="w-4 h-4" />
-                  <span>Fidelidade às Fotos</span>
-                </div>
-                <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                  Confirmação da comunidade de que as pessoas presentes correspondem às fotos
-                  verificadas por selfie.
-                </p>
-              </div>
-
-              <div className="p-5 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-2">
-                <div className="flex items-center gap-2 text-emerald-400 text-sm font-semibold">
-                  <EyeOff className="w-4 h-4" />
-                  <span>Discrição & Sigilo</span>
-                </div>
-                <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                  Avaliação específica sobre preservação de identidade, zero registros não
-                  autorizados e postura madura.
-                </p>
-              </div>
-
-              <div className="p-5 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-2">
-                <div className="flex items-center gap-2 text-emerald-400 text-sm font-semibold">
-                  <Lock className="w-4 h-4" />
-                  <span>Bloqueio e Denúncia Instantânea</span>
-                </div>
-                <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                  Qualquer comportamento inadequado remove o perfil imediatamente do seu círculo e
-                  impacta o índice de confiança.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+      {/* Privacy, Discretion & LGPD Manifesto */}
+      <PrivacyTrustSection variant="landing" />
 
       {/* Brazil-Only Footer */}
       <footer

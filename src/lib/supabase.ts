@@ -690,6 +690,8 @@ export async function fetchFounderDashboardData(): Promise<{
         orders,
         authRpcAvailable: !authUsersRes.error,
         ordersAvailable,
+        authRpcError: authUsersRes.error?.message ?? null,
+        ordersError: subsRes.error?.message ?? boostsRes.error?.message ?? null,
       },
       error: null,
     };
@@ -786,6 +788,51 @@ export async function founderUpdateOrderStatus(
   }
 
   return { error: null };
+}
+
+export async function deleteMyAccountSupabase(): Promise<{
+  deletedAuth: boolean;
+  error: string | null;
+}> {
+  if (!supabase) {
+    return { deletedAuth: false, error: null };
+  }
+
+  const { data: userRes } = await supabase.auth.getUser();
+  const user = userRes.user;
+  if (!user) {
+    return { deletedAuth: false, error: null };
+  }
+
+  const rpcRes = await supabase.rpc('delete_my_account');
+  if (!rpcRes.error) {
+    return { deletedAuth: true, error: null };
+  }
+
+  const msg = rpcRes.error.message || '';
+  const rpcMissing =
+    rpcRes.error.code === 'PGRST202' ||
+    msg.toLowerCase().includes('could not find the function') ||
+    msg.toLowerCase().includes('does not exist');
+
+  if (!rpcMissing) {
+    return { deletedAuth: false, error: msg };
+  }
+
+  const { error: delErr } = await supabase
+    .from('profiles')
+    .delete()
+    .eq('auth_user_id', user.id);
+
+  if (delErr) {
+    return {
+      deletedAuth: false,
+      error:
+        'Não foi possível concluir a exclusão no servidor. Execute a Aba 8 no SQL Editor do Supabase.',
+    };
+  }
+
+  return { deletedAuth: false, error: null };
 }
 
 
