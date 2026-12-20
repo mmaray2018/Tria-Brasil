@@ -1,6 +1,7 @@
 import React from 'react';
 import { Crown, Flame, LayoutDashboard, MessageCircle, ShieldCheck, SlidersHorizontal, User } from 'lucide-react';
 import { AppTab, UserSession } from '../types';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderProps {
   session: UserSession | null;
@@ -59,11 +60,12 @@ export const Header: React.FC<HeaderProps> = ({
             </a>
           </nav>
 
-          <div className="flex items-center shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton variant="header" />
             <button
               type="button"
               onClick={onScrollToEntry}
-              className="min-h-[40px] px-4 py-2 rounded-lg bg-[#FF453A] hover:bg-[#FF5B52] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[40px] px-3.5 sm:px-4 py-2 rounded-lg bg-[#FF453A] hover:bg-[#FF5B52] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Começar agora
             </button>
@@ -152,6 +154,7 @@ export const Header: React.FC<HeaderProps> = ({
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton variant="header" />
             {isFounder && (
               <button
                 type="button"
@@ -163,7 +166,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <LayoutDashboard className="w-4 h-4" />
-                <span>Painel</span>
+                <span className="hidden sm:inline">Painel</span>
               </button>
             )}
             <button

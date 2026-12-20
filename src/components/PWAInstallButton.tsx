@@ -3,12 +3,14 @@ import { Download, Share, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
-  variant?: 'primary' | 'subtle' | 'full';
+  variant?: 'primary' | 'subtle' | 'full' | 'header';
+  label?: string;
   className?: string;
 }
 
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   variant = 'subtle',
+  label = 'Baixar app',
   className = '',
 }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -31,17 +33,22 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       ? 'min-h-[44px] px-4 py-2 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer'
       : variant === 'full'
         ? 'w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#181B23] hover:bg-[#212531] border border-white/10 text-zinc-100 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer'
-        : 'min-h-[40px] px-3.5 py-2 rounded-lg bg-[#161920] hover:bg-[#1F232E] border border-white/10 text-zinc-200 text-xs font-medium flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer';
+        : variant === 'header'
+          ? 'min-h-[40px] px-3 sm:px-3.5 py-2 rounded-lg bg-[#161920] hover:bg-[#1E222B] border border-white/10 text-zinc-100 text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer'
+          : 'min-h-[40px] px-3.5 py-2 rounded-lg bg-[#161920] hover:bg-[#1F232E] border border-white/10 text-zinc-200 text-xs font-medium flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer';
 
   return (
     <>
       <button
         type="button"
         onClick={handleClick}
+        aria-label={label}
+        title={label}
         className={`${buttonClasses} ${className}`}
       >
         <Download className="w-4 h-4 text-[#FF453A] shrink-0" />
-        <span>Instalar app</span>
+        <span className={variant === 'header' ? 'hidden sm:inline' : ''}>{label}</span>
+        {variant === 'header' && <span className="sm:hidden">App</span>}
       </button>
 
       {showGuide && (
