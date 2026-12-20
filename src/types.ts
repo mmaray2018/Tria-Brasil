@@ -255,6 +255,27 @@ export interface AdminBlockedAccountRow {
   unblockedAt: string | null;
 }
 
+export interface AdminSiteVisitRow {
+  id: string;
+  sessionKey: string;
+  country: string;
+  countryCode: string;
+  region: string;
+  city: string;
+  deviceType: 'mobile' | 'tablet' | 'desktop';
+  os: string;
+  browser: string;
+  language: string;
+  timezone: string;
+  pagePath: string;
+  referrer: string;
+  authUserId: string | null;
+  profileId: string | null;
+  isSignup: boolean;
+  firstSeenAt: string;
+  lastSeenAt: string;
+}
+
 export interface FounderDashboardData {
   authUsers: AdminAuthUser[];
   profiles: AdminProfileRow[];
@@ -266,11 +287,14 @@ export interface FounderDashboardData {
   orders: OrderRecord[];
   securityEvents: AdminSecurityEventRow[];
   blockedAccounts: AdminBlockedAccountRow[];
+  siteVisits: AdminSiteVisitRow[];
   authRpcAvailable: boolean;
   ordersAvailable: boolean;
   securityAvailable: boolean;
+  visitsAvailable: boolean;
   authRpcError?: string | null;
   ordersError?: string | null;
   securityError?: string | null;
+  visitsError?: string | null;
 }
 

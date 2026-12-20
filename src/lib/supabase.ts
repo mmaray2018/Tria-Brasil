@@ -8,6 +8,7 @@ import {
   AdminProfileRow,
   AdminReviewRow,
   AdminSecurityEventRow,
+  AdminSiteVisitRow,
   AdminSwipeRow,
   BoostOrder,
   FounderDashboardData,
@@ -548,6 +549,7 @@ export async function fetchFounderDashboardData(): Promise<{
       boostsRes,
       secEventsRes,
       blockedAccRes,
+      visitsRes,
     ] = await Promise.all([
       supabase.rpc('founder_list_auth_users'),
       supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(200),
@@ -580,6 +582,11 @@ export async function fetchFounderDashboardData(): Promise<{
         .select('*')
         .order('blocked_at', { ascending: false })
         .limit(150),
+      supabase
+        .from('site_visits')
+        .select('*')
+        .order('last_seen_at', { ascending: false })
+        .limit(250),
     ]);
 
     const authUsers: AdminAuthUser[] =
@@ -737,6 +744,33 @@ export async function fetchFounderDashboardData(): Promise<{
         }))
       : [];
 
+    const visitsAvailable = !visitsRes.error;
+    const siteVisits: AdminSiteVisitRow[] = !visitsRes.error
+      ? (visitsRes.data ?? []).map((row) => ({
+          id: String(row.id),
+          sessionKey: String(row.session_key ?? ''),
+          country: String(row.country ?? 'Não identificado'),
+          countryCode: String(row.country_code ?? ''),
+          region: String(row.region ?? 'Não identificado'),
+          city: String(row.city ?? 'Não identificado'),
+          deviceType:
+            row.device_type === 'mobile' || row.device_type === 'tablet'
+              ? row.device_type
+              : 'desktop',
+          os: String(row.os ?? 'Outro'),
+          browser: String(row.browser ?? 'Outro'),
+          language: String(row.language ?? ''),
+          timezone: String(row.timezone ?? ''),
+          pagePath: String(row.page_path ?? '/'),
+          referrer: String(row.referrer ?? ''),
+          authUserId: row.auth_user_id ? String(row.auth_user_id) : null,
+          profileId: row.profile_id ? String(row.profile_id) : null,
+          isSignup: Boolean(row.is_signup),
+          firstSeenAt: String(row.first_seen_at),
+          lastSeenAt: String(row.last_seen_at),
+        }))
+      : [];
+
     return {
       data: {
         authUsers,
@@ -749,12 +783,15 @@ export async function fetchFounderDashboardData(): Promise<{
         orders,
         securityEvents,
         blockedAccounts,
+        siteVisits,
         authRpcAvailable: !authUsersRes.error,
         ordersAvailable,
         securityAvailable,
+        visitsAvailable,
         authRpcError: authUsersRes.error?.message ?? null,
         ordersError: subsRes.error?.message ?? boostsRes.error?.message ?? null,
         securityError: secEventsRes.error?.message ?? blockedAccRes.error?.message ?? null,
+        visitsError: visitsRes.error?.message ?? null,
       },
       error: null,
     };

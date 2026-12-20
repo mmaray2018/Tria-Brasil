@@ -17,6 +17,7 @@ import {
   INITIAL_PROFILES,
   INITIAL_REVIEWS,
 } from './data/brazilData';
+import { recordSiteVisit } from './lib/analytics';
 import {
   createBoostOrderInSupabase,
   createMatchInSupabase,
@@ -152,6 +153,7 @@ export default function App() {
   useEffect(() => {
     if (!isSupabaseConfigured) return;
     void refreshPublicData();
+    void recordSiteVisit();
   }, [refreshPublicData]);
 
   // Resolve real Supabase Google OAuth callbacks and existing sessions
@@ -176,6 +178,7 @@ export default function App() {
         setSession(existing);
         setPendingGoogleAuth(null);
         setActiveTab((prev) => (prev === 'admin' && founderVerified ? 'admin' : 'discover'));
+        void recordSiteVisit({ profileId: existing.id });
       } else {
         setSession((current) => {
           if (current && current.id === authUser.id) return current;
@@ -325,7 +328,10 @@ export default function App() {
     setPendingGoogleAuth(null);
     setActiveTab('discover');
     if (isSupabaseConfigured) {
-      void upsertProfileToSupabase(nextSession, authUserId);
+      void (async () => {
+        await upsertProfileToSupabase(nextSession, authUserId);
+        await recordSiteVisit({ profileId: nextSession.id, isSignup: true });
+      })();
     }
   };
 

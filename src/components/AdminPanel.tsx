@@ -6,13 +6,18 @@ import {
   CheckCircle2,
   Crown,
   CreditCard,
+  Globe,
   Loader2,
   Lock,
+  MapPin,
   MessageSquare,
+  Monitor,
   RefreshCw,
   Search,
   ShieldAlert,
   ShieldCheck,
+  Smartphone,
+  Tablet,
   Trash2,
   Users,
   X,
@@ -40,6 +45,7 @@ import {
 
 type AdminSection =
   | 'overview'
+  | 'visits'
   | 'users'
   | 'activity'
   | 'messages'
@@ -85,6 +91,12 @@ const SEVERITY_LABEL: Record<SecurityEventSeverity, string> = {
   medium: 'Médio',
   high: 'Alto',
   critical: 'Crítico',
+};
+
+const DEVICE_LABEL: Record<'mobile' | 'tablet' | 'desktop', string> = {
+  mobile: 'Celular',
+  tablet: 'Tablet',
+  desktop: 'PC',
 };
 
 export const AdminPanel: React.FC<AdminPanelProps> = ({
@@ -144,6 +156,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
     const openSecurityAlerts = (data?.securityEvents ?? []).filter((e) => !e.resolved).length;
     const activeBlockedAccounts = (data?.blockedAccounts ?? []).filter((b) => b.active).length;
+    const visits = data?.siteVisits ?? [];
+    const mobileVisits = visits.filter((v) => v.deviceType === 'mobile').length;
+    const mobilePct = visits.length > 0 ? Math.round((mobileVisits / visits.length) * 100) : 0;
 
     return {
       authCount: data?.authUsers.length ?? 0,
@@ -157,7 +172,85 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       confirmedRevenue,
       openSecurityAlerts,
       activeBlockedAccounts,
+      visitsCount: visits.length,
+      mobilePct,
     };
+  }, [data]);
+
+  const visitStats = useMemo(() => {
+    const visits = data?.siteVisits ?? [];
+    const total = visits.length;
+    const mobile = visits.filter((v) => v.deviceType === 'mobile').length;
+    const tablet = visits.filter((v) => v.deviceType === 'tablet').length;
+    const desktop = visits.filter((v) => v.deviceType === 'desktop').length;
+
+    const countryMap = new Map<string, number>();
+    const regionMap = new Map<string, number>();
+    const lastByAuth = new Map<string, (typeof visits)[number]>();
+    const lastByProfile = new Map<string, (typeof visits)[number]>();
+
+    for (const v of visits) {
+      const cLabel = v.country || 'Não identificado';
+      countryMap.set(cLabel, (countryMap.get(cLabel) ?? 0) + 1);
+
+      const rLabel =
+        v.region && v.region !== 'Não identificado'
+          ? v.countryCode
+            ? `${v.region} (${v.countryCode})`
+            : v.region
+          : v.country || 'Não identificado';
+      regionMap.set(rLabel, (regionMap.get(rLabel) ?? 0) + 1);
+
+      if (v.authUserId && !lastByAuth.has(v.authUserId)) {
+        lastByAuth.set(v.authUserId, v);
+      }
+      if (v.profileId && !lastByProfile.has(v.profileId)) {
+        lastByProfile.set(v.profileId, v);
+      }
+    }
+
+    const countries = Array.from(countryMap.entries())
+      .map(([label, count]) => ({ label, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 10);
+
+    const regions = Array.from(regionMap.entries())
+      .map(([label, count]) => ({ label, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 10);
+
+    return {
+      total,
+      mobile,
+      tablet,
+      desktop,
+      mobilePct: total > 0 ? Math.round((mobile / total) * 100) : 0,
+      tabletPct: total > 0 ? Math.round((tablet / total) * 100) : 0,
+      desktopPct: total > 0 ? Math.round((desktop / total) * 100) : 0,
+      countries,
+      regions,
+      lastByAuth,
+      lastByProfile,
+    };
+  }, [data]);
+
+  const profilesByState = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const p of data?.profiles ?? []) {
+      const uf = (p.state || '??').toUpperCase();
+      map.set(uf, (map.get(uf) ?? 0) + 1);
+    }
+    return Array.from(map.entries())
+      .map(([state, count]) => ({ state, count }))
+      .sort((a, b) => b.count - a.count);
+  }, [data]);
+
+  const incompleteAuthUsers = useMemo(() => {
+    const authUsers = data?.authUsers ?? [];
+    const linkedIds = new Set(
+      (data?.profiles ?? []).map((p) => p.authUserId).filter(Boolean) as string[]
+    );
+    return authUsers.filter((u) => !linkedIds.has(u.id));
   }, [data]);
 
   const recentFeed = useMemo(() => {
@@ -403,6 +496,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const tabs: { id: AdminSection; label: string; icon: React.ReactNode }[] = [
     { id: 'overview', label: 'Visão Geral', icon: <Activity className="w-4 h-4" /> },
+    { id: 'visits', label: `Visitas & Origem (${kpis.visitsCount})`, icon: <Globe className="w-4 h-4" /> },
     { id: 'users', label: `Cadastros (${kpis.profilesCount})`, icon: <Users className="w-4 h-4" /> },
     { id: 'activity', label: 'Swipes & Matches', icon: <Crown className="w-4 h-4" /> },
     { id: 'messages', label: `Mensagens (${kpis.messagesCount})`, icon: <MessageSquare className="w-4 h-4" /> },
@@ -523,13 +617,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             <div className="space-y-6">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
                 {[
+                  { label: 'Visitas no site', value: kpis.visitsCount },
+                  { label: 'Acessos pelo celular', value: `${kpis.mobilePct}%` },
                   { label: 'Perfis ativos', value: kpis.profilesCount },
                   { label: 'Contas Google/SMS', value: kpis.authCount },
                   { label: 'Swipes totais', value: kpis.swipesCount },
                   { label: 'Matches formados', value: kpis.matchesCount },
                   { label: 'Mensagens', value: kpis.messagesCount },
-                  { label: 'Avaliações', value: kpis.reviewsCount },
-                  { label: 'Bloqueios / Denúncias', value: kpis.blocksCount },
                   { label: 'Receita confirmada', value: formatBRL(kpis.confirmedRevenue) },
                 ].map((item) => (
                   <div
@@ -578,50 +672,303 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
           )}
 
+          {/* VISITS & ORIGIN */}
+          {section === 'visits' && (
+            <div className="space-y-6">
+              {data && !data.visitsAvailable && (
+                <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-200 leading-relaxed">
+                  Execute a <strong>Aba 10 (supabase/10_visitas_e_origem.sql)</strong> no SQL Editor
+                  do Supabase para ativar o registro real de país, estado, cidade e dispositivo
+                  (Celular ou PC).
+                  {data.visitsError ? ` Detalhe: ${data.visitsError}` : ''}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+                {[
+                  { label: 'Visitas registradas', value: visitStats.total },
+                  { label: 'Celular', value: `${visitStats.mobilePct}% (${visitStats.mobile})` },
+                  { label: 'PC / Notebook', value: `${visitStats.desktopPct}% (${visitStats.desktop})` },
+                  { label: 'Países diferentes', value: visitStats.countries.length },
+                ].map((stat) => (
+                  <div
+                    key={stat.label}
+                    className="p-4 rounded-2xl bg-[#12141A] border border-white/[0.08]"
+                  >
+                    <p className="text-[11px] text-zinc-400">{stat.label}</p>
+                    <p className="font-mono-num text-xl sm:text-2xl font-bold text-white mt-1">
+                      {stat.value}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              {/* Device breakdown bar */}
+              <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] p-5 space-y-4">
+                <h2 className="font-display text-sm font-bold text-white">
+                  Acesso por dispositivo (Celular vs PC)
+                </h2>
+                <div className="h-3 rounded-full overflow-hidden bg-[#090A0D] flex">
+                  {visitStats.mobile > 0 && (
+                    <div
+                      className="bg-[#FF453A] h-full transition-all"
+                      style={{ width: `${visitStats.mobilePct}%` }}
+                    />
+                  )}
+                  {visitStats.tablet > 0 && (
+                    <div
+                      className="bg-amber-400 h-full transition-all"
+                      style={{ width: `${visitStats.tabletPct}%` }}
+                    />
+                  )}
+                  {visitStats.desktop > 0 && (
+                    <div
+                      className="bg-emerald-400 h-full transition-all"
+                      style={{ width: `${visitStats.desktopPct}%` }}
+                    />
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-6 text-xs text-zinc-300">
+                  <span className="inline-flex items-center gap-2">
+                    <Smartphone className="w-4 h-4 text-[#FF453A]" />
+                    Celular: <strong className="font-mono-num text-white">{visitStats.mobile}</strong> ({visitStats.mobilePct}%)
+                  </span>
+                  <span className="inline-flex items-center gap-2">
+                    <Monitor className="w-4 h-4 text-emerald-400" />
+                    PC: <strong className="font-mono-num text-white">{visitStats.desktop}</strong> ({visitStats.desktopPct}%)
+                  </span>
+                  <span className="inline-flex items-center gap-2">
+                    <Tablet className="w-4 h-4 text-amber-400" />
+                    Tablet: <strong className="font-mono-num text-white">{visitStats.tablet}</strong> ({visitStats.tabletPct}%)
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Countries ranking */}
+                <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] p-5 space-y-3.5">
+                  <h2 className="font-display text-sm font-bold text-white flex items-center gap-2">
+                    <Globe className="w-4 h-4 text-[#FF453A]" />
+                    <span>De quais países estão visitando</span>
+                  </h2>
+                  {visitStats.countries.length === 0 ? (
+                    <p className="text-xs text-zinc-400">Nenhuma visita registrada ainda.</p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {visitStats.countries.map((item) => {
+                        const pct =
+                          visitStats.total > 0
+                            ? Math.round((item.count / visitStats.total) * 100)
+                            : 0;
+                        return (
+                          <div key={item.label} className="space-y-1 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-zinc-200 font-medium">{item.label}</span>
+                              <span className="font-mono-num text-zinc-400">
+                                {item.count} ({pct}%)
+                              </span>
+                            </div>
+                            <div className="h-1.5 rounded-full bg-[#090A0D] overflow-hidden">
+                              <div
+                                className="h-full bg-[#FF453A] rounded-full"
+                                style={{ width: `${Math.max(pct, 4)}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Regions/States ranking */}
+                <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] p-5 space-y-3.5">
+                  <h2 className="font-display text-sm font-bold text-white flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-emerald-400" />
+                    <span>De quais estados / regiões estão visitando</span>
+                  </h2>
+                  {visitStats.regions.length === 0 ? (
+                    <p className="text-xs text-zinc-400">Nenhuma visita registrada ainda.</p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {visitStats.regions.map((item) => {
+                        const pct =
+                          visitStats.total > 0
+                            ? Math.round((item.count / visitStats.total) * 100)
+                            : 0;
+                        return (
+                          <div key={item.label} className="space-y-1 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-zinc-200 font-medium">{item.label}</span>
+                              <span className="font-mono-num text-zinc-400">
+                                {item.count} ({pct}%)
+                              </span>
+                            </div>
+                            <div className="h-1.5 rounded-full bg-[#090A0D] overflow-hidden">
+                              <div
+                                className="h-full bg-emerald-400 rounded-full"
+                                style={{ width: `${Math.max(pct, 4)}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Latest visits log */}
+              <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-white/[0.07]">
+                  <h2 className="font-display text-sm font-bold text-white">
+                    Últimas visitas ao site ({data?.siteVisits.length ?? 0})
+                  </h2>
+                </div>
+                {(data?.siteVisits.length ?? 0) === 0 ? (
+                  <p className="p-6 text-xs text-zinc-400">
+                    Assim que pessoas acessarem o site após ativar a Aba 10, cada visita aparecerá
+                    aqui (sem armazenar IP bruto).
+                  </p>
+                ) : (
+                  <div className="divide-y divide-white/[0.06] max-h-[520px] overflow-y-auto">
+                    {data?.siteVisits.map((v) => (
+                      <div
+                        key={v.id}
+                        className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="space-y-0.5 min-w-0">
+                          <p className="text-white font-semibold flex flex-wrap items-center gap-2">
+                            <span>
+                              {v.city !== 'Não identificado' ? `${v.city}, ` : ''}
+                              {v.region !== 'Não identificado' ? `${v.region} · ` : ''}
+                              {v.country}
+                            </span>
+                            <span className="text-zinc-500">·</span>
+                            <span
+                              className={
+                                v.deviceType === 'mobile'
+                                  ? 'text-[#FF6961]'
+                                  : v.deviceType === 'tablet'
+                                    ? 'text-amber-300'
+                                    : 'text-emerald-400'
+                              }
+                            >
+                              {DEVICE_LABEL[v.deviceType]}
+                            </span>
+                          </p>
+                          <p className="text-[11px] text-zinc-400">
+                            {v.os} · {v.browser}
+                            {v.referrer ? ` · Veio de: ${v.referrer}` : ''}
+                            {v.profileId ? ` · Conta: ${nameFor(v.profileId)}` : ''}
+                            {v.isSignup ? ' · Fez cadastro' : ''}
+                          </p>
+                        </div>
+                        <span className="font-mono-num text-[11px] text-zinc-500 shrink-0">
+                          {formatDateTime(v.lastSeenAt)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* USERS / SIGNUPS */}
           {section === 'users' && (
             <div className="space-y-6">
+              {/* Profiles grouped by State (UF) */}
+              <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] p-5 space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-display text-sm font-bold text-white flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-[#FF453A]" />
+                    <span>Cadastros por estado (UF)</span>
+                  </h2>
+                  <span className="text-[11px] text-zinc-400">
+                    {kpis.profilesCount} perfis completos · {incompleteAuthUsers.length} só login
+                    Google/SMS
+                  </span>
+                </div>
+                {profilesByState.length === 0 ? (
+                  <p className="text-xs text-zinc-400">Nenhum perfil cadastrado ainda.</p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {profilesByState.map((item) => {
+                      const pct =
+                        kpis.profilesCount > 0
+                          ? Math.round((item.count / kpis.profilesCount) * 100)
+                          : 0;
+                      return (
+                        <div
+                          key={item.state}
+                          className="p-3 rounded-xl bg-[#090A0D] border border-white/[0.07] space-y-1.5 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-display font-bold text-white">{item.state}</span>
+                            <span className="font-mono-num text-zinc-300">
+                              {item.count} {item.count === 1 ? 'conta' : 'contas'} ({pct}%)
+                            </span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+                            <div
+                              className="h-full bg-[#FF453A] rounded-full"
+                              style={{ width: `${Math.max(pct, 6)}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
               <div className="relative max-w-md">
                 <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar por nome, e-mail, cidade ou tipo..."
+                  placeholder="Buscar por nome, e-mail, estado (SP, RJ...) ou cidade..."
                   className="w-full min-h-[42px] pl-10 pr-4 py-2 rounded-xl bg-[#12141A] border border-white/10 focus:border-[#FF453A] text-white text-xs sm:text-sm focus:outline-none"
                 />
               </div>
 
-              {/* Auth accounts table */}
-              {data && data.authUsers.length > 0 && (
-                <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] overflow-hidden">
+              {/* Logins without completed profile yet */}
+              {incompleteAuthUsers.length > 0 && (
+                <div className="rounded-2xl bg-[#12141A] border border-amber-400/20 overflow-hidden">
                   <div className="px-5 py-3.5 border-b border-white/[0.07]">
-                    <h2 className="font-display text-sm font-bold text-white">
-                      Contas cadastradas no Login ({data.authUsers.length})
+                    <h2 className="font-display text-sm font-bold text-amber-200">
+                      Entraram pelo Google/SMS mas ainda não finalizaram o perfil (
+                      {incompleteAuthUsers.length})
                     </h2>
                   </div>
                   <div className="divide-y divide-white/[0.06]">
-                    {data.authUsers.map((u) => (
-                      <div
-                        key={u.id}
-                        className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-semibold text-white break-all">
-                            {u.email || u.phone || u.id}
-                          </p>
-                          <p className="text-[11px] text-zinc-400">
-                            Provedor: {u.provider} · Criada: {formatDateTime(u.createdAt)} ·
-                            Último login: {formatDateTime(u.lastSignInAt)}
-                          </p>
-                        </div>
-                        {u.email?.toLowerCase() === FOUNDER_EMAIL && (
-                          <span className="text-[11px] font-semibold text-[#FF453A]">
-                            Criador e Fundador
+                    {incompleteAuthUsers.map((u) => {
+                      const visit = visitStats.lastByAuth.get(u.id);
+                      return (
+                        <div
+                          key={u.id}
+                          className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <p className="font-semibold text-white break-all">
+                              {u.email || u.phone || u.id}
+                            </p>
+                            <p className="text-[11px] text-zinc-400">
+                              Login: {u.provider} · Entrou em: {formatDateTime(u.createdAt)} ·
+                              Último acesso: {formatDateTime(u.lastSignInAt)}
+                              {visit
+                                ? ` · ${DEVICE_LABEL[visit.deviceType]} (${visit.city !== 'Não identificado' ? `${visit.city}, ` : ''}${visit.region !== 'Não identificado' ? `${visit.region}, ` : ''}${visit.country})`
+                                : ''}
+                            </p>
+                          </div>
+                          <span className="text-[11px] font-medium text-amber-300">
+                            Perfil pendente
                           </span>
-                        )}
-                      </div>
-                    ))}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -630,21 +977,29 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] overflow-hidden">
                 <div className="px-5 py-3.5 border-b border-white/[0.07]">
                   <h2 className="font-display text-sm font-bold text-white">
-                    Perfis no app ({filteredProfiles.length})
+                    Contas com perfil completo ({filteredProfiles.length})
                   </h2>
                 </div>
                 {filteredProfiles.length === 0 ? (
                   <p className="p-6 text-xs text-zinc-400">Nenhum perfil encontrado.</p>
                 ) : (
                   <div className="divide-y divide-white/[0.06]">
-                    {filteredProfiles.map((p) => (
+                    {filteredProfiles.map((p) => {
+                      const visit =
+                        visitStats.lastByProfile.get(p.id) ||
+                        (p.authUserId ? visitStats.lastByAuth.get(p.authUserId) : undefined);
+                      return (
                       <div
                         key={p.id}
                         className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
                       >
-                        <div className="space-y-1 min-w-0">
+                        <div className="space-y-1.5 min-w-0">
                           <div className="flex flex-wrap items-center gap-2 text-sm">
                             <span className="font-display font-bold text-white">{p.name}</span>
+                            <span className="text-zinc-500">·</span>
+                            <span className="font-semibold text-emerald-400 text-xs">
+                              {p.state} · {p.city} (DDD {p.ddd})
+                            </span>
                             <span className="text-zinc-500">·</span>
                             <span className="font-mono-num text-xs text-zinc-300">{p.ages}</span>
                             <span className="text-zinc-500">·</span>
@@ -658,13 +1013,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               </>
                             )}
                           </div>
-                          <p className="text-xs text-zinc-400 break-all">
-                            {p.city}, {p.state} (DDD {p.ddd})
-                            {p.email ? ` · ${p.email}` : ''}
-                            {p.discreetMode ? ' · Modo Discreto' : ''}
+                          <p className="text-xs text-zinc-300 break-all">
+                            {p.email ? `E-mail: ${p.email}` : 'Sem e-mail vinculado'}
+                            {visit
+                              ? ` · Dispositivo: ${DEVICE_LABEL[visit.deviceType]} (${visit.os}/${visit.browser}) · Origem: ${visit.city !== 'Não identificado' ? `${visit.city}, ` : ''}${visit.region !== 'Não identificado' ? `${visit.region}, ` : ''}${visit.country}`
+                              : ''}
+                          </p>
+                          <p className="text-[11px] text-zinc-400">
+                            {p.discreetMode ? 'Modo Discreto' : 'Foto aberta'}
                             {p.verifiedPhone ? ' · +55 OK' : ''}
                             {p.verifiedSelfie ? ' · Selfie OK' : ' · Selfie pendente'}
-                            {' · '}
+                            {' · Cadastro: '}
                             {formatDateTime(p.createdAt)}
                           </p>
                         </div>
@@ -737,7 +1096,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             ))}
                         </div>
                       </div>
-                    ))}
+                    );})}
                   </div>
                 )}
               </div>
