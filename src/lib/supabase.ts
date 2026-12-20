@@ -1,11 +1,13 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import {
   AdminAuthUser,
+  AdminBlockedAccountRow,
   AdminBlockRow,
   AdminMatchRow,
   AdminMessageRow,
   AdminProfileRow,
   AdminReviewRow,
+  AdminSecurityEventRow,
   AdminSwipeRow,
   BoostOrder,
   FounderDashboardData,
@@ -24,6 +26,22 @@ export const FOUNDER_EMAIL = 'rosspowdark@gmail.com';
 
 export function isFounderEmail(email?: string | null): boolean {
   return Boolean(email && email.trim().toLowerCase() === FOUNDER_EMAIL);
+}
+
+function sanitizeImageUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('/')) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 const rawUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
@@ -238,7 +256,7 @@ export async function fetchProfilesFromSupabase(): Promise<Profile[] | null> {
         state: String(row.state),
         ddd: String(row.ddd),
         distanceKm: Number(row.distance_km ?? 8),
-        imageUrl: row.image_url ? String(row.image_url) : null,
+        imageUrl: sanitizeImageUrl(row.image_url),
         discreetMode: Boolean(row.discreet_mode),
         verifiedPhone: Boolean(row.verified_phone),
         verifiedSelfie: Boolean(row.verified_selfie),
@@ -528,6 +546,8 @@ export async function fetchFounderDashboardData(): Promise<{
       blocksRes,
       subsRes,
       boostsRes,
+      secEventsRes,
+      blockedAccRes,
     ] = await Promise.all([
       supabase.rpc('founder_list_auth_users'),
       supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(200),
@@ -550,6 +570,16 @@ export async function fetchFounderDashboardData(): Promise<{
         .select('*')
         .order('created_at', { ascending: false })
         .limit(200),
+      supabase
+        .from('security_events')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(150),
+      supabase
+        .from('blocked_accounts')
+        .select('*')
+        .order('blocked_at', { ascending: false })
+        .limit(150),
     ]);
 
     const authUsers: AdminAuthUser[] =
@@ -678,6 +708,35 @@ export async function fetchFounderDashboardData(): Promise<{
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
 
+    const securityAvailable = !secEventsRes.error && !blockedAccRes.error;
+    const securityEvents: AdminSecurityEventRow[] = !secEventsRes.error
+      ? (secEventsRes.data ?? []).map((row) => ({
+          id: String(row.id),
+          eventType: String(row.event_type),
+          severity: row.severity,
+          actorAuthId: row.actor_auth_id ? String(row.actor_auth_id) : null,
+          actorProfileId: row.actor_profile_id ? String(row.actor_profile_id) : null,
+          details: String(row.details ?? ''),
+          actionTaken: String(row.action_taken ?? 'registrado'),
+          resolved: Boolean(row.resolved),
+          createdAt: String(row.created_at),
+        }))
+      : [];
+
+    const blockedAccounts: AdminBlockedAccountRow[] = !blockedAccRes.error
+      ? (blockedAccRes.data ?? []).map((row) => ({
+          id: String(row.id),
+          authUserId: row.auth_user_id ? String(row.auth_user_id) : null,
+          profileId: row.profile_id ? String(row.profile_id) : null,
+          reason: String(row.reason ?? 'Bloqueado pelo painel'),
+          severity: row.severity,
+          autoBlocked: Boolean(row.auto_blocked),
+          active: Boolean(row.active),
+          blockedAt: String(row.blocked_at),
+          unblockedAt: row.unblocked_at ? String(row.unblocked_at) : null,
+        }))
+      : [];
+
     return {
       data: {
         authUsers,
@@ -688,10 +747,14 @@ export async function fetchFounderDashboardData(): Promise<{
         reviews,
         blocks,
         orders,
+        securityEvents,
+        blockedAccounts,
         authRpcAvailable: !authUsersRes.error,
         ordersAvailable,
+        securityAvailable,
         authRpcError: authUsersRes.error?.message ?? null,
         ordersError: subsRes.error?.message ?? boostsRes.error?.message ?? null,
+        securityError: secEventsRes.error?.message ?? blockedAccRes.error?.message ?? null,
       },
       error: null,
     };
@@ -833,6 +896,49 @@ export async function deleteMyAccountSupabase(): Promise<{
   }
 
   return { deletedAuth: false, error: null };
+}
+
+export async function founderResolveSecurityEvent(
+  eventId: string
+): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'Banco indisponível.' };
+  const { error } = await supabase
+    .from('security_events')
+    .update({ resolved: true })
+    .eq('id', eventId);
+  return { error: error ? error.message : null };
+}
+
+export async function founderBlockAccount(
+  profile: AdminProfileRow,
+  reason = 'Bloqueio manual pelo Criador e Fundador.'
+): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'Banco indisponível.' };
+  const { error } = await supabase.from('blocked_accounts').upsert(
+    {
+      auth_user_id: profile.authUserId,
+      profile_id: profile.id,
+      reason,
+      severity: 'high',
+      auto_blocked: false,
+      active: true,
+      blocked_at: new Date().toISOString(),
+      unblocked_at: null,
+    },
+    { onConflict: profile.authUserId ? 'auth_user_id' : 'profile_id' }
+  );
+  return { error: error ? error.message : null };
+}
+
+export async function founderUnblockAccount(
+  blockedId: string
+): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'Banco indisponível.' };
+  const { error } = await supabase
+    .from('blocked_accounts')
+    .update({ active: false, unblocked_at: new Date().toISOString() })
+    .eq('id', blockedId);
+  return { error: error ? error.message : null };
 }
 
 

@@ -229,6 +229,32 @@ export interface AdminBlockRow {
   createdAt: string;
 }
 
+export type SecurityEventSeverity = 'low' | 'medium' | 'high' | 'critical';
+
+export interface AdminSecurityEventRow {
+  id: string;
+  eventType: string;
+  severity: SecurityEventSeverity;
+  actorAuthId: string | null;
+  actorProfileId: string | null;
+  details: string;
+  actionTaken: string;
+  resolved: boolean;
+  createdAt: string;
+}
+
+export interface AdminBlockedAccountRow {
+  id: string;
+  authUserId: string | null;
+  profileId: string | null;
+  reason: string;
+  severity: SecurityEventSeverity;
+  autoBlocked: boolean;
+  active: boolean;
+  blockedAt: string;
+  unblockedAt: string | null;
+}
+
 export interface FounderDashboardData {
   authUsers: AdminAuthUser[];
   profiles: AdminProfileRow[];
@@ -238,9 +264,13 @@ export interface FounderDashboardData {
   reviews: AdminReviewRow[];
   blocks: AdminBlockRow[];
   orders: OrderRecord[];
+  securityEvents: AdminSecurityEventRow[];
+  blockedAccounts: AdminBlockedAccountRow[];
   authRpcAvailable: boolean;
   ordersAvailable: boolean;
+  securityAvailable: boolean;
   authRpcError?: string | null;
   ordersError?: string | null;
+  securityError?: string | null;
 }
 

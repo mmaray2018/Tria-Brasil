@@ -7,6 +7,7 @@ import {
   Crown,
   CreditCard,
   Loader2,
+  Lock,
   MessageSquare,
   RefreshCw,
   Search,
@@ -19,14 +20,23 @@ import {
 import {
   fetchFounderDashboardData,
   FOUNDER_EMAIL,
+  founderBlockAccount,
   founderDeleteBlock,
   founderDeleteMessage,
   founderDeleteProfile,
   founderDeleteReview,
+  founderResolveSecurityEvent,
+  founderUnblockAccount,
   founderUpdateOrderStatus,
   founderUpdateProfile,
 } from '../lib/supabase';
-import { FounderDashboardData, OrderRecord, PlanTier } from '../types';
+import {
+  AdminProfileRow,
+  FounderDashboardData,
+  OrderRecord,
+  PlanTier,
+  SecurityEventSeverity,
+} from '../types';
 
 type AdminSection =
   | 'overview'
@@ -34,7 +44,8 @@ type AdminSection =
   | 'activity'
   | 'messages'
   | 'moderation'
-  | 'orders';
+  | 'orders'
+  | 'security';
 
 interface AdminPanelProps {
   isFounder: boolean;
@@ -67,6 +78,13 @@ const PLAN_LABEL: Record<PlanTier, string> = {
   free: 'Essencial',
   plus: 'TRÍA Plus',
   black: 'TRÍA Black',
+};
+
+const SEVERITY_LABEL: Record<SecurityEventSeverity, string> = {
+  low: 'Baixo',
+  medium: 'Médio',
+  high: 'Alto',
+  critical: 'Crítico',
 };
 
 export const AdminPanel: React.FC<AdminPanelProps> = ({
@@ -124,6 +142,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       .reduce((sum, o) => sum + o.amountBrl, 0);
     const pendingOrders = orders.filter((o) => o.status === 'pending_payment').length;
 
+    const openSecurityAlerts = (data?.securityEvents ?? []).filter((e) => !e.resolved).length;
+    const activeBlockedAccounts = (data?.blockedAccounts ?? []).filter((b) => b.active).length;
+
     return {
       authCount: data?.authUsers.length ?? 0,
       profilesCount: data?.profiles.length ?? 0,
@@ -134,6 +155,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       blocksCount: data?.blocks.length ?? 0,
       pendingOrders,
       confirmedRevenue,
+      openSecurityAlerts,
+      activeBlockedAccounts,
     };
   }, [data]);
 
@@ -327,6 +350,42 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     await loadDashboard();
   };
 
+  const handleResolveEvent = async (eventId: string) => {
+    setBusyKey(`res_${eventId}`);
+    const { error } = await founderResolveSecurityEvent(eventId);
+    setBusyKey(null);
+    if (error) {
+      setErrorMsg(error);
+      return;
+    }
+    showNotice('Alerta marcado como resolvido.');
+    await loadDashboard();
+  };
+
+  const handleManualBlockAccount = async (profile: AdminProfileRow) => {
+    setBusyKey(`blk_${profile.id}`);
+    const { error } = await founderBlockAccount(profile);
+    setBusyKey(null);
+    if (error) {
+      setErrorMsg(error);
+      return;
+    }
+    showNotice(`Conta de ${profile.name} bloqueada.`);
+    await loadDashboard();
+  };
+
+  const handleUnblockAccount = async (blockedId: string) => {
+    setBusyKey(`unblk_${blockedId}`);
+    const { error } = await founderUnblockAccount(blockedId);
+    setBusyKey(null);
+    if (error) {
+      setErrorMsg(error);
+      return;
+    }
+    showNotice('Conta desbloqueada.');
+    await loadDashboard();
+  };
+
   if (!isFounder) {
     return (
       <section className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
@@ -349,6 +408,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     { id: 'messages', label: `Mensagens (${kpis.messagesCount})`, icon: <MessageSquare className="w-4 h-4" /> },
     { id: 'moderation', label: `Avaliações & Denúncias`, icon: <ShieldCheck className="w-4 h-4" /> },
     { id: 'orders', label: `Pedidos & Pix (${kpis.pendingOrders})`, icon: <CreditCard className="w-4 h-4" /> },
+    {
+      id: 'security',
+      label: `Segurança (${kpis.openSecurityAlerts})`,
+      icon: <Lock className="w-4 h-4" />,
+    },
   ];
 
   return (
@@ -628,6 +692,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           >
                             {p.verifiedSelfie ? 'Remover selfie' : 'Aprovar selfie'}
                           </button>
+
+                          {p.role !== 'founder' && (
+                            <button
+                              type="button"
+                              disabled={busyKey === `blk_${p.id}`}
+                              onClick={() => void handleManualBlockAccount(p)}
+                              className="min-h-[38px] px-3 py-1 rounded-lg bg-[#181B23] hover:bg-amber-500/20 border border-white/10 text-xs text-amber-200 inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Ban className="w-3.5 h-3.5" />
+                              <span>Bloquear</span>
+                            </button>
+                          )}
 
                           {p.role !== 'founder' &&
                             (confirmKey === `del_p_${p.id}` ? (
@@ -989,6 +1065,186 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   ))}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* SECURITY & AUTO-DEFENSE */}
+          {section === 'security' && (
+            <div className="space-y-6">
+              {data && !data.securityAvailable && (
+                <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-200 leading-relaxed">
+                  Execute a <strong>Aba 9 (supabase/09_seguranca_defesa.sql)</strong> no SQL Editor
+                  do Supabase para ativar o bloqueio automático de bots/spam, proteção de planos e
+                  registro de tentativas suspeitas.
+                  {data.securityError ? ` Detalhe: ${data.securityError}` : ''}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+                {[
+                  { label: 'Alertas em aberto', value: kpis.openSecurityAlerts },
+                  { label: 'Contas bloqueadas', value: kpis.activeBlockedAccounts },
+                  { label: 'Total de eventos', value: data?.securityEvents.length ?? 0 },
+                  {
+                    label: 'Defesa automática',
+                    value: data?.securityAvailable ? 'Ativa' : 'Pendente',
+                  },
+                ].map((stat) => (
+                  <div
+                    key={stat.label}
+                    className="p-4 rounded-2xl bg-[#12141A] border border-white/[0.08]"
+                  >
+                    <p className="text-[11px] text-zinc-400">{stat.label}</p>
+                    <p className="font-mono-num text-xl sm:text-2xl font-bold text-white mt-1">
+                      {stat.value}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              {/* Active Protections Summary */}
+              <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] p-5 space-y-3">
+                <h2 className="font-display text-sm font-bold text-white">
+                  Proteções verificadas no TRÍA Brasil
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-zinc-300">
+                  <div className="flex items-start gap-2.5">
+                    <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Anti-fraude de planos e Pix:</strong> apenas o servidor ou fundador
+                      pode alterar plano, créditos ou confirmar pagamentos.
+                    </span>
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Anti-bot e anti-spam:</strong> bloqueia automaticamente excesso de
+                      mensagens (20/min), swipes (80/min) ou avaliações (5/10min).
+                    </span>
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Filtro contra códigos suspeitos:</strong> bloqueia scripts maliciosos
+                      e links perigosos em perfis, fotos, chat e avaliações.
+                    </span>
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Cabeçalhos HTTP e dados isolados:</strong> HTTPS obrigatório, bloqueio
+                      de iframe malicioso, e-mails privados protegidos por RLS.
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Security Events */}
+                <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-white/[0.07]">
+                    <h2 className="font-display text-sm font-bold text-white">
+                      Eventos e alertas de ataque ({data?.securityEvents.length ?? 0})
+                    </h2>
+                  </div>
+                  {(data?.securityEvents.length ?? 0) === 0 ? (
+                    <p className="p-6 text-xs text-zinc-400">
+                      Nenhum alerta ou tentativa suspeita registrada até o momento.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-white/[0.06] max-h-[520px] overflow-y-auto">
+                      {data?.securityEvents.map((ev) => (
+                        <div key={ev.id} className="p-4 space-y-2 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span
+                              className={`font-semibold ${
+                                ev.severity === 'critical' || ev.severity === 'high'
+                                  ? 'text-[#FF453A]'
+                                  : 'text-amber-300'
+                              }`}
+                            >
+                              {SEVERITY_LABEL[ev.severity]} · {ev.eventType.replace(/_/g, ' ')}
+                            </span>
+                            <span className="font-mono-num text-[11px] text-zinc-500">
+                              {formatDateTime(ev.createdAt)}
+                            </span>
+                          </div>
+                          <p className="text-zinc-200 leading-relaxed">{ev.details}</p>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+                            <span>
+                              Ação: <strong className="text-zinc-200">{ev.actionTaken}</strong>
+                              {ev.actorProfileId ? ` · Perfil: ${nameFor(ev.actorProfileId)}` : ''}
+                            </span>
+                            {ev.resolved ? (
+                              <span className="text-emerald-400 font-medium">Resolvido</span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={busyKey === `res_${ev.id}`}
+                                onClick={() => void handleResolveEvent(ev.id)}
+                                className="text-white underline hover:text-[#FF453A] cursor-pointer"
+                              >
+                                Marcar resolvido
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Blocked Accounts */}
+                <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-white/[0.07]">
+                    <h2 className="font-display text-sm font-bold text-white">
+                      Contas bloqueadas ({data?.blockedAccounts.length ?? 0})
+                    </h2>
+                  </div>
+                  {(data?.blockedAccounts.length ?? 0) === 0 ? (
+                    <p className="p-6 text-xs text-zinc-400">
+                      Nenhuma conta bloqueada automaticamente ou manualmente.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-white/[0.06] max-h-[520px] overflow-y-auto">
+                      {data?.blockedAccounts.map((acc) => (
+                        <div key={acc.id} className="p-4 space-y-2 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+                              <Ban className="w-3.5 h-3.5 text-[#FF453A]" />
+                              {acc.profileId ? nameFor(acc.profileId) : acc.authUserId ?? 'Conta'}
+                            </span>
+                            <span
+                              className={`text-[11px] font-semibold ${
+                                acc.active ? 'text-[#FF453A]' : 'text-emerald-400'
+                              }`}
+                            >
+                              {acc.active ? 'Bloqueada' : 'Liberada'}
+                            </span>
+                          </div>
+                          <p className="text-zinc-300 leading-relaxed">{acc.reason}</p>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
+                            <span>
+                              {acc.autoBlocked ? 'Bloqueio automático' : 'Bloqueio manual'} ·{' '}
+                              {formatDateTime(acc.blockedAt)}
+                            </span>
+                            {acc.active && (
+                              <button
+                                type="button"
+                                disabled={busyKey === `unblk_${acc.id}`}
+                                onClick={() => void handleUnblockAccount(acc.id)}
+                                className="text-emerald-400 hover:underline font-medium cursor-pointer"
+                              >
+                                Desbloquear
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           )}
         </>
