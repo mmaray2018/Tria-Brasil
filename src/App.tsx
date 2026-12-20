@@ -974,19 +974,33 @@ export default function App() {
               prev
                 ? {
                     ...prev,
-                    selfieStatus: 'pending',
-                    verifiedSelfie: false,
+                    selfieStatus: result.autoApproved ? 'approved' : 'pending',
+                    verifiedSelfie: result.autoApproved,
                     faceMatchScore: result.faceMatchScore,
                     faceLivenessOk: result.faceLivenessOk,
                     selfieSubmittedAt: result.submittedAt,
                   }
                 : prev
             );
-            setExampleNotice(
-              result.faceMatchScore !== null
-                ? `Selfie enviada (${result.faceMatchScore}% de compatibilidade). Aguardando aprovação humana.`
-                : 'Selfie enviada para revisão humana. O selo azul será liberado após aprovação.'
-            );
+            if (result.autoApproved) {
+              void showSystemNotification({
+                title: 'TRÍA · Selo azul ativado!',
+                body: 'Identidade confirmada automaticamente. Sua selfie não ficou armazenada.',
+                discreetTitle: 'TRÍA',
+                discreetBody: 'Sua verificação foi concluída.',
+                tag: 'tria-verified',
+                onClick: () => setActiveTab('profile'),
+              });
+              setExampleNotice(
+                `Selo azul ativado (${result.faceMatchScore}% de compatibilidade)! Sua selfie não ficou salva.`
+              );
+            } else {
+              setExampleNotice(
+                result.faceMatchScore !== null
+                  ? `Selfie enviada para revisão humana (${result.faceMatchScore}% de compatibilidade).`
+                  : 'Selfie enviada para revisão humana. O selo azul será liberado após aprovação.'
+              );
+            }
             window.setTimeout(() => setExampleNotice(null), 5000);
           }}
         />

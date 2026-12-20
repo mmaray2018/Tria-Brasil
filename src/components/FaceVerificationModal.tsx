@@ -15,7 +15,7 @@ import {
   loadFaceModels,
   loadImageForAnalysis,
 } from '../lib/faceVerify';
-import { uploadVerificationSelfie } from '../lib/storage';
+import { AUTO_APPROVE_MIN_SCORE, uploadVerificationSelfie } from '../lib/storage';
 
 interface FaceVerificationModalProps {
   isOpen: boolean;
@@ -26,6 +26,7 @@ interface FaceVerificationModalProps {
     faceMatchScore: number | null;
     faceLivenessOk: boolean;
     submittedAt: string;
+    autoApproved: boolean;
   }) => void;
   onGoToUploadPhoto?: () => void;
 }
@@ -325,6 +326,7 @@ export const FaceVerificationModal: React.FC<FaceVerificationModalProps> = ({
       faceMatchScore: matchScore,
       faceLivenessOk: livenessOk,
       submittedAt: res.submittedAt,
+      autoApproved: res.autoApproved,
     });
     handleClose();
   };
@@ -332,6 +334,8 @@ export const FaceVerificationModal: React.FC<FaceVerificationModalProps> = ({
   if (!isOpen) return null;
 
   const scoreMeta = describeMatchScore(matchScore);
+  const willAutoApprove =
+    matchScore !== null && matchScore >= AUTO_APPROVE_MIN_SCORE && livenessOk;
 
   return (
     <div
@@ -404,9 +408,11 @@ export const FaceVerificationModal: React.FC<FaceVerificationModalProps> = ({
                     total).
                   </p>
                   <p>
-                    <strong className="text-white">3. Revisão humana:</strong> o selo azul{' '}
-                    <span className="text-[#38BDF8] font-semibold">Verificado</span> só é liberado
-                    após aprovação manual da equipe TRÍA.
+                    <strong className="text-white">3. Aprovação rápida e sigilosa:</strong> se a
+                    compatibilidade der alta (≥ {AUTO_APPROVE_MIN_SCORE}%) com prova de vida, o selo
+                    azul <span className="text-[#38BDF8] font-semibold">Verificado</span> sai na
+                    hora e a selfie não fica armazenada. Casos duvidosos seguem para revisão humana
+                    privada.
                   </p>
                 </div>
               </div>
@@ -581,9 +587,19 @@ export const FaceVerificationModal: React.FC<FaceVerificationModalProps> = ({
               )}
 
               <p className="text-[11px] text-zinc-400 leading-relaxed">
-                Ao enviar, sua selfie vai para análise privada humana. O selo azul{' '}
-                <span className="text-[#38BDF8] font-semibold">Verificado</span> aparece no perfil
-                somente após a aprovação da equipe TRÍA.
+                {willAutoApprove ? (
+                  <>
+                    Alta compatibilidade com prova de vida confirmada! Ao confirmar, seu selo azul{' '}
+                    <span className="text-[#38BDF8] font-semibold">Verificado</span> será liberado
+                    imediatamente e <strong className="text-zinc-200">sua selfie não ficará salva</strong>.
+                  </>
+                ) : (
+                  <>
+                    Como a compatibilidade ficou abaixo de {AUTO_APPROVE_MIN_SCORE}% ou sem prova de
+                    vida automática, sua selfie vai para análise humana privada antes de liberar o
+                    selo azul.
+                  </>
+                )}
               </p>
 
               <div className="flex items-center gap-2.5">
@@ -600,14 +616,24 @@ export const FaceVerificationModal: React.FC<FaceVerificationModalProps> = ({
                   type="button"
                   disabled={submitting}
                   onClick={() => void handleSubmitForReview()}
-                  className="flex-1 min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                  className={`flex-1 min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 ${
+                    willAutoApprove
+                      ? 'bg-[#38BDF8] hover:bg-[#56CCF8] text-[#090A0D]'
+                      : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                  }`}
                 >
                   {submitting ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
                     <ShieldCheck className="w-4 h-4" />
                   )}
-                  <span>{submitting ? 'Enviando...' : 'Enviar para aprovação'}</span>
+                  <span>
+                    {submitting
+                      ? 'Confirmando...'
+                      : willAutoApprove
+                        ? 'Confirmar e ativar selo azul'
+                        : 'Enviar para revisão'}
+                  </span>
                 </button>
               </div>
             </div>

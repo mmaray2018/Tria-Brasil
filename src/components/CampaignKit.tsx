@@ -38,16 +38,16 @@ const PLATFORM_COPY = [
     id: 'instagram_feed',
     platform: 'Instagram Feed & Facebook',
     format: 'Imagem 1:1 (v2)',
-    text: `Verificação facial ao vivo. Aprovação humana. Selo azul de verdade.
+    text: `Verificação facial ao vivo. Selo azul automático ou revisão humana. Zero exposição.
 
-No TRÍA Brasil, o selo azul Verificado não é enfeite e não sai no automático — ele só aparece depois de:
-· Verificação facial pela câmera com prova de vida
-· Compatibilidade real com a foto de perfil no próprio aparelho
-· Revisão humana da equipe TRÍA
+No TRÍA Brasil, o selo azul Verificado funciona de forma rápida e sigilosa:
+· Câmera ao vivo com prova de vida no próprio aparelho
+· Alta compatibilidade libera o selo azul na hora — e sua selfie nem fica salva
+· Casos duvidosos seguem para revisão humana privada
 
-Você ainda tem 10 minutos livres para conhecer a plataforma antes de verificar, pode instalar o app direto na tela do celular e mantém Modo Discreto, e-mail privado e exclusão total dos dados (LGPD).
+Você ainda tem 10 minutos livres para conhecer o app, pode instalar direto no celular, usa em Modo Discreto e conta com exclusão total dos dados (LGPD).
 
-Exclusivo 18+ no Brasil. Acesse: ${SITE_URL}
+Beta 100% gratuito · Exclusivo 18+ Brasil: ${SITE_URL}
 
 #TRIABrasil #PerfilVerificado #DiscriçãoReal #Privacidade #18Mais #CasaisBrasil #ConexõesReais`,
   },
@@ -55,24 +55,24 @@ Exclusivo 18+ no Brasil. Acesse: ${SITE_URL}
     id: 'stories_reels_tiktok',
     platform: 'Stories, Reels, TikTok & YouTube Shorts',
     format: 'Imagem 9:16 (v2)',
-    text: `CENA 1 (2s): Cansado de perfil fake? Aqui o selo azul não sai no automático.
-CENA 2 (3s): Verificação facial ao vivo + prova de vida + aprovação humana.
-CENA 3 (2s): 10 minutos livres para conhecer. Modo Discreto. Baixe direto no celular.
-CENA 4 (2s): TRÍA Brasil 18+ -> ${SITE_URL}
+    text: `CENA 1 (2s): Cansado de perfil fake? Aqui o selo azul é de verdade.
+CENA 2 (3s): Verificação facial ao vivo + prova de vida direto no seu aparelho.
+CENA 3 (2s): Alta compatibilidade aprova na hora sem guardar sua selfie.
+CENA 4 (2s): Beta grátis · Baixe no celular -> ${SITE_URL}
 
 Legenda:
-Menos fake. Mais discrição e verificação real entre adultos consensuais no Brasil (+18). Instale direto pelo site no link da bio.
+Menos fake. Mais sigilo e verificação real entre adultos consensuais no Brasil (+18). Instale direto pelo site no link da bio.
 #TRIABrasil #SeloAzul #Discrição #Privacidade #ConexõesReais`,
   },
   {
     id: 'x_twitter',
     platform: 'X (Twitter)',
     format: 'Banner 16:9 ou Feed 1:1 (v2)',
-    text: `No TRÍA Brasil, o selo azul Verificado só sai após verificação facial ao vivo, prova de vida e aprovação humana.
+    text: `No TRÍA Brasil, a verificação facial é híbrida e discreta: alta compatibilidade + prova de vida liberam o selo azul na hora sem salvar sua selfie; casos duvidosos passam por revisão humana privada.
 
-· 10 minutos livres para conhecer o app
-· App instalável direto no celular (sem loja pública)
-· Modo Discreto + e-mail privado + exclusão real (LGPD)
+· Beta 100% gratuito · 10 min livres para testar
+· App instalável direto no celular
+· Modo Discreto + e-mail privado + LGPD
 
 Exclusivo 18+ Brasil: ${SITE_URL}`,
   },
@@ -80,13 +80,14 @@ Exclusivo 18+ Brasil: ${SITE_URL}`,
     id: 'whatsapp_telegram',
     platform: 'WhatsApp & Telegram',
     format: 'Imagem 1:1 (v2) + texto',
-    text: `*TRÍA Brasil · Verificação facial + aprovação humana (18+)*
+    text: `*TRÍA Brasil · Verificação facial híbrida e sigilosa (18+)*
 
-Comunidade brasileira para casais, singles e trisais que levam segurança e discrição a sério:
-- Selo azul Verificado só depois de verificação facial com prova de vida + revisão humana
-- 10 minutos para explorar antes de verificar
+Comunidade brasileira (Beta gratuito) para casais, singles e trisais:
+- Selo azul automático para alta compatibilidade + prova de vida (sem guardar sua selfie!)
+- Casos duvidosos passam por revisão humana privada
+- Filtro por estado e distância para ver só quem está perto
 - Botão *Baixar app* direto no celular (iPhone e Android)
-- Modo Discreto, e-mail privado e exclusão total dos dados (LGPD)
+- Modo Discreto, e-mail privado e exclusão total (LGPD)
 
 Acesse agora: ${SITE_URL}`,
   },
@@ -95,13 +96,13 @@ Acesse agora: ${SITE_URL}`,
     platform: 'Google Ads / Anúncio Pago',
     format: 'Banner 16:9 (v2) + títulos curtos',
     text: `Títulos (até 30 caracteres):
-- TRÍA Brasil | Selo Azul 18+
+- TRÍA Brasil | Beta Gratuito
 - Verificação Facial e Sigilo
 - Baixe o App no Seu Celular
 
 Descrições:
-- Verificação facial ao vivo com prova de vida e aprovação humana. Modo Discreto e LGPD.
-- Teste por 10 minutos e instale direto no celular. Exclusivo para adultos 18+ no Brasil.
+- Selo azul com verificação facial ao vivo, sem guardar sua selfie na aprovação automática. Modo Discreto e LGPD.
+- Filtre pessoas perto de você. Beta 100% gratuito para maiores de 18 anos no Brasil.
 
 URL final: ${SITE_URL}`,
   },

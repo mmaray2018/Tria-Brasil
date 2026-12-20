@@ -102,17 +102,28 @@ export async function uploadProfilePhoto(
   }
 }
 
+export const AUTO_APPROVE_MIN_SCORE = 80;
+
 export interface SelfieUploadMeta {
   faceMatchScore?: number | null;
   faceLivenessOk?: boolean;
+}
+
+export interface SelfieUploadResult {
+  selfiePath: string | null;
+  submittedAt: string | null;
+  autoApproved: boolean;
+  error: string | null;
 }
 
 export async function uploadVerificationSelfie(
   fileOrBlob: File | Blob,
   profileId: string,
   meta?: SelfieUploadMeta
-): Promise<{ selfiePath: string | null; submittedAt: string | null; error: string | null }> {
-  if (!supabase) return { selfiePath: null, submittedAt: null, error: 'Banco indisponível.' };
+): Promise<SelfieUploadResult> {
+  if (!supabase) {
+    return { selfiePath: null, submittedAt: null, autoApproved: false, error: 'Banco indisponível.' };
+  }
 
   try {
     const { data: userRes } = await supabase.auth.getUser();
@@ -121,10 +132,45 @@ export async function uploadVerificationSelfie(
       return {
         selfiePath: null,
         submittedAt: null,
+        autoApproved: false,
         error: 'Entre com Google primeiro para enviar sua selfie.',
       };
     }
 
+    const nowIso = new Date().toISOString();
+    const normalizedScore =
+      typeof meta?.faceMatchScore === 'number' && !Number.isNaN(meta.faceMatchScore)
+        ? Math.max(0, Math.min(100, Math.round(meta.faceMatchScore)))
+        : null;
+    const livenessOk = Boolean(meta?.faceLivenessOk);
+
+    // Hybrid path A: High compatibility (>=80%) + liveness confirmed -> auto-approve via server RPC
+    // without storing the raw private selfie image in Storage.
+    if (normalizedScore !== null && normalizedScore >= AUTO_APPROVE_MIN_SCORE && livenessOk) {
+      const rpcRes = await supabase.rpc('submit_facial_verification', {
+        p_profile_id: profileId,
+        p_score: normalizedScore,
+        p_liveness: true,
+        p_selfie_path: null,
+      });
+
+      if (!rpcRes.error) {
+        const approved = Boolean(
+          rpcRes.data && typeof rpcRes.data === 'object' && 'approved' in rpcRes.data
+            ? (rpcRes.data as { approved?: boolean }).approved
+            : true
+        );
+        return {
+          selfiePath: null,
+          submittedAt: nowIso,
+          autoApproved: approved,
+          error: null,
+        };
+      }
+      // If Aba 13 SQL isn't executed yet, fall through to private human review queue.
+    }
+
+    // Hybrid path B: Borderline / manual / fallback -> upload private selfie for human founder review.
     const jpegBlob =
       fileOrBlob instanceof File
         ? await compressImageToJpeg(fileOrBlob, 900, 0.84)
@@ -134,6 +180,7 @@ export async function uploadVerificationSelfie(
       return {
         selfiePath: null,
         submittedAt: null,
+        autoApproved: false,
         error: 'A imagem ficou acima de 5 MB. Tente novamente.',
       };
     }
@@ -151,57 +198,71 @@ export async function uploadVerificationSelfie(
       return {
         selfiePath: null,
         submittedAt: null,
+        autoApproved: false,
         error: 'Execute a Aba 11 no SQL Editor do Supabase para liberar o envio de selfie.',
       };
     }
 
-    const nowIso = new Date().toISOString();
-    const normalizedScore =
-      typeof meta?.faceMatchScore === 'number' && !Number.isNaN(meta.faceMatchScore)
-        ? Math.max(0, Math.min(100, Math.round(meta.faceMatchScore)))
-        : null;
+    const rpcFallbackRes = await supabase.rpc('submit_facial_verification', {
+      p_profile_id: profileId,
+      p_score: normalizedScore,
+      p_liveness: livenessOk,
+      p_selfie_path: filePath,
+    });
 
-    const fullPayload: Record<string, unknown> = {
-      selfie_path: filePath,
-      selfie_status: 'pending',
-      face_match_score: normalizedScore,
-      face_liveness_ok: Boolean(meta?.faceLivenessOk),
-      selfie_submitted_at: nowIso,
-      updated_at: nowIso,
-    };
+    if (rpcFallbackRes.error) {
+      const fullPayload: Record<string, unknown> = {
+        selfie_path: filePath,
+        selfie_status: 'pending',
+        face_match_score: normalizedScore,
+        face_liveness_ok: livenessOk,
+        selfie_submitted_at: nowIso,
+        updated_at: nowIso,
+      };
 
-    const { error: updateErr } = await supabase
-      .from('profiles')
-      .update(fullPayload)
-      .eq('id', profileId);
-
-    if (updateErr) {
-      // Fallback gracefully if Aba 12 SQL hasn't been executed yet
-      const { error: basicErr } = await supabase
+      const { error: updateErr } = await supabase
         .from('profiles')
-        .update({
-          selfie_path: filePath,
-          selfie_status: 'pending',
-          updated_at: nowIso,
-        })
+        .update(fullPayload)
         .eq('id', profileId);
 
-      if (basicErr) {
-        return {
-          selfiePath: null,
-          submittedAt: null,
-          error: `A selfie subiu, mas não foi vinculada ao perfil: ${basicErr.message}`,
-        };
+      if (updateErr) {
+        const { error: basicErr } = await supabase
+          .from('profiles')
+          .update({
+            selfie_path: filePath,
+            selfie_status: 'pending',
+            updated_at: nowIso,
+          })
+          .eq('id', profileId);
+
+        if (basicErr) {
+          return {
+            selfiePath: null,
+            submittedAt: null,
+            autoApproved: false,
+            error: `A selfie subiu, mas não foi vinculada ao perfil: ${basicErr.message}`,
+          };
+        }
       }
     }
 
-    return { selfiePath: filePath, submittedAt: nowIso, error: null };
+    return { selfiePath: filePath, submittedAt: nowIso, autoApproved: false, error: null };
   } catch (err) {
     return {
       selfiePath: null,
       submittedAt: null,
+      autoApproved: false,
       error: err instanceof Error ? err.message : 'Erro ao enviar selfie.',
     };
+  }
+}
+
+export async function deletePrivateSelfie(selfiePath?: string | null): Promise<void> {
+  if (!supabase || !selfiePath) return;
+  try {
+    await supabase.storage.from('verification-selfies').remove([selfiePath]);
+  } catch {
+    // Non-blocking cleanup
   }
 }
 

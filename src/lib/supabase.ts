@@ -825,6 +825,7 @@ export async function founderUpdateProfile(
   patch: Partial<{
     verified_selfie: boolean;
     selfie_status: 'none' | 'pending' | 'approved' | 'rejected';
+    selfie_path: string | null;
     verified_phone: boolean;
     plan_tier: PlanTier;
     priority_credits: number;

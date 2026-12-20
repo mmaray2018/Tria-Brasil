@@ -38,7 +38,7 @@ import {
   founderUpdateOrderStatus,
   founderUpdateProfile,
 } from '../lib/supabase';
-import { getFounderSelfieSignedUrl } from '../lib/storage';
+import { deletePrivateSelfie, getFounderSelfieSignedUrl } from '../lib/storage';
 import { describeMatchScore } from '../lib/faceVerify';
 import {
   AdminProfileRow,
@@ -125,6 +125,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     name: string;
     url: string;
     profileImageUrl?: string | null;
+    selfiePath?: string | null;
     faceMatchScore?: number | null;
     faceLivenessOk?: boolean;
     verifiedSelfie?: boolean;
@@ -363,20 +364,32 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     );
   }, [data, query, profileNameMap]);
 
-  const handleToggleSelfie = async (profileId: string, current: boolean) => {
+  const handleToggleSelfie = async (
+    profileId: string,
+    current: boolean,
+    selfiePathToDelete?: string | null
+  ) => {
     setBusyKey(`selfie_${profileId}`);
     const nextApproved = !current;
     const { error } = await founderUpdateProfile(profileId, {
       verified_selfie: nextApproved,
       selfie_status: nextApproved ? 'approved' : 'rejected',
+      ...(nextApproved ? { selfie_path: null } : {}),
     });
+    if (!error && nextApproved && selfiePathToDelete) {
+      await deletePrivateSelfie(selfiePathToDelete);
+    }
     setBusyKey(null);
     if (error) {
       setErrorMsg(error);
       return;
     }
     setMediaPreview(null);
-    showNotice(nextApproved ? 'Selfie aprovada.' : 'Verificação de selfie removida.');
+    showNotice(
+      nextApproved
+        ? 'Selo azul ativado e selfie privada removida para sigilo.'
+        : 'Verificação de selfie removida.'
+    );
     await loadDashboard();
     onRefreshPublicData?.();
   };
@@ -396,6 +409,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       name: profile.name,
       url,
       profileImageUrl: profile.imageUrl,
+      selfiePath: profile.selfiePath,
       faceMatchScore: profile.faceMatchScore,
       faceLivenessOk: profile.faceLivenessOk,
       verifiedSelfie: profile.verifiedSelfie,
@@ -1106,7 +1120,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               {p.verifiedPhone ? ' · +55 OK' : ''}
                               {' · '}
                               {p.verifiedSelfie || p.selfieStatus === 'approved' ? (
-                                <span className="text-[#38BDF8] font-semibold">Selo azul ativo</span>
+                                <span className="text-[#38BDF8] font-semibold">
+                                  Selo azul ativo {!p.selfiePath ? '(selfie apagada)' : ''}
+                                </span>
                               ) : p.selfiePath && p.selfieStatus === 'pending' ? (
                                 <span className="text-amber-300 font-medium">
                                   Selfie enviada (aguardando revisão)
@@ -1173,7 +1189,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               <button
                                 type="button"
                                 disabled={busyKey === `selfie_${p.id}`}
-                                onClick={() => void handleToggleSelfie(p.id, p.verifiedSelfie)}
+                                onClick={() =>
+                                  void handleToggleSelfie(p.id, p.verifiedSelfie, p.selfiePath)
+                                }
                                 className="min-h-[38px] px-3 py-1 rounded-lg bg-[#181B23] hover:bg-[#222634] border border-white/10 text-xs font-medium text-zinc-200 cursor-pointer"
                               >
                                 {p.verifiedSelfie ? 'Remover selfie' : 'Aprovar selfie'}
@@ -1871,7 +1889,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => void handleToggleSelfie(mediaPreview.profileId, false)}
+                    onClick={() =>
+                      void handleToggleSelfie(mediaPreview.profileId, false, mediaPreview.selfiePath)
+                    }
                     className="min-h-[38px] px-4 py-1.5 rounded-lg bg-[#38BDF8] hover:bg-[#56CCF8] text-[#090A0D] text-xs font-bold cursor-pointer"
                   >
                     Aprovar (Selo azul)

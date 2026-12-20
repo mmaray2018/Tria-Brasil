@@ -105,21 +105,23 @@ export const MyProfile: React.FC<MyProfileProps> = ({
     faceMatchScore: number | null;
     faceLivenessOk: boolean;
     submittedAt: string;
+    autoApproved: boolean;
   }) => {
     onUpdateSession({
       ...session,
-      selfieStatus: 'pending',
-      verifiedSelfie: false,
+      selfieStatus: result.autoApproved ? 'approved' : 'pending',
+      verifiedSelfie: result.autoApproved,
       faceMatchScore: result.faceMatchScore,
       faceLivenessOk: result.faceLivenessOk,
       selfieSubmittedAt: result.submittedAt,
     });
     setUploadMsg({
       kind: 'ok',
-      text:
-        result.faceMatchScore !== null
-          ? `Verificação facial enviada (${result.faceMatchScore}% de compatibilidade). O selo azul será liberado após aprovação humana.`
-          : 'Selfie enviada em área privada. O selo azul será liberado após aprovação humana.',
+      text: result.autoApproved
+        ? `Verificação confirmada (${result.faceMatchScore}% de compatibilidade)! Seu selo azul está ativo e sua selfie não ficou salva.`
+        : result.faceMatchScore !== null
+          ? `Verificação enviada para revisão humana (${result.faceMatchScore}% de compatibilidade).`
+          : 'Selfie enviada em área privada para revisão humana.',
     });
   };
 
