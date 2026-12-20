@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Clock, ShieldCheck } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
 import { AuthEntry, PendingGoogleAuth } from './components/AuthEntry';
@@ -21,6 +21,7 @@ import {
   INITIAL_REVIEWS,
 } from './data/brazilData';
 import { recordSiteVisit } from './lib/analytics';
+import { showSystemNotification } from './lib/notifications';
 import {
   createBoostOrderInSupabase,
   createMatchInSupabase,
@@ -188,13 +189,100 @@ export default function App() {
     if (!user) return;
     const fresh = await fetchMyProfileByAuthUserId(user.id, user.email);
     if (fresh) {
-      setSession(fresh);
-      if (fresh.verifiedSelfie) {
-        setExampleNotice('Verificação aprovada! Seu selo azul está ativo.');
-        window.setTimeout(() => setExampleNotice(null), 4000);
-      }
+      setSession((prev) => {
+        if (prev && !prev.verifiedSelfie && fresh.verifiedSelfie) {
+          setExampleNotice('Verificação aprovada! Seu selo azul está ativo.');
+          window.setTimeout(() => setExampleNotice(null), 4000);
+          void showSystemNotification({
+            title: 'TRÍA · Selo azul aprovado!',
+            body: 'Sua verificação facial foi aprovada pela equipe.',
+            discreetTitle: 'TRÍA',
+            discreetBody: 'Sua conta recebeu uma atualização importante.',
+            tag: 'tria-verified',
+            onClick: () => setActiveTab('profile'),
+          });
+        }
+        return fresh;
+      });
     }
   }, []);
+
+  // Poll gently while user waits for founder review of their live selfie
+  useEffect(() => {
+    if (!isSupabaseConfigured || !session || isFounder) return;
+    if (session.verifiedSelfie || session.selfieStatus !== 'pending') return;
+    const timer = window.setInterval(() => {
+      void refreshMySession();
+    }, 45000);
+    return () => window.clearInterval(timer);
+  }, [isSupabaseConfigured, session?.id, session?.verifiedSelfie, session?.selfieStatus, isFounder, refreshMySession]);
+
+  // Founder background alerts for new pending selfies and open security events
+  const founderAlertCountsRef = useRef<{ selfies: number; security: number } | null>(null);
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !isFounder) {
+      founderAlertCountsRef.current = null;
+      return;
+    }
+
+    let cancelled = false;
+    const checkFounderAlerts = async () => {
+      try {
+        const [selfiesRes, secRes] = await Promise.all([
+          supabase!
+            .from('profiles')
+            .select('id', { count: 'exact', head: true })
+            .eq('selfie_status', 'pending'),
+          supabase!
+            .from('security_events')
+            .select('id', { count: 'exact', head: true })
+            .eq('resolved', false),
+        ]);
+
+        if (cancelled) return;
+        const pendingSelfies = selfiesRes.count ?? 0;
+        const openSecurity = secRes.count ?? 0;
+        const prev = founderAlertCountsRef.current;
+
+        if (prev) {
+          if (pendingSelfies > prev.selfies) {
+            void showSystemNotification({
+              title: 'TRÍA Painel · Nova selfie para revisar',
+              body: `Há ${pendingSelfies} verificação(ões) aguardando aprovação humana.`,
+              discreetTitle: 'TRÍA Painel',
+              discreetBody: 'Nova verificação pendente no painel.',
+              tag: 'tria-admin-selfie',
+              onClick: () => setActiveTab('admin'),
+            });
+          }
+          if (openSecurity > prev.security) {
+            void showSystemNotification({
+              title: 'TRÍA Painel · Alerta de segurança',
+              body: `Novo evento registrado (${openSecurity} em aberto).`,
+              discreetTitle: 'TRÍA Painel',
+              discreetBody: 'Novo alerta no painel de segurança.',
+              tag: 'tria-admin-sec',
+              onClick: () => setActiveTab('admin'),
+            });
+          }
+        }
+
+        founderAlertCountsRef.current = { selfies: pendingSelfies, security: openSecurity };
+      } catch {
+        // Ignore transient poll errors
+      }
+    };
+
+    void checkFounderAlerts();
+    const id = window.setInterval(() => {
+      void checkFounderAlerts();
+    }, 45000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [isFounder]);
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
@@ -435,6 +523,18 @@ export default function App() {
           };
           setMatches((prev) => [newMatch, ...prev]);
           setJustMatchedProfile(profile);
+          void showSystemNotification({
+            title: `TRÍA · Deu Match com ${profile.name}!`,
+            body: `Vocês se curtiram em ${profile.city}, ${profile.state}.`,
+            discreetTitle: 'TRÍA',
+            discreetBody: 'Você tem uma nova atualização no app.',
+            tag: `tria-match-${profile.id}`,
+            onClick: () => {
+              setJustMatchedProfile(null);
+              setSelectedChatId(profile.id);
+              setActiveTab('matches');
+            },
+          });
           if (isSupabaseConfigured && session) {
             void createMatchInSupabase(session.id, newMatch);
           }
@@ -532,6 +632,17 @@ export default function App() {
             : m
         )
       );
+      void showSystemNotification({
+        title: `TRÍA · Nova mensagem de ${profile.name}`,
+        body: replyText.slice(0, 90),
+        discreetTitle: 'TRÍA',
+        discreetBody: 'Você tem uma nova mensagem.',
+        tag: `tria-msg-${profile.id}`,
+        onClick: () => {
+          setSelectedChatId(profile.id);
+          setActiveTab('matches');
+        },
+      });
     }, 650);
   };
 

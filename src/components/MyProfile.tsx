@@ -13,11 +13,13 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { BETA_FREE_MODE } from '../config';
 import { BRAZIL_CITIES, DYNAMIC_OPTIONS } from '../data/brazilData';
 import { uploadProfilePhoto } from '../lib/storage';
 import { ProfileType, UserSession } from '../types';
 import { FaceVerificationModal } from './FaceVerificationModal';
 import { LegalModal, LegalTab } from './LegalModal';
+import { NotificationSettingsCard } from './NotificationSettingsCard';
 import { PrivacyTrustSection } from './PrivacyTrustSection';
 import { PWAInstallButton } from './PWAInstallButton';
 import { VerifiedBadge } from './VerifiedBadge';
@@ -288,11 +290,13 @@ export const MyProfile: React.FC<MyProfileProps> = ({
                   <span>Plano atual</span>
                 </span>
                 <span className="text-xs font-semibold text-white">
-                  {session.planTier === 'black'
-                    ? 'TRÍA Black'
-                    : session.planTier === 'plus'
-                      ? 'TRÍA Plus'
-                      : 'Essencial (Grátis)'}
+                  {BETA_FREE_MODE
+                    ? 'Beta Gratuito'
+                    : session.planTier === 'black'
+                      ? 'TRÍA Black'
+                      : session.planTier === 'plus'
+                        ? 'TRÍA Plus'
+                        : 'Essencial (Grátis)'}
                 </span>
               </div>
               <button
@@ -300,7 +304,7 @@ export const MyProfile: React.FC<MyProfileProps> = ({
                 onClick={onOpenPlans}
                 className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#FF453A]/15 hover:bg-[#FF453A]/25 border border-[#FF453A]/40 text-white text-xs font-semibold transition-colors cursor-pointer"
               >
-                Ver planos e Pix
+                {BETA_FREE_MODE ? 'Ver acesso Beta' : 'Ver planos e Pix'}
               </button>
               {isFounder && onOpenAdmin && (
                 <button
@@ -314,6 +318,8 @@ export const MyProfile: React.FC<MyProfileProps> = ({
               )}
             </div>
           </div>
+
+          <NotificationSettingsCard isFounder={isFounder} />
 
           <PrivacyTrustSection variant="compact" />
 

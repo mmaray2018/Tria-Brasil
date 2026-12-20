@@ -1,5 +1,6 @@
 import React from 'react';
 import { Crown, Flame, LayoutDashboard, MessageCircle, ShieldCheck, SlidersHorizontal, User } from 'lucide-react';
+import { BETA_FREE_MODE } from '../config';
 import { AppTab, UserSession } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -103,8 +104,8 @@ export const Header: React.FC<HeaderProps> = ({
     },
     {
       id: 'plans',
-      label: 'Planos',
-      mobileLabel: 'Planos',
+      label: BETA_FREE_MODE ? 'Beta' : 'Planos',
+      mobileLabel: BETA_FREE_MODE ? 'Beta' : 'Planos',
       icon: <Crown className="w-5 h-5" />,
     },
     {

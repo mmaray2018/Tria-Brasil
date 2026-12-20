@@ -5,9 +5,11 @@ import {
   CreditCard,
   QrCode,
   ShieldCheck,
+  Sparkles,
   X,
   Zap,
 } from 'lucide-react';
+import { BETA_FREE_MODE } from '../config';
 import {
   BillingCycle,
   BoostOrder,
@@ -174,6 +176,63 @@ export const PlansView: React.FC<PlansViewProps> = ({
       // Clipboard blocked in restricted iframe
     }
   };
+
+  if (BETA_FREE_MODE) {
+    return (
+      <section className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-24 md:py-12 space-y-8">
+        <div className="space-y-3 text-center max-w-2xl mx-auto">
+          <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#38BDF8]">
+            <Sparkles className="w-4 h-4 shrink-0" />
+            <span>Acesso antecipado no Brasil</span>
+          </p>
+          <h1 className="font-display text-3xl sm:text-4xl font-bold text-white tracking-tight">
+            TRÍA Brasil em modo Beta Gratuito
+          </h1>
+          <p className="text-sm sm:text-base text-zinc-400 leading-relaxed">
+            Todos os recursos estão liberados sem custo para quem entrar nesta fase inicial. Sem
+            mensalidade, sem cartão e sem cobranças escondidas.
+          </p>
+        </div>
+
+        <article className="p-6 sm:p-8 rounded-2xl bg-[#12141A] border border-[#38BDF8]/30 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+            <div>
+              <h2 className="font-display text-xl font-bold text-white">Tudo liberado no Beta</h2>
+              <p className="text-xs text-zinc-400 mt-1">
+                Seu perfil já conta com acesso completo enquanto crescemos a comunidade.
+              </p>
+            </div>
+            <span className="font-display text-lg font-bold text-emerald-400">Gratuito</span>
+          </div>
+
+          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-sm text-zinc-200">
+            {[
+              'Descoberta, matches e chat pós-match liberados',
+              'Modo Discreto com foto protegida até o match',
+              'Verificação facial ao vivo com prova de vida',
+              'Selo azul Verificado após aprovação humana',
+              'Avaliações de segurança e bloqueio rápido',
+              'Exclusão direta dos seus dados (LGPD)',
+            ].map((item) => (
+              <li key={item} className="flex items-start gap-2.5">
+                <Check className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="p-4 rounded-xl bg-[#090A0D] border border-white/[0.07] text-xs text-zinc-300 leading-relaxed flex items-start gap-3">
+            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+            <span>
+              Quando os planos opcionais forem lançados no futuro, avisaremos com antecedência
+              dentro do app — e os recursos de segurança, verificação, denúncias e exclusão de
+              conta continuarão sempre gratuitos.
+            </span>
+          </div>
+        </article>
+      </section>
+    );
+  }
 
   return (
     <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24 md:py-10 space-y-12">
