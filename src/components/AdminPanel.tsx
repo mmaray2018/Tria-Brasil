@@ -10,6 +10,7 @@ import {
   Loader2,
   Lock,
   MapPin,
+  Megaphone,
   MessageSquare,
   Monitor,
   RefreshCw,
@@ -42,6 +43,7 @@ import {
   PlanTier,
   SecurityEventSeverity,
 } from '../types';
+import { CampaignKit } from './CampaignKit';
 
 type AdminSection =
   | 'overview'
@@ -51,7 +53,8 @@ type AdminSection =
   | 'messages'
   | 'moderation'
   | 'orders'
-  | 'security';
+  | 'security'
+  | 'campaign';
 
 interface AdminPanelProps {
   isFounder: boolean;
@@ -506,6 +509,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       id: 'security',
       label: `Segurança (${kpis.openSecurityAlerts})`,
       icon: <Lock className="w-4 h-4" />,
+    },
+    {
+      id: 'campaign',
+      label: 'Divulgação',
+      icon: <Megaphone className="w-4 h-4" />,
     },
   ];
 
@@ -1606,6 +1614,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
             </div>
           )}
+
+          {/* CAMPAIGN / MARKETING KIT */}
+          {section === 'campaign' && <CampaignKit />}
         </>
       )}
     </section>
