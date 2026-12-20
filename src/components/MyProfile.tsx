@@ -14,11 +14,13 @@ import {
   Upload,
 } from 'lucide-react';
 import { BRAZIL_CITIES, DYNAMIC_OPTIONS } from '../data/brazilData';
-import { uploadProfilePhoto, uploadVerificationSelfie } from '../lib/storage';
+import { uploadProfilePhoto } from '../lib/storage';
 import { ProfileType, UserSession } from '../types';
+import { FaceVerificationModal } from './FaceVerificationModal';
 import { LegalModal, LegalTab } from './LegalModal';
 import { PrivacyTrustSection } from './PrivacyTrustSection';
 import { PWAInstallButton } from './PWAInstallButton';
+import { VerifiedBadge } from './VerifiedBadge';
 
 interface MyProfileProps {
   session: UserSession;
@@ -77,7 +79,7 @@ export const MyProfile: React.FC<MyProfileProps> = ({
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
-  const [selfieBusy, setSelfieBusy] = useState(false);
+  const [faceModalOpen, setFaceModalOpen] = useState(false);
   const [uploadMsg, setUploadMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
 
@@ -97,22 +99,25 @@ export const MyProfile: React.FC<MyProfileProps> = ({
     setUploadMsg({ kind: 'ok', text: 'Foto de perfil atualizada com sucesso.' });
   };
 
-  const handleSelfieFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setUploadMsg(null);
-    setSelfieBusy(true);
-    const res = await uploadVerificationSelfie(file, session.id);
-    setSelfieBusy(false);
-    if (res.error) {
-      setUploadMsg({ kind: 'err', text: res.error });
-      return;
-    }
-    onUpdateSession({ ...session, selfieStatus: 'pending', verifiedSelfie: false });
+  const handleFaceSubmitted = (result: {
+    faceMatchScore: number | null;
+    faceLivenessOk: boolean;
+    submittedAt: string;
+  }) => {
+    onUpdateSession({
+      ...session,
+      selfieStatus: 'pending',
+      verifiedSelfie: false,
+      faceMatchScore: result.faceMatchScore,
+      faceLivenessOk: result.faceLivenessOk,
+      selfieSubmittedAt: result.submittedAt,
+    });
     setUploadMsg({
       kind: 'ok',
-      text: 'Selfie enviada em área privada. Aguarde a aprovação no painel.',
+      text:
+        result.faceMatchScore !== null
+          ? `Verificação facial enviada (${result.faceMatchScore}% de compatibilidade). O selo azul será liberado após aprovação humana.`
+          : 'Selfie enviada em área privada. O selo azul será liberado após aprovação humana.',
     });
   };
 
@@ -159,14 +164,6 @@ export const MyProfile: React.FC<MyProfileProps> = ({
     window.setTimeout(() => setSavedFeedback(false), 2500);
   };
 
-  const handleVerifyPhoneQuick = () => {
-    onUpdateSession({
-      ...session,
-      verifiedPhone: true,
-      phone: session.phone || `+55 (${session.ddd}) 99811-4020`,
-    });
-  };
-
   return (
     <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24 md:py-8">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -194,8 +191,9 @@ export const MyProfile: React.FC<MyProfileProps> = ({
                   ) : null}
                   Entrada via {session.authMethod === 'google' ? 'Google' : 'Celular +55'}
                 </p>
-                <h2 className="font-display text-xl font-bold text-white truncate">
-                  {session.name}
+                <h2 className="font-display text-xl font-bold text-white flex items-center gap-1.5 truncate">
+                  <span className="truncate">{session.name}</span>
+                  {session.verifiedSelfie && <VerifiedBadge label="" size="md" />}
                 </h2>
                 <p className="text-xs text-zinc-400 truncate">
                   {session.type} · {session.city}, {session.state} (DDD {session.ddd})
@@ -243,40 +241,34 @@ export const MyProfile: React.FC<MyProfileProps> = ({
                     Verificado
                   </span>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={handleVerifyPhoneQuick}
-                    className="text-[#FF453A] hover:underline font-medium cursor-pointer"
-                  >
-                    Validar +55
-                  </button>
+                  <span className="text-zinc-500 font-medium">Pendente</span>
                 )}
               </div>
 
               <div className="flex items-center justify-between text-xs gap-2">
                 <span className="inline-flex items-center gap-2 text-zinc-200">
-                  <Camera className="w-4 h-4 text-[#FF453A]" />
-                  <span>Selfie privada antifake</span>
+                  <Camera className="w-4 h-4 text-[#38BDF8]" />
+                  <span>Verificação facial + selo azul</span>
                 </span>
                 {session.verifiedSelfie ? (
-                  <span className="inline-flex items-center gap-1 text-emerald-400 font-medium">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    Confirmada
-                  </span>
+                  <VerifiedBadge label="Verificado" size="sm" />
                 ) : session.selfieStatus === 'pending' ? (
-                  <span className="text-amber-300 font-medium">Em análise</span>
+                  <span className="text-amber-300 font-medium text-right">
+                    Em análise
+                    {typeof session.faceMatchScore === 'number'
+                      ? ` (${session.faceMatchScore}%)`
+                      : ''}
+                  </span>
                 ) : (
-                  <label className="text-[#FF453A] hover:underline font-medium cursor-pointer whitespace-nowrap">
-                    {selfieBusy ? 'Enviando...' : session.selfieStatus === 'rejected' ? 'Reenviar selfie' : 'Enviar selfie'}
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      capture="user"
-                      disabled={selfieBusy}
-                      onChange={(e) => void handleSelfieFileChange(e)}
-                      className="hidden"
-                    />
-                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setFaceModalOpen(true)}
+                    className="text-[#38BDF8] hover:underline font-semibold cursor-pointer whitespace-nowrap"
+                  >
+                    {session.selfieStatus === 'rejected'
+                      ? 'Refazer verificação'
+                      : 'Iniciar verificação'}
+                  </button>
                 )}
               </div>
 
@@ -663,6 +655,14 @@ export const MyProfile: React.FC<MyProfileProps> = ({
         isOpen={legalTab !== null}
         initialTab={legalTab ?? 'privacy'}
         onClose={() => setLegalTab(null)}
+      />
+
+      <FaceVerificationModal
+        isOpen={faceModalOpen}
+        profileId={session.id}
+        profileImageUrl={session.imageUrl}
+        onClose={() => setFaceModalOpen(false)}
+        onSubmitted={handleFaceSubmitted}
       />
     </section>
   );

@@ -102,20 +102,42 @@ export async function uploadProfilePhoto(
   }
 }
 
+export interface SelfieUploadMeta {
+  faceMatchScore?: number | null;
+  faceLivenessOk?: boolean;
+}
+
 export async function uploadVerificationSelfie(
-  file: File,
-  profileId: string
-): Promise<{ selfiePath: string | null; error: string | null }> {
-  if (!supabase) return { selfiePath: null, error: 'Banco indisponível.' };
+  fileOrBlob: File | Blob,
+  profileId: string,
+  meta?: SelfieUploadMeta
+): Promise<{ selfiePath: string | null; submittedAt: string | null; error: string | null }> {
+  if (!supabase) return { selfiePath: null, submittedAt: null, error: 'Banco indisponível.' };
 
   try {
     const { data: userRes } = await supabase.auth.getUser();
     const uid = userRes.user?.id;
     if (!uid) {
-      return { selfiePath: null, error: 'Entre com Google primeiro para enviar sua selfie.' };
+      return {
+        selfiePath: null,
+        submittedAt: null,
+        error: 'Entre com Google primeiro para enviar sua selfie.',
+      };
     }
 
-    const jpegBlob = await compressImageToJpeg(file, 900, 0.82);
+    const jpegBlob =
+      fileOrBlob instanceof File
+        ? await compressImageToJpeg(fileOrBlob, 900, 0.84)
+        : fileOrBlob;
+
+    if (jpegBlob.size > 5 * 1024 * 1024) {
+      return {
+        selfiePath: null,
+        submittedAt: null,
+        error: 'A imagem ficou acima de 5 MB. Tente novamente.',
+      };
+    }
+
     const filePath = `${uid}/selfie.jpg`;
 
     const { error: uploadErr } = await supabase.storage
@@ -128,30 +150,56 @@ export async function uploadVerificationSelfie(
     if (uploadErr) {
       return {
         selfiePath: null,
+        submittedAt: null,
         error: 'Execute a Aba 11 no SQL Editor do Supabase para liberar o envio de selfie.',
       };
     }
 
+    const nowIso = new Date().toISOString();
+    const normalizedScore =
+      typeof meta?.faceMatchScore === 'number' && !Number.isNaN(meta.faceMatchScore)
+        ? Math.max(0, Math.min(100, Math.round(meta.faceMatchScore)))
+        : null;
+
+    const fullPayload: Record<string, unknown> = {
+      selfie_path: filePath,
+      selfie_status: 'pending',
+      face_match_score: normalizedScore,
+      face_liveness_ok: Boolean(meta?.faceLivenessOk),
+      selfie_submitted_at: nowIso,
+      updated_at: nowIso,
+    };
+
     const { error: updateErr } = await supabase
       .from('profiles')
-      .update({
-        selfie_path: filePath,
-        selfie_status: 'pending',
-        updated_at: new Date().toISOString(),
-      })
+      .update(fullPayload)
       .eq('id', profileId);
 
     if (updateErr) {
-      return {
-        selfiePath: null,
-        error: `A selfie subiu, mas não foi vinculada ao perfil: ${updateErr.message}`,
-      };
+      // Fallback gracefully if Aba 12 SQL hasn't been executed yet
+      const { error: basicErr } = await supabase
+        .from('profiles')
+        .update({
+          selfie_path: filePath,
+          selfie_status: 'pending',
+          updated_at: nowIso,
+        })
+        .eq('id', profileId);
+
+      if (basicErr) {
+        return {
+          selfiePath: null,
+          submittedAt: null,
+          error: `A selfie subiu, mas não foi vinculada ao perfil: ${basicErr.message}`,
+        };
+      }
     }
 
-    return { selfiePath: filePath, error: null };
+    return { selfiePath: filePath, submittedAt: nowIso, error: null };
   } catch (err) {
     return {
       selfiePath: null,
+      submittedAt: null,
       error: err instanceof Error ? err.message : 'Erro ao enviar selfie.',
     };
   }

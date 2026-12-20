@@ -15,6 +15,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { Profile, SafetyReview } from '../types';
+import { VerifiedBadge } from './VerifiedBadge';
 
 interface SwipeDeckProps {
   profiles: Profile[];
@@ -326,10 +327,19 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                   </p>
                 )}
                 <div className="flex items-center justify-between gap-3 text-xs font-medium text-zinc-200">
-                  <span className="inline-flex items-center gap-1.5 text-emerald-400">
-                    <ShieldCheck className="w-4 h-4 shrink-0" />
-                    <span>{currentProfile.isExample ? 'Exemplo verificado' : 'Verificado +55'}</span>
-                  </span>
+                  {currentProfile.verifiedSelfie ? (
+                    <VerifiedBadge
+                      label={currentProfile.isExample ? 'Exemplo verificado' : 'Verificado'}
+                      size="md"
+                    />
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 text-zinc-400">
+                      <ShieldCheck className="w-4 h-4 shrink-0 text-zinc-500" />
+                      <span>
+                        {currentProfile.isExample ? 'Perfil de exemplo' : 'Em verificação'}
+                      </span>
+                    </span>
+                  )}
                   <span className="inline-flex items-center gap-1.5 font-mono-num text-white">
                     <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
                     <span>{currentProfile.safety.overall.toFixed(1)}</span>
@@ -340,9 +350,12 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                 </div>
 
                 <div>
-                  <h2 className="font-display text-2xl sm:text-[26px] font-bold text-white leading-tight">
-                    {currentProfile.name}
-                    <span className="font-mono-num font-medium text-zinc-300 text-lg ml-2">
+                  <h2 className="font-display text-2xl sm:text-[26px] font-bold text-white leading-tight flex flex-wrap items-center gap-2">
+                    <span>{currentProfile.name}</span>
+                    {currentProfile.verifiedSelfie && (
+                      <VerifiedBadge label="" size="md" />
+                    )}
+                    <span className="font-mono-num font-medium text-zinc-300 text-lg">
                       {currentProfile.ages}
                     </span>
                   </h2>
@@ -446,15 +459,12 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                 </h3>
               </div>
 
-              <div className="flex items-center gap-3 text-xs text-emerald-400 font-medium">
+              <div className="flex items-center gap-3 text-xs font-medium">
                 {currentProfile.verifiedSelfie && (
-                  <span className="inline-flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    Selfie ao vivo
-                  </span>
+                  <VerifiedBadge label="Facial aprovada" size="sm" />
                 )}
                 {currentProfile.verifiedPhone && (
-                  <span className="inline-flex items-center gap-1">
+                  <span className="inline-flex items-center gap-1 text-emerald-400">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     DDD +{currentProfile.ddd}
                   </span>

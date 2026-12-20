@@ -123,6 +123,9 @@ export interface UserSession {
   verifiedPhone: boolean;
   verifiedSelfie: boolean;
   selfieStatus?: SelfieStatus;
+  faceMatchScore?: number | null;
+  faceLivenessOk?: boolean;
+  selfieSubmittedAt?: string | null;
   verifiedAge18: boolean;
   onlySameState: boolean;
   requireVerifiedChat: boolean;
@@ -186,6 +189,9 @@ export interface AdminProfileRow {
   imageUrl?: string | null;
   selfiePath?: string | null;
   selfieStatus?: SelfieStatus;
+  faceMatchScore?: number | null;
+  faceLivenessOk?: boolean;
+  selfieSubmittedAt?: string | null;
   createdAt: string;
 }
 

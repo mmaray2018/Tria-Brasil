@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { MessageCircle, ShieldCheck, X } from 'lucide-react';
 import { Profile } from '../types';
+import { VerifiedBadge } from './VerifiedBadge';
 
 interface MatchModalProps {
   profile: Profile | null;
@@ -62,10 +63,14 @@ export const MatchModal: React.FC<MatchModalProps> = ({
 
         <div className="p-6 space-y-5">
           <div className="flex items-center justify-between text-xs text-zinc-300 bg-[#0B0C10] border border-white/[0.07] rounded-xl px-4 py-3">
-            <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
-              <ShieldCheck className="w-4 h-4" />
-              Perfil verificado +55
-            </span>
+            {profile.verifiedSelfie ? (
+              <VerifiedBadge label="Perfil verificado" size="md" />
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-zinc-400 font-medium">
+                <ShieldCheck className="w-4 h-4 text-zinc-500" />
+                Conversa protegida
+              </span>
+            )}
             <span className="font-mono-num text-zinc-200">
               Nota {profile.safety.overall.toFixed(1)} · {profile.safety.totalReviews} aval.
             </span>

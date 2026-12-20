@@ -132,6 +132,12 @@ export async function fetchMyProfileByAuthUserId(
       verifiedPhone: Boolean(data.verified_phone),
       verifiedSelfie: Boolean(data.verified_selfie),
       selfieStatus: (data.selfie_status as UserSession['selfieStatus']) ?? 'none',
+      faceMatchScore:
+        data.face_match_score !== null && data.face_match_score !== undefined
+          ? Number(data.face_match_score)
+          : null,
+      faceLivenessOk: Boolean(data.face_liveness_ok),
+      selfieSubmittedAt: data.selfie_submitted_at ? String(data.selfie_submitted_at) : null,
       verifiedAge18: Boolean(data.verified_age_18),
       onlySameState: Boolean(data.only_same_state),
       requireVerifiedChat: Boolean(data.require_verified_chat),
@@ -630,6 +636,12 @@ export async function fetchFounderDashboardData(): Promise<{
         imageUrl: sanitizeImageUrl(row.image_url),
         selfiePath: row.selfie_path ? String(row.selfie_path) : null,
         selfieStatus: (row.selfie_status as AdminProfileRow['selfieStatus']) ?? 'none',
+        faceMatchScore:
+          row.face_match_score !== null && row.face_match_score !== undefined
+            ? Number(row.face_match_score)
+            : null,
+        faceLivenessOk: Boolean(row.face_liveness_ok),
+        selfieSubmittedAt: row.selfie_submitted_at ? String(row.selfie_submitted_at) : null,
         createdAt: String(row.created_at),
       };
     });

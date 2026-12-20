@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Clock, ShieldCheck } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
 import { AuthEntry, PendingGoogleAuth } from './components/AuthEntry';
+import { FaceVerificationModal } from './components/FaceVerificationModal';
 import { FilterModal } from './components/FilterModal';
 import { Header } from './components/Header';
 import { MatchesChat } from './components/MatchesChat';
@@ -10,6 +12,7 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { PlansView } from './components/PlansView';
 import { SafetyReviews } from './components/SafetyReviews';
 import { SwipeDeck } from './components/SwipeDeck';
+import { VerifiedBadge } from './components/VerifiedBadge';
 import {
   EXAMPLE_PROFILE,
   EXAMPLE_REVIEW,
@@ -111,6 +114,34 @@ export default function App() {
   );
   const [isFounder, setIsFounder] = useState(false);
   const [authEmail, setAuthEmail] = useState<string | null>(null);
+  const [graceFaceModalOpen, setGraceFaceModalOpen] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const GRACE_PERIOD_MS = 10 * 60 * 1000;
+
+  useEffect(() => {
+    if (!session || isFounder || session.verifiedSelfie) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [session?.id, session?.verifiedSelfie, isFounder]);
+
+  const verificationRemainingMs = useMemo(() => {
+    if (!session || isFounder || session.verifiedSelfie) return GRACE_PERIOD_MS;
+    const createdTs = new Date(session.createdAt).getTime();
+    if (Number.isNaN(createdTs)) return GRACE_PERIOD_MS;
+    return Math.max(0, createdTs + GRACE_PERIOD_MS - nowMs);
+  }, [session, isFounder, nowMs]);
+
+  const isVerificationLocked = Boolean(
+    session && !isFounder && !session.verifiedSelfie && verificationRemainingMs <= 0
+  );
+
+  const formatCountdown = (ms: number) => {
+    const totalSec = Math.max(0, Math.ceil(ms / 1000));
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
 
   useEffect(() => {
     window.localStorage.setItem(STORAGE_KEYS.session, JSON.stringify(session));
@@ -148,6 +179,21 @@ export default function App() {
     ]);
     if (dbProfiles !== null) setRemoteProfiles(dbProfiles);
     if (dbReviews !== null) setReviews(dbReviews);
+  }, []);
+
+  const refreshMySession = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase) return;
+    const { data } = await supabase.auth.getUser();
+    const user = data.user;
+    if (!user) return;
+    const fresh = await fetchMyProfileByAuthUserId(user.id, user.email);
+    if (fresh) {
+      setSession(fresh);
+      if (fresh.verifiedSelfie) {
+        setExampleNotice('Verificação aprovada! Seu selo azul está ativo.');
+        window.setTimeout(() => setExampleNotice(null), 4000);
+      }
+    }
   }, []);
 
   useEffect(() => {
@@ -585,40 +631,148 @@ export default function App() {
         />
       ) : (
         <main>
-          {activeTab === 'discover' && (
-            <SwipeDeck
-              profiles={activeDeckProfiles}
-              reviews={activeDeckReviews}
-              hasRealProfiles={hasRealProfiles}
-              showingExample={deckProfiles.length === 0 && showExamplePreview}
-              onToggleExample={setShowExamplePreview}
-              canUndo={swipedIds.length > 0}
-              onSwipe={handleSwipe}
-              onUndo={handleUndo}
-              onResetDeck={handleResetDeck}
-              onBlockProfile={handleBlockProfile}
-              onOpenReviewsTab={(profileId) => {
-                setReviewTargetId(profileId);
-                setActiveTab('reviews');
-              }}
-              onOpenFilters={() => setFilterModalOpen(true)}
-            />
-          )}
+          {!isFounder &&
+            !session.verifiedSelfie &&
+            !isVerificationLocked &&
+            session.selfieStatus !== 'pending' &&
+            (activeTab === 'discover' || activeTab === 'matches') && (
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3">
+                <div className="px-4 py-2.5 rounded-xl bg-[#12141A] border border-[#38BDF8]/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="inline-flex items-center gap-2 text-zinc-200">
+                    <Clock className="w-4 h-4 text-[#38BDF8] shrink-0" />
+                    <span>
+                      Acesso inicial liberado por{' '}
+                      <strong className="font-mono-num text-[#38BDF8]">
+                        {formatCountdown(verificationRemainingMs)}
+                      </strong>{' '}
+                      — faça sua verificação facial para continuar usando e receber o selo azul.
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setGraceFaceModalOpen(true)}
+                    className="px-3 py-1.5 rounded-lg bg-[#38BDF8] hover:bg-[#56CCF8] text-[#090A0D] font-bold whitespace-nowrap cursor-pointer"
+                  >
+                    Verificar agora
+                  </button>
+                </div>
+              </div>
+            )}
 
-          {activeTab === 'matches' && (
-            <MatchesChat
-              matches={matches}
-              profiles={enrichedProfiles}
-              selectedProfileId={selectedChatId}
-              onSelectMatch={handleSelectMatch}
-              onSendMessage={handleSendMessage}
-              onTogglePhotoUnlock={handleTogglePhotoUnlock}
-              onOpenReviewForProfile={(profileId) => {
-                setReviewTargetId(profileId);
-                setActiveTab('reviews');
-              }}
-              onGoToDiscover={() => setActiveTab('discover')}
-            />
+          {isVerificationLocked && (activeTab === 'discover' || activeTab === 'matches') ? (
+            <section className="max-w-xl mx-auto px-4 py-16 sm:py-24">
+              <div className="p-7 rounded-2xl bg-[#12141A] border border-white/10 text-center space-y-5 shadow-2xl">
+                <div className="w-14 h-14 mx-auto rounded-2xl bg-[#38BDF8]/10 border border-[#38BDF8]/30 flex items-center justify-center">
+                  <ShieldCheck className="w-7 h-7 text-[#38BDF8]" />
+                </div>
+
+                {session.selfieStatus === 'pending' ? (
+                  <>
+                    <div className="space-y-2">
+                      <h1 className="font-display text-2xl font-bold text-white">
+                        Verificação em análise humana
+                      </h1>
+                      <p className="text-sm text-zinc-400 leading-relaxed">
+                        Recebemos sua selfie privada. Assim que nossa equipe confirmar que o rosto
+                        corresponde à foto de perfil, seu acesso e o selo azul{' '}
+                        <VerifiedBadge label="Verificado" size="sm" className="align-middle" />{' '}
+                        serão liberados automaticamente.
+                      </p>
+                      {typeof session.faceMatchScore === 'number' && (
+                        <p className="font-mono-num text-xs text-[#38BDF8] font-semibold pt-1">
+                          Compatibilidade facial registrada: {session.faceMatchScore}%
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-2.5 pt-2 justify-center">
+                      <button
+                        type="button"
+                        onClick={() => void refreshMySession()}
+                        className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#181B23] hover:bg-[#222634] border border-white/10 text-zinc-100 text-xs font-semibold cursor-pointer"
+                      >
+                        Atualizar status
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('profile')}
+                        className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] text-white text-xs font-semibold cursor-pointer"
+                      >
+                        Ver meu perfil
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="space-y-2">
+                      <h1 className="font-display text-2xl font-bold text-white">
+                        {session.selfieStatus === 'rejected'
+                          ? 'Refaça sua verificação facial'
+                          : 'Hora de verificar seu perfil'}
+                      </h1>
+                      <p className="text-sm text-zinc-400 leading-relaxed">
+                        {session.selfieStatus === 'rejected'
+                          ? 'Não conseguimos confirmar sua identidade na tentativa anterior. Tire uma nova selfie em local bem iluminado para liberar seu acesso e o selo azul.'
+                          : 'Seu período inicial de 10 minutos terminou. Para manter o TRÍA livre de perfis falsos, faça a verificação facial ao vivo (leva menos de 1 minuto).'}
+                      </p>
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-2.5 pt-2 justify-center">
+                      <button
+                        type="button"
+                        onClick={() => setGraceFaceModalOpen(true)}
+                        className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#38BDF8] hover:bg-[#56CCF8] text-[#090A0D] text-xs font-bold cursor-pointer"
+                      >
+                        Iniciar verificação facial
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('profile')}
+                        className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#181B23] hover:bg-[#222634] border border-white/10 text-zinc-200 text-xs font-semibold cursor-pointer"
+                      >
+                        Ir para Meu Perfil
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </section>
+          ) : (
+            <>
+              {activeTab === 'discover' && (
+                <SwipeDeck
+                  profiles={activeDeckProfiles}
+                  reviews={activeDeckReviews}
+                  hasRealProfiles={hasRealProfiles}
+                  showingExample={deckProfiles.length === 0 && showExamplePreview}
+                  onToggleExample={setShowExamplePreview}
+                  canUndo={swipedIds.length > 0}
+                  onSwipe={handleSwipe}
+                  onUndo={handleUndo}
+                  onResetDeck={handleResetDeck}
+                  onBlockProfile={handleBlockProfile}
+                  onOpenReviewsTab={(profileId) => {
+                    setReviewTargetId(profileId);
+                    setActiveTab('reviews');
+                  }}
+                  onOpenFilters={() => setFilterModalOpen(true)}
+                />
+              )}
+
+              {activeTab === 'matches' && (
+                <MatchesChat
+                  matches={matches}
+                  profiles={enrichedProfiles}
+                  selectedProfileId={selectedChatId}
+                  onSelectMatch={handleSelectMatch}
+                  onSendMessage={handleSendMessage}
+                  onTogglePhotoUnlock={handleTogglePhotoUnlock}
+                  onOpenReviewForProfile={(profileId) => {
+                    setReviewTargetId(profileId);
+                    setActiveTab('reviews');
+                  }}
+                  onGoToDiscover={() => setActiveTab('discover')}
+                />
+              )}
+            </>
           )}
 
           {activeTab === 'reviews' && (
@@ -696,6 +850,36 @@ export default function App() {
         }}
         onClose={() => setJustMatchedProfile(null)}
       />
+
+      {session && (
+        <FaceVerificationModal
+          isOpen={graceFaceModalOpen}
+          profileId={session.id}
+          profileImageUrl={session.imageUrl}
+          onClose={() => setGraceFaceModalOpen(false)}
+          onGoToUploadPhoto={() => setActiveTab('profile')}
+          onSubmitted={(result) => {
+            setSession((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    selfieStatus: 'pending',
+                    verifiedSelfie: false,
+                    faceMatchScore: result.faceMatchScore,
+                    faceLivenessOk: result.faceLivenessOk,
+                    selfieSubmittedAt: result.submittedAt,
+                  }
+                : prev
+            );
+            setExampleNotice(
+              result.faceMatchScore !== null
+                ? `Selfie enviada (${result.faceMatchScore}% de compatibilidade). Aguardando aprovação humana.`
+                : 'Selfie enviada para revisão humana. O selo azul será liberado após aprovação.'
+            );
+            window.setTimeout(() => setExampleNotice(null), 5000);
+          }}
+        />
+      )}
     </div>
   );
 }
