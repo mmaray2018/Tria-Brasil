@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Crown,
   CreditCard,
+  Eye,
   Globe,
   Loader2,
   Lock,
@@ -36,6 +37,7 @@ import {
   founderUpdateOrderStatus,
   founderUpdateProfile,
 } from '../lib/supabase';
+import { getFounderSelfieSignedUrl } from '../lib/storage';
 import {
   AdminProfileRow,
   FounderDashboardData,
@@ -114,6 +116,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [confirmKey, setConfirmKey] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [selfiePreview, setSelfiePreview] = useState<{
+    profileId: string;
+    name: string;
+    url: string;
+  } | null>(null);
 
   const loadDashboard = useCallback(async () => {
     if (!isFounder) {
@@ -350,15 +357,32 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const handleToggleSelfie = async (profileId: string, current: boolean) => {
     setBusyKey(`selfie_${profileId}`);
-    const { error } = await founderUpdateProfile(profileId, { verified_selfie: !current });
+    const nextApproved = !current;
+    const { error } = await founderUpdateProfile(profileId, {
+      verified_selfie: nextApproved,
+      selfie_status: nextApproved ? 'approved' : 'rejected',
+    });
     setBusyKey(null);
     if (error) {
       setErrorMsg(error);
       return;
     }
-    showNotice(!current ? 'Selfie aprovada.' : 'Verificação de selfie removida.');
+    setSelfiePreview(null);
+    showNotice(nextApproved ? 'Selfie aprovada.' : 'Verificação de selfie removida.');
     await loadDashboard();
     onRefreshPublicData?.();
+  };
+
+  const handleViewSelfie = async (profile: AdminProfileRow) => {
+    if (!profile.selfiePath) return;
+    setBusyKey(`view_selfie_${profile.id}`);
+    const { url, error } = await getFounderSelfieSignedUrl(profile.selfiePath);
+    setBusyKey(null);
+    if (error || !url) {
+      setErrorMsg(error || 'Não foi possível carregar a selfie.');
+      return;
+    }
+    setSelfiePreview({ profileId: profile.id, name: profile.name, url });
   };
 
   const handleChangePlan = async (profileId: string, planTier: PlanTier) => {
@@ -1051,6 +1075,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <option value="black">TRÍA Black</option>
                           </select>
 
+                          {p.selfiePath && (
+                            <button
+                              type="button"
+                              disabled={busyKey === `view_selfie_${p.id}`}
+                              onClick={() => void handleViewSelfie(p)}
+                              className="min-h-[38px] px-3 py-1 rounded-lg bg-[#181B23] hover:bg-[#222634] border border-white/10 text-xs font-medium text-emerald-300 inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>Ver selfie</span>
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             disabled={busyKey === `selfie_${p.id}`}
@@ -1618,6 +1654,55 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           {/* CAMPAIGN / MARKETING KIT */}
           {section === 'campaign' && <CampaignKit />}
         </>
+      )}
+
+      {/* Private selfie preview modal (founder-only signed URL) */}
+      {selfiePreview && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Selfie de verificação de ${selfiePreview.name}`}
+        >
+          <div className="w-full max-w-md rounded-2xl bg-[#12141A] border border-white/10 overflow-hidden shadow-2xl">
+            <div className="px-5 py-3.5 border-b border-white/[0.08] flex items-center justify-between">
+              <p className="font-display text-sm font-bold text-white">
+                Selfie privada · {selfiePreview.name}
+              </p>
+              <button
+                type="button"
+                onClick={() => setSelfiePreview(null)}
+                aria-label="Fechar selfie"
+                className="w-8 h-8 rounded-lg bg-[#181B23] text-zinc-300 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 bg-[#090A0D]">
+              <img
+                src={selfiePreview.url}
+                alt={`Selfie privada de ${selfiePreview.name}`}
+                className="w-full max-h-[60vh] object-contain rounded-xl"
+              />
+            </div>
+            <div className="px-5 py-3.5 border-t border-white/[0.08] flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => void handleToggleSelfie(selfiePreview.profileId, true)}
+                className="min-h-[38px] px-4 py-1.5 rounded-lg bg-[#181B23] hover:bg-[#FF453A]/20 text-[#FF8A84] text-xs font-semibold cursor-pointer"
+              >
+                Recusar
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleToggleSelfie(selfiePreview.profileId, false)}
+                className="min-h-[38px] px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+              >
+                Aprovar selfie
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </section>
   );

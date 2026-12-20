@@ -122,6 +122,7 @@ export async function fetchMyProfileByAuthUserId(
       city: String(data.city),
       state: String(data.state),
       ddd: String(data.ddd),
+      imageUrl: sanitizeImageUrl(data.image_url),
       bio: String(data.bio ?? ''),
       lookingFor: Array.isArray(data.looking_for) ? data.looking_for : [],
       dynamics: Array.isArray(data.dynamics) ? data.dynamics : [],
@@ -130,6 +131,7 @@ export async function fetchMyProfileByAuthUserId(
       discreetMode: Boolean(data.discreet_mode),
       verifiedPhone: Boolean(data.verified_phone),
       verifiedSelfie: Boolean(data.verified_selfie),
+      selfieStatus: (data.selfie_status as UserSession['selfieStatus']) ?? 'none',
       verifiedAge18: Boolean(data.verified_age_18),
       onlySameState: Boolean(data.only_same_state),
       requireVerifiedChat: Boolean(data.require_verified_chat),
@@ -625,6 +627,9 @@ export async function fetchFounderDashboardData(): Promise<{
         discreetMode: Boolean(row.discreet_mode),
         verifiedPhone: Boolean(row.verified_phone),
         verifiedSelfie: Boolean(row.verified_selfie),
+        imageUrl: sanitizeImageUrl(row.image_url),
+        selfiePath: row.selfie_path ? String(row.selfie_path) : null,
+        selfieStatus: (row.selfie_status as AdminProfileRow['selfieStatus']) ?? 'none',
         createdAt: String(row.created_at),
       };
     });
@@ -807,6 +812,7 @@ export async function founderUpdateProfile(
   profileId: string,
   patch: Partial<{
     verified_selfie: boolean;
+    selfie_status: 'none' | 'pending' | 'approved' | 'rejected';
     verified_phone: boolean;
     plan_tier: PlanTier;
     priority_credits: number;

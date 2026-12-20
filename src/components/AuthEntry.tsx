@@ -15,6 +15,7 @@ import {
 import { AuthMethod, ProfileType, UserSession } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
 import { PrivacyTrustSection } from './PrivacyTrustSection';
+import { LegalModal, LegalTab } from './LegalModal';
 
 export interface PendingGoogleAuth {
   authUserId: string;
@@ -105,6 +106,7 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({
   const [acceptedCharter, setAcceptedCharter] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
 
   useEffect(() => {
     if (pendingGoogleAuth) {
@@ -769,12 +771,34 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({
               Comunidade adulta consensual +18
             </span>
           </div>
+          <div className="flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setLegalTab('privacy')}
+              className="text-zinc-400 hover:text-white underline underline-offset-2 cursor-pointer"
+            >
+              Política de Privacidade (LGPD)
+            </button>
+            <button
+              type="button"
+              onClick={() => setLegalTab('terms')}
+              className="text-zinc-400 hover:text-white underline underline-offset-2 cursor-pointer"
+            >
+              Termos de Uso (18+)
+            </button>
+          </div>
           <p>
             São Paulo · Rio de Janeiro · Belo Horizonte · Florianópolis · Curitiba · Brasília ·
             Salvador
           </p>
         </div>
       </footer>
+
+      <LegalModal
+        isOpen={legalTab !== null}
+        initialTab={legalTab ?? 'privacy'}
+        onClose={() => setLegalTab(null)}
+      />
     </main>
   );
 };

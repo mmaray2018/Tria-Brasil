@@ -11,9 +11,12 @@ import {
   RotateCcw,
   ShieldCheck,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { BRAZIL_CITIES, DYNAMIC_OPTIONS } from '../data/brazilData';
+import { uploadProfilePhoto, uploadVerificationSelfie } from '../lib/storage';
 import { ProfileType, UserSession } from '../types';
+import { LegalModal, LegalTab } from './LegalModal';
 import { PrivacyTrustSection } from './PrivacyTrustSection';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -73,6 +76,45 @@ export const MyProfile: React.FC<MyProfileProps> = ({
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [selfieBusy, setSelfieBusy] = useState(false);
+  const [uploadMsg, setUploadMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
+
+  const handlePhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadMsg(null);
+    setPhotoBusy(true);
+    const res = await uploadProfilePhoto(file, session.id);
+    setPhotoBusy(false);
+    if (res.error || !res.publicUrl) {
+      setUploadMsg({ kind: 'err', text: res.error || 'Erro ao enviar foto.' });
+      return;
+    }
+    onUpdateSession({ ...session, imageUrl: res.publicUrl });
+    setUploadMsg({ kind: 'ok', text: 'Foto de perfil atualizada com sucesso.' });
+  };
+
+  const handleSelfieFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadMsg(null);
+    setSelfieBusy(true);
+    const res = await uploadVerificationSelfie(file, session.id);
+    setSelfieBusy(false);
+    if (res.error) {
+      setUploadMsg({ kind: 'err', text: res.error });
+      return;
+    }
+    onUpdateSession({ ...session, selfieStatus: 'pending', verifiedSelfie: false });
+    setUploadMsg({
+      kind: 'ok',
+      text: 'Selfie enviada em área privada. Aguarde a aprovação no painel.',
+    });
+  };
 
   const handleConfirmDeleteAccount = async () => {
     setDeleteError(null);
@@ -125,34 +167,68 @@ export const MyProfile: React.FC<MyProfileProps> = ({
     });
   };
 
-  const handleVerifySelfieQuick = () => {
-    onUpdateSession({
-      ...session,
-      verifiedSelfie: true,
-    });
-  };
-
   return (
     <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24 md:py-8">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left: Verification & Privacy Status */}
         <div className="lg:col-span-5 space-y-5">
           <div className="p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-5">
-            <div>
-              <p className="text-xs text-zinc-400">
-                {isFounder ? (
-                  <span className="font-semibold text-[#FF453A]">
-                    Criador e Fundador ·{' '}
-                  </span>
-                ) : null}
-                Entrada via {session.authMethod === 'google' ? 'Google' : 'Celular +55'}
-              </p>
-              <h2 className="font-display text-2xl font-bold text-white mt-0.5">
-                {session.name}
-              </h2>
-              <p className="text-sm text-zinc-400 mt-1">
-                {session.type} · {session.city}, {session.state} (DDD {session.ddd})
-              </p>
+            <div className="flex items-center gap-4">
+              <div className="w-16 h-16 rounded-2xl overflow-hidden bg-[#090A0D] border border-white/10 shrink-0 flex items-center justify-center">
+                {session.imageUrl ? (
+                  <img
+                    src={session.imageUrl}
+                    alt={`Foto de ${session.name}`}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <Camera className="w-6 h-6 text-zinc-600" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="text-xs text-zinc-400">
+                  {isFounder ? (
+                    <span className="font-semibold text-[#FF453A]">
+                      Criador e Fundador ·{' '}
+                    </span>
+                  ) : null}
+                  Entrada via {session.authMethod === 'google' ? 'Google' : 'Celular +55'}
+                </p>
+                <h2 className="font-display text-xl font-bold text-white truncate">
+                  {session.name}
+                </h2>
+                <p className="text-xs text-zinc-400 truncate">
+                  {session.type} · {session.city}, {session.state} (DDD {session.ddd})
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#181B23] hover:bg-[#222634] border border-white/10 text-zinc-100 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors">
+                {photoBusy ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-[#FF453A]" />
+                ) : (
+                  <Upload className="w-4 h-4 text-[#FF453A]" />
+                )}
+                <span>{photoBusy ? 'Enviando foto...' : session.imageUrl ? 'Trocar foto de perfil' : 'Enviar foto de perfil'}</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={photoBusy}
+                  onChange={(e) => void handlePhotoFileChange(e)}
+                  className="hidden"
+                />
+              </label>
+              {uploadMsg && (
+                <p
+                  role={uploadMsg.kind === 'err' ? 'alert' : 'status'}
+                  className={`text-[11px] leading-relaxed ${
+                    uploadMsg.kind === 'err' ? 'text-[#FF6961]' : 'text-emerald-400'
+                  }`}
+                >
+                  {uploadMsg.text}
+                </p>
+              )}
             </div>
 
             <div className="space-y-3 pt-2 border-t border-white/[0.07]">
@@ -177,24 +253,30 @@ export const MyProfile: React.FC<MyProfileProps> = ({
                 )}
               </div>
 
-              <div className="flex items-center justify-between text-xs">
+              <div className="flex items-center justify-between text-xs gap-2">
                 <span className="inline-flex items-center gap-2 text-zinc-200">
                   <Camera className="w-4 h-4 text-[#FF453A]" />
-                  <span>Selfie ao vivo antifake</span>
+                  <span>Selfie privada antifake</span>
                 </span>
                 {session.verifiedSelfie ? (
                   <span className="inline-flex items-center gap-1 text-emerald-400 font-medium">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     Confirmada
                   </span>
+                ) : session.selfieStatus === 'pending' ? (
+                  <span className="text-amber-300 font-medium">Em análise</span>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={handleVerifySelfieQuick}
-                    className="text-[#FF453A] hover:underline font-medium cursor-pointer"
-                  >
-                    Fazer selfie
-                  </button>
+                  <label className="text-[#FF453A] hover:underline font-medium cursor-pointer whitespace-nowrap">
+                    {selfieBusy ? 'Enviando...' : session.selfieStatus === 'rejected' ? 'Reenviar selfie' : 'Enviar selfie'}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      capture="user"
+                      disabled={selfieBusy}
+                      onChange={(e) => void handleSelfieFileChange(e)}
+                      className="hidden"
+                    />
+                  </label>
                 )}
               </div>
 
@@ -267,6 +349,23 @@ export const MyProfile: React.FC<MyProfileProps> = ({
               <RotateCcw className="w-4 h-4" />
               <span>Restaurar filtros e histórico local</span>
             </button>
+
+            <div className="flex flex-wrap items-center justify-center gap-4 pt-1 text-[11px] text-zinc-400">
+              <button
+                type="button"
+                onClick={() => setLegalTab('privacy')}
+                className="hover:text-white underline underline-offset-2 cursor-pointer"
+              >
+                Privacidade (LGPD)
+              </button>
+              <button
+                type="button"
+                onClick={() => setLegalTab('terms')}
+                className="hover:text-white underline underline-offset-2 cursor-pointer"
+              >
+                Termos de Uso
+              </button>
+            </div>
 
             <div className="pt-3 border-t border-white/[0.07] space-y-2.5">
               {isFounder ? (
@@ -559,6 +658,12 @@ export const MyProfile: React.FC<MyProfileProps> = ({
           </div>
         </form>
       </div>
+
+      <LegalModal
+        isOpen={legalTab !== null}
+        initialTab={legalTab ?? 'privacy'}
+        onClose={() => setLegalTab(null)}
+      />
     </section>
   );
 };

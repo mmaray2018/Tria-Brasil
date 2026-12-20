@@ -100,6 +100,8 @@ export interface Profile {
   isExample?: boolean;
 }
 
+export type SelfieStatus = 'none' | 'pending' | 'approved' | 'rejected';
+
 export interface UserSession {
   id: string;
   name: string;
@@ -111,6 +113,7 @@ export interface UserSession {
   city: string;
   state: string;
   ddd: string;
+  imageUrl?: string | null;
   bio: string;
   lookingFor: string[];
   dynamics: string[];
@@ -119,6 +122,7 @@ export interface UserSession {
   discreetMode: boolean;
   verifiedPhone: boolean;
   verifiedSelfie: boolean;
+  selfieStatus?: SelfieStatus;
   verifiedAge18: boolean;
   onlySameState: boolean;
   requireVerifiedChat: boolean;
@@ -179,6 +183,9 @@ export interface AdminProfileRow {
   discreetMode: boolean;
   verifiedPhone: boolean;
   verifiedSelfie: boolean;
+  imageUrl?: string | null;
+  selfiePath?: string | null;
+  selfieStatus?: SelfieStatus;
   createdAt: string;
 }
 
