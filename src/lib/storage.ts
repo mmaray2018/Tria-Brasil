@@ -81,10 +81,17 @@ export async function uploadProfilePhoto(
 
     const cacheBustedUrl = `${publicData.publicUrl}?t=${Date.now()}`;
 
-    await supabase
+    const { error: updateErr } = await supabase
       .from('profiles')
       .update({ image_url: cacheBustedUrl, updated_at: new Date().toISOString() })
       .eq('id', profileId);
+
+    if (updateErr) {
+      return {
+        publicUrl: null,
+        error: `A foto subiu, mas não foi salva no perfil: ${updateErr.message}`,
+      };
+    }
 
     return { publicUrl: cacheBustedUrl, error: null };
   } catch (err) {
@@ -125,7 +132,7 @@ export async function uploadVerificationSelfie(
       };
     }
 
-    await supabase
+    const { error: updateErr } = await supabase
       .from('profiles')
       .update({
         selfie_path: filePath,
@@ -133,6 +140,13 @@ export async function uploadVerificationSelfie(
         updated_at: new Date().toISOString(),
       })
       .eq('id', profileId);
+
+    if (updateErr) {
+      return {
+        selfiePath: null,
+        error: `A selfie subiu, mas não foi vinculada ao perfil: ${updateErr.message}`,
+      };
+    }
 
     return { selfiePath: filePath, error: null };
   } catch (err) {

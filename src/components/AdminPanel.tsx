@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Ban,
+  Camera,
   Check,
   CheckCircle2,
   Crown,
@@ -116,10 +117,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [confirmKey, setConfirmKey] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [selfiePreview, setSelfiePreview] = useState<{
+  const [mediaPreview, setMediaPreview] = useState<{
+    kind: 'selfie' | 'photo';
     profileId: string;
     name: string;
     url: string;
+    verifiedSelfie?: boolean;
   } | null>(null);
 
   const loadDashboard = useCallback(async () => {
@@ -367,7 +370,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setErrorMsg(error);
       return;
     }
-    setSelfiePreview(null);
+    setMediaPreview(null);
     showNotice(nextApproved ? 'Selfie aprovada.' : 'Verificação de selfie removida.');
     await loadDashboard();
     onRefreshPublicData?.();
@@ -382,7 +385,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setErrorMsg(error || 'Não foi possível carregar a selfie.');
       return;
     }
-    setSelfiePreview({ profileId: profile.id, name: profile.name, url });
+    setMediaPreview({
+      kind: 'selfie',
+      profileId: profile.id,
+      name: profile.name,
+      url,
+      verifiedSelfie: profile.verifiedSelfie,
+    });
   };
 
   const handleChangePlan = async (profileId: string, planTier: PlanTier) => {
@@ -1025,39 +1034,83 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         key={p.id}
                         className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
                       >
-                        <div className="space-y-1.5 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2 text-sm">
-                            <span className="font-display font-bold text-white">{p.name}</span>
-                            <span className="text-zinc-500">·</span>
-                            <span className="font-semibold text-emerald-400 text-xs">
-                              {p.state} · {p.city} (DDD {p.ddd})
-                            </span>
-                            <span className="text-zinc-500">·</span>
-                            <span className="font-mono-num text-xs text-zinc-300">{p.ages}</span>
-                            <span className="text-zinc-500">·</span>
-                            <span className="text-xs text-zinc-400">{p.type}</span>
-                            {p.role === 'founder' && (
-                              <>
-                                <span className="text-zinc-500">·</span>
-                                <span className="text-xs font-semibold text-[#FF453A]">
-                                  Fundador
+                        <div className="flex items-start gap-3.5 min-w-0">
+                          {p.imageUrl ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setMediaPreview({
+                                  kind: 'photo',
+                                  profileId: p.id,
+                                  name: p.name,
+                                  url: p.imageUrl!,
+                                })
+                              }
+                              title="Clique para ampliar a foto de perfil"
+                              className="w-12 h-12 rounded-xl overflow-hidden bg-[#090A0D] border border-white/10 hover:border-[#FF453A] shrink-0 cursor-pointer transition-colors"
+                            >
+                              <img
+                                src={p.imageUrl}
+                                alt={`Foto de ${p.name}`}
+                                className="w-full h-full object-cover"
+                              />
+                            </button>
+                          ) : (
+                            <div
+                              title="Sem foto de perfil enviada"
+                              className="w-12 h-12 rounded-xl bg-[#090A0D] border border-white/[0.08] shrink-0 flex items-center justify-center text-zinc-600"
+                            >
+                              <Camera className="w-4 h-4" />
+                            </div>
+                          )}
+
+                          <div className="space-y-1.5 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2 text-sm">
+                              <span className="font-display font-bold text-white">{p.name}</span>
+                              <span className="text-zinc-500">·</span>
+                              <span className="font-semibold text-emerald-400 text-xs">
+                                {p.state} · {p.city} (DDD {p.ddd})
+                              </span>
+                              <span className="text-zinc-500">·</span>
+                              <span className="font-mono-num text-xs text-zinc-300">{p.ages}</span>
+                              <span className="text-zinc-500">·</span>
+                              <span className="text-xs text-zinc-400">{p.type}</span>
+                              {p.role === 'founder' && (
+                                <>
+                                  <span className="text-zinc-500">·</span>
+                                  <span className="text-xs font-semibold text-[#FF453A]">
+                                    Fundador
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                            <p className="text-xs text-zinc-300 break-all">
+                              {p.email ? `E-mail: ${p.email}` : 'Sem e-mail vinculado'}
+                              {visit
+                                ? ` · Dispositivo: ${DEVICE_LABEL[visit.deviceType]} (${visit.os}/${visit.browser}) · Origem: ${visit.city !== 'Não identificado' ? `${visit.city}, ` : ''}${visit.region !== 'Não identificado' ? `${visit.region}, ` : ''}${visit.country}`
+                                : ''}
+                            </p>
+                            <p className="text-[11px] text-zinc-400">
+                              {p.imageUrl ? 'Foto de perfil enviada' : 'Sem foto de perfil'}
+                              {' · '}
+                              {p.discreetMode ? 'Modo Discreto' : 'Foto aberta'}
+                              {p.verifiedPhone ? ' · +55 OK' : ''}
+                              {' · '}
+                              {p.verifiedSelfie || p.selfieStatus === 'approved' ? (
+                                <span className="text-emerald-400 font-medium">Selfie aprovada</span>
+                              ) : p.selfiePath && p.selfieStatus === 'pending' ? (
+                                <span className="text-amber-300 font-medium">
+                                  Selfie enviada (aguardando revisão)
                                 </span>
-                              </>
-                            )}
+                              ) : p.selfieStatus === 'rejected' ? (
+                                <span className="text-[#FF8A84] font-medium">Selfie recusada</span>
+                              ) : (
+                                <span>Sem selfie enviada</span>
+                              )}
+                              {' · Cadastro: '}
+                              {formatDateTime(p.createdAt)}
+                            </p>
                           </div>
-                          <p className="text-xs text-zinc-300 break-all">
-                            {p.email ? `E-mail: ${p.email}` : 'Sem e-mail vinculado'}
-                            {visit
-                              ? ` · Dispositivo: ${DEVICE_LABEL[visit.deviceType]} (${visit.os}/${visit.browser}) · Origem: ${visit.city !== 'Não identificado' ? `${visit.city}, ` : ''}${visit.region !== 'Não identificado' ? `${visit.region}, ` : ''}${visit.country}`
-                              : ''}
-                          </p>
-                          <p className="text-[11px] text-zinc-400">
-                            {p.discreetMode ? 'Modo Discreto' : 'Foto aberta'}
-                            {p.verifiedPhone ? ' · +55 OK' : ''}
-                            {p.verifiedSelfie ? ' · Selfie OK' : ' · Selfie pendente'}
-                            {' · Cadastro: '}
-                            {formatDateTime(p.createdAt)}
-                          </p>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1075,26 +1128,40 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <option value="black">TRÍA Black</option>
                           </select>
 
-                          {p.selfiePath && (
+                          {p.selfiePath ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={busyKey === `view_selfie_${p.id}`}
+                                onClick={() => void handleViewSelfie(p)}
+                                className="min-h-[38px] px-3 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-xs font-medium text-emerald-300 inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>Ver selfie</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyKey === `selfie_${p.id}`}
+                                onClick={() => void handleToggleSelfie(p.id, p.verifiedSelfie)}
+                                className="min-h-[38px] px-3 py-1 rounded-lg bg-[#181B23] hover:bg-[#222634] border border-white/10 text-xs font-medium text-zinc-200 cursor-pointer"
+                              >
+                                {p.verifiedSelfie ? 'Remover selfie' : 'Aprovar selfie'}
+                              </button>
+                            </>
+                          ) : p.verifiedSelfie ? (
                             <button
                               type="button"
-                              disabled={busyKey === `view_selfie_${p.id}`}
-                              onClick={() => void handleViewSelfie(p)}
-                              className="min-h-[38px] px-3 py-1 rounded-lg bg-[#181B23] hover:bg-[#222634] border border-white/10 text-xs font-medium text-emerald-300 inline-flex items-center gap-1.5 cursor-pointer"
+                              disabled={busyKey === `selfie_${p.id}`}
+                              onClick={() => void handleToggleSelfie(p.id, true)}
+                              className="min-h-[38px] px-3 py-1 rounded-lg bg-[#181B23] hover:bg-[#222634] border border-white/10 text-xs font-medium text-zinc-200 cursor-pointer"
                             >
-                              <Eye className="w-3.5 h-3.5" />
-                              <span>Ver selfie</span>
+                              Remover selo
                             </button>
+                          ) : (
+                            <span className="text-[11px] text-zinc-500 px-1">
+                              Sem selfie
+                            </span>
                           )}
-
-                          <button
-                            type="button"
-                            disabled={busyKey === `selfie_${p.id}`}
-                            onClick={() => void handleToggleSelfie(p.id, p.verifiedSelfie)}
-                            className="min-h-[38px] px-3 py-1 rounded-lg bg-[#181B23] hover:bg-[#222634] border border-white/10 text-xs font-medium text-zinc-200 cursor-pointer"
-                          >
-                            {p.verifiedSelfie ? 'Remover selfie' : 'Aprovar selfie'}
-                          </button>
 
                           {p.role !== 'founder' && (
                             <button
@@ -1656,23 +1723,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         </>
       )}
 
-      {/* Private selfie preview modal (founder-only signed URL) */}
-      {selfiePreview && (
+      {/* Profile photo or private selfie preview modal */}
+      {mediaPreview && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
           role="dialog"
           aria-modal="true"
-          aria-label={`Selfie de verificação de ${selfiePreview.name}`}
+          aria-label={`${mediaPreview.kind === 'selfie' ? 'Selfie privada' : 'Foto de perfil'} de ${mediaPreview.name}`}
+          onClick={() => setMediaPreview(null)}
         >
-          <div className="w-full max-w-md rounded-2xl bg-[#12141A] border border-white/10 overflow-hidden shadow-2xl">
+          <div
+            className="w-full max-w-md rounded-2xl bg-[#12141A] border border-white/10 overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="px-5 py-3.5 border-b border-white/[0.08] flex items-center justify-between">
               <p className="font-display text-sm font-bold text-white">
-                Selfie privada · {selfiePreview.name}
+                {mediaPreview.kind === 'selfie' ? 'Selfie privada' : 'Foto de perfil'} ·{' '}
+                {mediaPreview.name}
               </p>
               <button
                 type="button"
-                onClick={() => setSelfiePreview(null)}
-                aria-label="Fechar selfie"
+                onClick={() => setMediaPreview(null)}
+                aria-label="Fechar imagem"
                 className="w-8 h-8 rounded-lg bg-[#181B23] text-zinc-300 flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -1680,27 +1752,29 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
             <div className="p-4 bg-[#090A0D]">
               <img
-                src={selfiePreview.url}
-                alt={`Selfie privada de ${selfiePreview.name}`}
+                src={mediaPreview.url}
+                alt={`${mediaPreview.kind === 'selfie' ? 'Selfie privada' : 'Foto de perfil'} de ${mediaPreview.name}`}
                 className="w-full max-h-[60vh] object-contain rounded-xl"
               />
             </div>
-            <div className="px-5 py-3.5 border-t border-white/[0.08] flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => void handleToggleSelfie(selfiePreview.profileId, true)}
-                className="min-h-[38px] px-4 py-1.5 rounded-lg bg-[#181B23] hover:bg-[#FF453A]/20 text-[#FF8A84] text-xs font-semibold cursor-pointer"
-              >
-                Recusar
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleToggleSelfie(selfiePreview.profileId, false)}
-                className="min-h-[38px] px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
-              >
-                Aprovar selfie
-              </button>
-            </div>
+            {mediaPreview.kind === 'selfie' && (
+              <div className="px-5 py-3.5 border-t border-white/[0.08] flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleToggleSelfie(mediaPreview.profileId, true)}
+                  className="min-h-[38px] px-4 py-1.5 rounded-lg bg-[#181B23] hover:bg-[#FF453A]/20 text-[#FF8A84] text-xs font-semibold cursor-pointer"
+                >
+                  Recusar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleSelfie(mediaPreview.profileId, false)}
+                  className="min-h-[38px] px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Aprovar selfie
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
