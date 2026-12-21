@@ -5,13 +5,14 @@ import {
   Copy,
   Download,
   Edit3,
-  Image as ImageIcon,
   Loader2,
   Megaphone,
   RefreshCw,
   Send,
+  Share2,
   XCircle,
 } from 'lucide-react';
+import mascot01Img from '../assets/images/tria_agent_mascot_1797836556295.jpg';
 import {
   AgentBannerRecord,
   BannerStatus,
@@ -31,6 +32,8 @@ import { AdminProfileRow } from '../types';
 interface BannerAgentPanelProps {
   isFounder: boolean;
   profiles: AdminProfileRow[];
+  pendingSelfiesCount?: number;
+  openSecurityCount?: number;
 }
 
 const STATUS_LABEL: Record<BannerStatus, string> = {
@@ -68,6 +71,8 @@ function computeTodayBlueByState(profiles: AdminProfileRow[], todayKey: string):
 export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
   isFounder,
   profiles,
+  pendingSelfiesCount = 0,
+  openSecurityCount = 0,
 }) => {
   const todayKey = useMemo(() => getTodayDateKey(), []);
   const todayBlueByState = useMemo(
@@ -88,6 +93,7 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
   const [captionDraft, setCaptionDraft] = useState('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [dbSynced, setDbSynced] = useState(false);
 
@@ -298,38 +304,118 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
     }
   };
 
+  const copyToClipboardSilent = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'absolute';
+      textarea.style.left = '-9999px';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+  };
+
+  const handleShareToInstagram = async (record: AgentBannerRecord) => {
+    setSharing(true);
+    try {
+      await copyToClipboardSilent(record.caption);
+      const blob = await renderBannerToJpgBlob(record);
+      const filename = `tria-sp-${record.dateKey}-${record.themeKey}.jpg`;
+      const file = new File([blob], filename, { type: 'image/jpeg' });
+
+      const nav = navigator as Navigator & {
+        canShare?: (data?: ShareData) => boolean;
+      };
+
+      if (typeof nav.share === 'function' && (!nav.canShare || nav.canShare({ files: [file] }))) {
+        try {
+          await nav.share({
+            files: [file],
+            title: `TRÍA Brasil · ${record.themeLabel}`,
+            text: record.caption,
+          });
+          flash('Legenda copiada! No Instagram, toque em Colar e publique.');
+          return;
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') {
+            flash('Legenda continua copiada. Pode tentar enviar novamente quando quiser.');
+            return;
+          }
+          // Fall through to safe download fallback
+        }
+      }
+
+      // Desktop / unsupported browser fallback: download JPG + keep caption copied
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      flash('Legenda copiada e JPG baixado! Abra o Instagram, escolha a imagem e cole a legenda.');
+    } catch {
+      flash('Não foi possível preparar o envio agora. Tente Baixar JPG e Copiar legenda.');
+    } finally {
+      setSharing(false);
+    }
+  };
+
   const stateSummaryEntries = Object.entries(todayBlueByState).sort((a, b) => b[1] - a[1]);
 
   if (loading) {
     return (
       <div className="p-10 rounded-2xl bg-[#12141A] border border-white/[0.08] flex items-center justify-center gap-3 text-sm text-zinc-400">
         <Loader2 className="w-5 h-5 animate-spin text-[#FF453A]" />
-        <span>Preparando fila diária do Agente TRÍA SP...</span>
+        <span>01 está preparando sua fila diária de banners...</span>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      {/* Top Daily Summary (Real data only) */}
+      {/* Top Daily Summary with Mascot 01 (Real data only) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-7 p-5 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-base font-bold text-white flex items-center gap-2">
-              <ImageIcon className="w-4 h-4 text-[#FF453A]" />
-              <span>Agente - Banners para aprovar</span>
-            </h2>
-            <span className="text-[11px] text-zinc-400">
-              Custo: <strong className="text-emerald-400">R$ 0 / banner</strong> · Postagem manual
-            </span>
+        <div className="lg:col-span-7 p-5 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-3">
+          <div className="flex items-start gap-4">
+            <div className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl overflow-hidden bg-[#090A0D] border border-[#38BDF8]/40 shrink-0">
+              <img
+                src={mascot01Img}
+                alt="01 — Agente exclusivo do Painel do Fundador TRÍA Brasil"
+                className="w-full h-full object-cover"
+              />
+            </div>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-base sm:text-lg font-bold text-white">
+                  01 · Agente de Banners para aprovar
+                </h2>
+                <span className="text-[11px] text-zinc-400">
+                  Custo: <strong className="text-emerald-400">R$ 0 / banner</strong>
+                </span>
+              </div>
+              <p className="text-xs text-zinc-300 leading-relaxed">
+                Oi, fundador! Separei o banner de hoje e só faço qualquer coisa com o seu OK — nunca
+                posto sozinho.
+                {dbSynced
+                  ? ' Histórico sincronizado na nuvem.'
+                  : ' Backup local ativo neste aparelho.'}
+              </p>
+              <p className="text-[11px] text-zinc-400 leading-relaxed">
+                Resumo real do app: <strong className="text-white">{pendingSelfiesCount}</strong>{' '}
+                selfie(s) em análise · <strong className="text-white">{openSecurityCount}</strong>{' '}
+                alerta(s) de segurança aberto(s)
+              </p>
+            </div>
           </div>
-          <p className="text-xs text-zinc-400 leading-relaxed">
-            Exclusivo do fundador. O agente nunca posta sozinho no Instagram nem no WhatsApp.
-            {dbSynced
-              ? ' Fila sincronizada com seu banco seguro.'
-              : ' Rodando com backup local neste aparelho (cole a Aba 15 no Supabase para sincronizar na nuvem).'}
-          </p>
-          <div className="pt-2 border-t border-white/[0.06] flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-300">
+
+          <div className="pt-2.5 border-t border-white/[0.06] flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-300">
             <span className="font-medium text-white">
               Novos com Selo Azul hoje ({formatDatePtBr(todayKey)}):
             </span>
@@ -566,27 +652,49 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
             </div>
 
             {/* Export & Manual Post Tracking */}
-            <div className="pt-3 border-t border-white/[0.07] flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                disabled={downloading}
-                onClick={() => void handleDownloadJpg(activeBanner)}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
-              >
-                <Download className="w-4 h-4" />
-                <span>{downloading ? 'Gerando JPG...' : 'Baixar JPG 1080×1350'}</span>
-              </button>
-
-              {activeBanner.status === 'aprovado' && (
+            <div className="pt-3 border-t border-white/[0.07] space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={handleMarkPosted}
-                  className="min-h-[42px] px-4 py-2 rounded-xl bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 border border-[#38BDF8]/40 text-[#38BDF8] text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                  disabled={sharing}
+                  onClick={() => void handleShareToInstagram(activeBanner)}
+                  className="min-h-[42px] px-4 py-2 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
                 >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Marcar como postado</span>
+                  {sharing ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Share2 className="w-4 h-4" />
+                  )}
+                  <span>
+                    {sharing ? 'Preparando envio...' : 'Enviar para o Instagram (copia legenda)'}
+                  </span>
                 </button>
-              )}
+
+                <button
+                  type="button"
+                  disabled={downloading}
+                  onClick={() => void handleDownloadJpg(activeBanner)}
+                  className="min-h-[42px] px-4 py-2 rounded-xl bg-[#1A1E27] hover:bg-[#242938] border border-white/10 disabled:opacity-60 text-zinc-100 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                >
+                  <Download className="w-4 h-4 text-[#FF453A]" />
+                  <span>{downloading ? 'Gerando JPG...' : 'Baixar JPG 1080×1350'}</span>
+                </button>
+
+                {activeBanner.status === 'aprovado' && (
+                  <button
+                    type="button"
+                    onClick={handleMarkPosted}
+                    className="min-h-[42px] px-4 py-2 rounded-xl bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 border border-[#38BDF8]/40 text-[#38BDF8] text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Marcar como postado</span>
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] text-zinc-500">
+                No celular, o botão acima já copia a legenda e abre a tela de compartilhar com o
+                banner anexado — só escolher Instagram e colar a legenda.
+              </p>
             </div>
           </div>
         </div>

@@ -575,7 +575,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     },
     {
       id: 'banner_agent',
-      label: 'Agente - Banners para aprovar',
+      label: '01 · Banners para aprovar',
       icon: <ImageIcon className="w-4 h-4" />,
     },
   ];
@@ -1778,11 +1778,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           {/* CAMPAIGN / MARKETING KIT */}
           {section === 'campaign' && <CampaignKit />}
 
-          {/* FOUNDER-ONLY DAILY BANNER APPROVAL AGENT */}
+          {/* FOUNDER-ONLY DAILY BANNER APPROVAL AGENT (01) */}
           {section === 'banner_agent' && (
             <BannerAgentPanel
               isFounder={isFounder}
               profiles={data?.profiles ?? []}
+              pendingSelfiesCount={
+                (data?.profiles ?? []).filter((p) => p.selfieStatus === 'pending').length
+              }
+              openSecurityCount={kpis.openSecurityAlerts}
             />
           )}
         </>
