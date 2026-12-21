@@ -16,6 +16,7 @@ import {
   Megaphone,
   MessageSquare,
   Monitor,
+  Radar,
   RefreshCw,
   Search,
   ShieldAlert,
@@ -38,6 +39,8 @@ import {
   founderUnblockAccount,
   founderUpdateOrderStatus,
   founderUpdateProfile,
+  insertAgentAuditLog,
+  upsertFounderBanner,
 } from '../lib/supabase';
 import { deletePrivateSelfie, getFounderSelfieSignedUrl } from '../lib/storage';
 import { describeMatchScore } from '../lib/faceVerify';
@@ -48,8 +51,19 @@ import {
   PlanTier,
   SecurityEventSeverity,
 } from '../types';
+import {
+  buildCustomBannerFromTopic,
+  getTodayDateKey,
+  loadLocalBanners,
+  saveLocalBanners,
+} from '../lib/bannerAgent';
+import {
+  appendAgentAuditLog,
+  buildFounderRuleAlerts,
+} from '../lib/triaRulesAgent';
 import { BannerAgentPanel } from './BannerAgentPanel';
 import { CampaignKit } from './CampaignKit';
+import { TrendRadarPanel } from './TrendRadarPanel';
 import { VerifiedBadge } from './VerifiedBadge';
 
 type AdminSection =
@@ -62,7 +76,8 @@ type AdminSection =
   | 'orders'
   | 'security'
   | 'campaign'
-  | 'banner_agent';
+  | 'banner_agent'
+  | 'radar';
 
 interface AdminPanelProps {
   isFounder: boolean;
@@ -122,6 +137,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [confirmKey, setConfirmKey] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [radarSelectedBannerId, setRadarSelectedBannerId] = useState<string | null>(null);
+  const [bannerRefreshToken, setBannerRefreshToken] = useState(0);
   const [mediaPreview, setMediaPreview] = useState<{
     kind: 'selfie' | 'photo';
     profileId: string;
@@ -168,6 +185,48 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   }, [data]);
 
   const nameFor = (id: string) => profileNameMap.get(id) ?? id.slice(0, 10);
+
+  const ruleAlerts = useMemo(() => buildFounderRuleAlerts(data), [data]);
+
+  const handleCreateBannerFromRadar = useCallback(
+    (topic: string) => {
+      const todayKey = getTodayDateKey();
+      const todayBlueByState: Record<string, number> = {};
+      for (const p of data?.profiles ?? []) {
+        if (!p.verifiedSelfie) continue;
+        const rawDate = p.selfieSubmittedAt || p.createdAt;
+        if (!rawDate) continue;
+        const d = new Date(rawDate);
+        if (Number.isNaN(d.getTime())) continue;
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+          d.getDate()
+        ).padStart(2, '0')}`;
+        if (key !== todayKey) continue;
+        const uf = (p.state || 'ND').toUpperCase();
+        todayBlueByState[uf] = (todayBlueByState[uf] ?? 0) + 1;
+      }
+
+      const fresh = buildCustomBannerFromTopic(topic, todayKey, todayBlueByState);
+      const current = loadLocalBanners();
+      const next = [fresh, ...current];
+      saveLocalBanners(next);
+      void upsertFounderBanner(fresh);
+
+      const auditEntry = {
+        kind: 'radar' as const,
+        action: 'Rascunho enviado pelo Radar',
+        details: `Tema "${topic}" enviado para a fila de aprovação do 01.`,
+      };
+      appendAgentAuditLog(auditEntry);
+      void insertAgentAuditLog(auditEntry);
+
+      setRadarSelectedBannerId(fresh.id);
+      setBannerRefreshToken((n) => n + 1);
+      setSection('banner_agent');
+      showNotice(`Tema "${topic}" enviado para a fila do 01!`);
+    },
+    [data]
+  );
 
   const kpis = useMemo(() => {
     const orders = data?.orders ?? [];
@@ -577,6 +636,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       id: 'banner_agent',
       label: '01 · Banners para aprovar',
       icon: <ImageIcon className="w-4 h-4" />,
+    },
+    {
+      id: 'radar',
+      label: 'Radar de Tendências',
+      icon: <Radar className="w-4 h-4" />,
     },
   ];
 
@@ -1787,6 +1851,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 (data?.profiles ?? []).filter((p) => p.selfieStatus === 'pending').length
               }
               openSecurityCount={kpis.openSecurityAlerts}
+              ruleAlerts={ruleAlerts}
+              externalSelectedBannerId={radarSelectedBannerId}
+              refreshToken={bannerRefreshToken}
+            />
+          )}
+
+          {/* FOUNDER-ONLY TREND RADAR (ZERO BUDGET / ZERO SCRAPING) */}
+          {section === 'radar' && (
+            <TrendRadarPanel
+              isFounder={isFounder}
+              onCreateBannerFromRadar={handleCreateBannerFromRadar}
             />
           )}
         </>

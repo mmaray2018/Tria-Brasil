@@ -2,6 +2,7 @@ import coupleImg from '../assets/images/tria_banner_couple_1797835417597.jpg';
 import throupleImg from '../assets/images/tria_banner_throuple_1797835417714.jpg';
 import singlesImg from '../assets/images/tria_banner_singles_1797835417942.jpg';
 import spImg from '../assets/images/tria_banner_sp_1797835416648.jpg';
+import { buildExactCanalSpDraft, getLocalDateKey } from './triaRulesAgent';
 
 export type BannerStatus = 'aguardando' | 'aprovado' | 'rejeitado' | 'postado';
 
@@ -11,13 +12,27 @@ export type BannerThemeKey =
   | 'casal_solteiro'
   | 'dor_outros_apps'
   | 'seguranca_selo_azul'
-  | 'modo_discreto';
+  | 'modo_discreto'
+  | 'relacionamento_aberto'
+  | 'poliamor'
+  | 'trisal'
+  | 'consentimento'
+  | 'inclusao'
+  | 'radar';
 
 export type BannerArtKey = 'couple' | 'throuple' | 'singles' | 'sp';
+
+export interface BannerMetrics {
+  comments: number;
+  saves: number;
+  clicks: number;
+  updatedAt: string;
+}
 
 export interface AgentBannerRecord {
   id: string;
   dateKey: string; // YYYY-MM-DD
+  templateNumber?: number; // 1..20 for official daily rotation
   themeKey: BannerThemeKey;
   themeLabel: string;
   artKey: BannerArtKey;
@@ -36,6 +51,7 @@ export interface AgentBannerRecord {
   rejectedAt?: string | null;
   postedAt?: string | null;
   newBlueByState: Record<string, number>;
+  metrics?: BannerMetrics;
 }
 
 export const BANNER_ART_MAP: Record<BannerArtKey, string> = {
@@ -52,11 +68,19 @@ export const THEME_LABELS: Record<BannerThemeKey, string> = {
   dor_outros_apps: 'Dor nos outros apps',
   seguranca_selo_azul: 'Segurança e Selo Azul',
   modo_discreto: 'Modo Discreto',
+  relacionamento_aberto: 'Relacionamento Aberto',
+  poliamor: 'Poliamor',
+  trisal: 'Trisal',
+  consentimento: 'Limites e Consentimento',
+  inclusao: 'Todos os Gêneros',
+  radar: 'Radar de Tendências',
 };
 
-interface BannerTemplate {
+export interface BannerTemplate {
+  templateNumber: number;
   themeKey: BannerThemeKey;
   artKey: BannerArtKey;
+  topicTag: string;
   headline: string;
   options: string[];
   promptCta: string;
@@ -64,10 +88,16 @@ interface BannerTemplate {
   caption: string;
 }
 
-const BANNER_TEMPLATES: BannerTemplate[] = [
+/**
+ * 20 official Instagram-safe themes (R$ 0 cost, zero nudity, diverse Brazilian adults).
+ * No theme repeats within 20 days. Themes 6, 7, 8 and 13 focus on consent, respect and safety.
+ */
+export const BANNER_TEMPLATES: BannerTemplate[] = [
   {
+    templateNumber: 1,
     themeKey: 'sp',
     artKey: 'sp',
+    topicTag: 'São Paulo SP',
     headline: 'EM SÃO PAULO, QUAL É O MAIOR DESAFIO HOJE?',
     options: [
       '1 · Achar perfil real sem fake',
@@ -80,88 +110,306 @@ const BANNER_TEMPLATES: BannerTemplate[] = [
     caption: `Quem é de São Paulo sabe como é difícil filtrar gente séria hoje.
 
 Qual desses pesa mais pra você? Comenta 1, 2, 3 ou 4 aqui embaixo!
-Segue a página para acompanhar as novidades de SP e a chegada de novos perfis verificados.
+Segue a página para acompanhar os avisos de SP e a chegada de novos perfis verificados.
 
 O link clicável do TRÍA Brasil (Beta Gratuito · 18+) está na bio.`,
   },
   {
-    themeKey: 'curiosidade',
+    templateNumber: 2,
+    themeKey: 'seguranca_selo_azul',
     artKey: 'couple',
+    topicTag: 'primeira vez',
     headline: 'VOCÊ CONVERSA COM QUEM NÃO TEM SELO AZUL?',
-    options: ['SIM · Dou chance e vejo no papo', 'NÃO · Só com perfil verificado'],
+    options: ['SIM · Dou chance no papo', 'NÃO · Só perfil verificado'],
     promptCta: 'COMENTA SIM OU NÃO',
     includeBlueBadge: true,
     caption: `Pergunta sincera para quem busca conexão adulta com segurança:
 
 Você dá match com quem ainda não verificou o rosto ou prefere só perfil com Selo Azul?
-Comenta SIM ou NÃO e conta rapidinho o porquê!
-Segue a página para mais enquetes e dicas de discrição.
+No TRÍA Brasil a verificação facial é ao vivo com prova de vida, sem pedir RG/CNH.
 
-Quer testar o Beta Gratuito? O link clicável fica na bio.`,
+Comenta SIM ou NÃO e segue a página! Link clicável na bio.`,
   },
   {
+    templateNumber: 3,
     themeKey: 'casal_solteiro',
     artKey: 'throuple',
+    topicTag: 'solteiros',
     headline: 'QUAL É A SUA VIBE HOJE NO TRÍA BRASIL?',
     options: ['A · Casal', 'B · Mulher solteira', 'C · Homem solteiro', 'D · Trisal'],
     promptCta: 'COMENTA A, B, C OU D + SUA CIDADE',
     includeBlueBadge: false,
-    caption: `Queremos saber quem já está acompanhando o TRÍA por aqui!
+    caption: `Queremos saber quem já está acompanhando o TRÍA Brasil!
 
-Comenta A, B, C ou D e a sua cidade (sem colocar telefone nem dados pessoais nos comentários).
-Segue a página para saber quando movimentar a sua região.
+Comenta A, B, C ou D e a sua cidade (sem colocar telefone nem dados pessoais).
+Aqui todos os gêneros e formatos têm espaço com respeito e discrição.
 
-O acesso Beta Gratuito (18+) está no link clicável da bio.`,
+Acesso Beta Gratuito (18+) no link clicável da bio.`,
   },
   {
+    templateNumber: 4,
     themeKey: 'dor_outros_apps',
     artKey: 'singles',
-    headline: 'O QUE MAIS TE CANSA EM OUTROS APPS ADULTOS?',
+    topicTag: 'São Paulo SP',
+    headline: 'O QUE MAIS TE CANSA EM OUTROS APPS?',
     options: [
       'A · Perfil fake e golpe',
       'B · Print e falta de sigilo',
-      'C · Cobrança absurda logo na entrada',
+      'C · Cobrança logo na entrada',
     ],
     promptCta: 'COMENTA A, B OU C',
     includeBlueBadge: true,
-    caption: `A gente criou o TRÍA Brasil ouvindo justamente quem cansou da bagunça de outros apps.
+    caption: `O TRÍA Brasil nasceu ouvindo quem cansou da bagunça em outros apps.
 
 Qual desses te faz desistir primeiro? Comenta A, B ou C!
-Segue a página para acompanhar o crescimento com respeito e consentimento.
+Segue a página para acompanhar o crescimento com consentimento e foco em segurança.
 
 Link clicável na bio (Beta Gratuito · 18+).`,
   },
   {
-    themeKey: 'seguranca_selo_azul',
-    artKey: 'couple',
-    headline: 'VERIFICAÇÃO SEM PEDIR RG OU CNH FAZ DIFERENÇA?',
-    options: ['SIM · Muito mais tranquilo', 'NÃO · Tanto faz pra mim'],
-    promptCta: 'COMENTA SIM OU NÃO',
-    includeBlueBadge: true,
-    caption: `Muita gente desiste de verificar o perfil por medo de mandar foto de documento.
-
-No TRÍA Brasil, o Selo Azul usa verificação facial ao vivo com prova de vida — sem pedir RG/CNH e sem guardar sua selfie após a aprovação.
-
-Você prefere assim? Comenta SIM ou NÃO e segue a página!
-Link clicável na bio.`,
-  },
-  {
+    templateNumber: 5,
     themeKey: 'modo_discreto',
     artKey: 'singles',
-    headline: 'FOTO ABERTA NO FEED OU MODO DISCRETO ATÉ O MATCH?',
-    options: ['1 · Foto aberta normal', '2 · Foto protegida até o match'],
+    topicTag: 'acordo do casal',
+    headline: 'FOTO ABERTA OU MODO DISCRETO ATÉ O MATCH?',
+    options: ['1 · Foto aberta normal', '2 · Foto desfocada até o match'],
     promptCta: 'COMENTA 1 OU 2',
     includeBlueBadge: false,
-    caption: `Discrição muda tudo quando a gente busca conexões reais no Brasil.
+    caption: `Discrição faz toda a diferença quando o assunto é conexão adulta no Brasil.
 
-Você prefere mostrar foto logo de cara ou liberar só depois do match mútuo?
-Comenta 1 ou 2 aqui embaixo e segue a página para acompanhar o TRÍA Brasil.
+Você prefere foto aberta ou deixar desfocada até acontecer o match mútuo?
+Comenta 1 ou 2 aqui embaixo e salva esse post!
 
-O link clicável do app (Beta Gratuito · 18+) está na bio.`,
+Link clicável do Beta Gratuito (18+) está na bio.`,
   },
   {
+    templateNumber: 6,
+    themeKey: 'consentimento',
+    artKey: 'couple',
+    topicTag: 'swing Brasil',
+    headline: 'SWING E VIDA LIBERAL: O QUE NÃO PODE FALTAR?',
+    options: [
+      '1 · Acordo claro antes',
+      '2 · Não é não, sem insistir',
+      '3 · Sigilo total sem print',
+    ],
+    promptCta: 'COMENTA 1, 2 OU 3',
+    includeBlueBadge: true,
+    caption: `No universo adulto consensual, respeito vem sempre antes de qualquer encontro.
+
+Pra você, qual regra é inegociável? Comenta 1, 2 ou 3 aqui embaixo!
+No TRÍA Brasil, consentimento e privacidade são regras desde a entrada.
+
+Link clicável na bio (18+ · Beta Gratuito).`,
+  },
+  {
+    templateNumber: 7,
+    themeKey: 'consentimento',
+    artKey: 'couple',
+    topicTag: 'casal liberal',
+    headline: 'CASAL LIBERAL: CONVERSA RÁPIDA OU ALINHAR TUDO?',
+    options: ['SIM · Alinho tudo antes', 'NÃO · Prefiro ir sentindo no papo'],
+    promptCta: 'COMENTA SIM OU NÃO',
+    includeBlueBadge: true,
+    caption: `Quando todo mundo explica os limites com calma logo no começo, o clima fica leve e seguro.
+
+Você prefere conversar e combinar cada detalhe antes de sair?
+Comenta SIM ou NÃO e marca quem pensa igual (sem expor ninguém)!
+
+Beta Gratuito (18+) no link clicável da bio.`,
+  },
+  {
+    templateNumber: 8,
+    themeKey: 'consentimento',
+    artKey: 'throuple',
+    topicTag: 'ménage',
+    headline: 'QUAL É O MAIOR ERRO NA PRIMEIRA CONEXÃO?',
+    options: [
+      'A · Apressar o ritmo',
+      'B · Não ouvir os limites do outro',
+      'C · Pedir contato logo no oi',
+    ],
+    promptCta: 'COMENTA A, B OU C',
+    includeBlueBadge: true,
+    caption: `Respeito ao tempo de cada pessoa evita dor de cabeça para todo mundo.
+
+Seja em casal, trisal ou conexão a três, alinhar expectativas e respeitar um "não" é o básico.
+Qual erro você mais vê acontecer? Comenta A, B ou C!
+
+Link clicável do TRÍA Brasil (18+) na bio.`,
+  },
+  {
+    templateNumber: 9,
+    themeKey: 'trisal',
+    artKey: 'throuple',
+    topicTag: 'trisal',
+    headline: 'TRISAL: QUAL É A PARTE MAIS DIFÍCIL DE ACHAR?',
+    options: [
+      '1 · Conexão real com os dois',
+      '2 · Transparência nos acordos',
+      '3 · Discrição sem julgamento',
+    ],
+    promptCta: 'COMENTA 1, 2 OU 3',
+    includeBlueBadge: true,
+    caption: `Muita gente tem curiosidade sobre trisal, mas esbarra na falta de diálogo e respeito.
+
+Se você já viveu ou busca essa experiência, qual ponto mais pesa pra você?
+Comenta 1, 2 ou 3 aqui embaixo e salva para lembrar!
+
+Beta Gratuito (18+) no link clicável da bio.`,
+  },
+  {
+    templateNumber: 10,
+    themeKey: 'relacionamento_aberto',
+    artKey: 'couple',
+    topicTag: 'relacionamento aberto',
+    headline: 'RELACIONAMENTO ABERTO PRECISA DE REGRA CLARA?',
+    options: ['SIM · Acordo evita desgaste', 'DEPENDE · Cada casal combina o seu'],
+    promptCta: 'COMENTA SIM OU DEPENDE',
+    includeBlueBadge: false,
+    caption: `Cada casal funciona de um jeito — e o diálogo honesto é o que sustenta a confiança.
+
+Você acha que relacionamento aberto precisa de regras bem escritas desde o início?
+Comenta SIM ou DEPENDE e conta sua visão com respeito!
+
+TRÍA Brasil (18+ · Beta Gratuito) no link da bio.`,
+  },
+  {
+    templateNumber: 11,
+    themeKey: 'poliamor',
+    artKey: 'throuple',
+    topicTag: 'poliamor',
+    headline: 'POLIAMOR E CIÚMES: DÁ PARA CONVERSAR ABERTO?',
+    options: ['1 · Sim, conversa resolve', '2 · Difícil, mas possível', '3 · Ainda estou aprendendo'],
+    promptCta: 'COMENTA 1, 2 OU 3',
+    includeBlueBadge: false,
+    caption: `Sentir ciúme é humano. O que muda tudo é como as pessoas conversam sobre isso.
+
+Você sente que consegue falar abertamente quando algo incomoda?
+Comenta 1, 2 ou 3 e salva esse post para conversar sem pressa!
+
+O link clicável do TRÍA Brasil (18+) está na bio.`,
+  },
+  {
+    templateNumber: 12,
+    themeKey: 'seguranca_selo_azul',
+    artKey: 'singles',
+    topicTag: 'primeira vez',
+    headline: 'SELO AZUL SEM RG OU CNH: VOCÊ APROVA?',
+    options: ['SIM · Muito mais seguro', 'NÃO · Quero saber mais antes'],
+    promptCta: 'COMENTA SIM OU NÃO',
+    includeBlueBadge: true,
+    caption: `Ninguém gosta de enviar foto de documento pessoal para aplicativo.
+
+No TRÍA Brasil, o Selo Azul usa verificação facial ao vivo com prova de vida no aparelho — sem pedir RG/CNH e sem guardar sua selfie após a aprovação.
+
+Fez sentido pra você? Comenta SIM ou NÃO! Link na bio.`,
+  },
+  {
+    templateNumber: 13,
+    themeKey: 'consentimento',
+    artKey: 'couple',
+    topicTag: 'acordo do casal',
+    headline: 'CIÚMES E LIMITES: QUEM DECIDE O RITMO?',
+    options: [
+      'A · Sempre os dois juntos',
+      'B · Quem estiver mais cauteloso',
+      'C · Combinamos antes de conversar',
+    ],
+    promptCta: 'COMENTA A, B OU C',
+    includeBlueBadge: true,
+    caption: `Respeitar o limite mais cauteloso protege a relação e mantém a confiança intacta.
+
+Como vocês costumam combinar o ritmo antes de conhecer alguém novo?
+Comenta A, B ou C e compartilha esse lembrete com quem importa!
+
+TRÍA Brasil (18+ · Beta Gratuito) no link da bio.`,
+  },
+  {
+    templateNumber: 14,
+    themeKey: 'inclusao',
+    artKey: 'couple',
+    topicTag: 'casal bi',
+    headline: 'ESPAÇO ABERTO PARA CASAIS BI E MENTES LIVRES',
+    options: ['1 · Sou casal bi', '2 · Curto conversar sem rótulo', '3 · Quero conhecer com calma'],
+    promptCta: 'COMENTA 1, 2 OU 3',
+    includeBlueBadge: false,
+    caption: `Diversidade real faz parte do TRÍA Brasil desde o primeiro dia.
+
+Aqui casais H+M, M+M, H+H, solteiros, pessoas não-binárias e trisais convivem com respeito mútuo.
+Qual opção combina mais com você hoje? Comenta 1, 2 ou 3!
+
+Link clicável na bio (Beta Gratuito · 18+).`,
+  },
+  {
+    templateNumber: 15,
+    themeKey: 'inclusao',
+    artKey: 'singles',
+    topicTag: 'casal de mulheres',
+    headline: 'CASAIS DE MULHERES: O QUE VOCÊS MAIS VALORIZAM?',
+    options: ['A · Segurança verificada', 'B · Ambiente sem julgamento', 'C · Privacidade nas fotos'],
+    promptCta: 'COMENTA A, B OU C',
+    includeBlueBadge: true,
+    caption: `Espaço adulto de verdade precisa fazer todo mundo se sentir seguro para ser quem é.
+
+Para casais de mulheres e mulheres solteiras, qual filtro é prioridade absoluta?
+Comenta A, B ou C aqui embaixo!
+
+TRÍA Brasil (18+ · Beta Gratuito) no link clicável da bio.`,
+  },
+  {
+    templateNumber: 16,
+    themeKey: 'inclusao',
+    artKey: 'couple',
+    topicTag: 'casal de homens',
+    headline: 'CASAIS DE HOMENS: QUAL FILTRO AJUDA MAIS?',
+    options: ['1 · Só perfis com Selo Azul', '2 · Filtro por estado/cidade', '3 · Modo Discreto ativado'],
+    promptCta: 'COMENTA 1, 2 OU 3',
+    includeBlueBadge: true,
+    caption: `Encontrar gente real perto de você sem exposição desnecessária economiza tempo.
+
+Qual recurso do TRÍA Brasil você usaria primeiro? Comenta 1, 2 ou 3!
+Segue a página para acompanhar os avisos regionais.
+
+Link clicável na bio (Beta Gratuito · 18+).`,
+  },
+  {
+    templateNumber: 17,
+    themeKey: 'inclusao',
+    artKey: 'singles',
+    topicTag: 'não-binário',
+    headline: 'TODOS OS GÊNEROS, SEM PRECONCEITO E COM RESPEITO',
+    options: ['SIM · Ambiente inclusivo importa', 'COM CERTEZA · Quero fazer parte'],
+    promptCta: 'COMENTA QUAL CIDADE VOCÊ É',
+    includeBlueBadge: true,
+    caption: `O TRÍA Brasil foi feito para adultos 18+ de todos os gêneros, incluindo pessoas não-binárias.
+
+Sem julgamento, sem exposição de telefone ou e-mail e com regras claras de consentimento.
+Comenta só a sua cidade para sabermos onde movimentar primeiro!
+
+Link clicável na bio (Beta Gratuito).`,
+  },
+  {
+    templateNumber: 18,
+    themeKey: 'curiosidade',
+    artKey: 'couple',
+    topicTag: 'ciúmes',
+    headline: 'CIÚME É SINAL DE ALERTA OU DE CONVERSA?',
+    options: ['1 · Sinal para pausar e conversar', '2 · Depende da situação', '3 · Preferimos combinar limites'],
+    promptCta: 'COMENTA 1, 2 OU 3',
+    includeBlueBadge: false,
+    caption: `Falar sobre insegurança antes do encontro é muito mais maduro do que ignorar o incômodo.
+
+Na sua experiência, como lidar com ciúme de forma leve e saudável?
+Comenta 1, 2 ou 3 e salva esse post!
+
+TRÍA Brasil (18+ · Beta Gratuito) no link da bio.`,
+  },
+  {
+    templateNumber: 19,
     themeKey: 'sp',
     artKey: 'sp',
+    topicTag: 'São Paulo SP',
     headline: 'QUAL REGIÃO DE SÃO PAULO NÃO PODE FALTAR?',
     options: [
       '1 · Zona Sul / Paulista',
@@ -170,38 +418,40 @@ O link clicável do app (Beta Gratuito · 18+) está na bio.`,
       '4 · ABC / Campinas / Interior',
     ],
     promptCta: 'COMENTA 1, 2, 3 OU 4',
-    includeBlueBadge: false,
-    caption: `São Paulo inteira está se organizando aos poucos com foco em segurança e respeito.
+    includeBlueBadge: true,
+    caption: `São Paulo está se reunindo aos poucos no TRÍA Brasil com foco em perfis reais.
 
-De onde você acompanha a gente? Comenta 1, 2, 3 ou 4 (ou sua cidade se for de outro estado)!
-Segue a página para receber os próximos avisos regionais.
+De onde você acompanha a página? Comenta 1, 2, 3 ou 4 (ou sua cidade se for de outro estado)!
+No app já tem o filtro rápido "Só SP" e aviso discreto por região.
 
-O link clicável do Beta Gratuito está na bio.`,
+Link clicável na bio (Beta Gratuito · 18+).`,
   },
   {
-    themeKey: 'casal_solteiro',
+    templateNumber: 20,
+    themeKey: 'curiosidade',
     artKey: 'throuple',
-    headline: 'VOCÊ PREFERE CONVERSA RÁPIDA OU ALINHAR TUDO ANTES?',
-    options: ['SIM · Alinhar limites antes', 'NÃO · Prefiro decidir na hora'],
-    promptCta: 'COMENTA SIM OU NÃO',
+    topicTag: 'primeira vez',
+    headline: 'PRIMEIRA VEZ NO APP: O QUE VOCÊ CHECA PRIMEIRO?',
+    options: [
+      'A · Se tem Selo Azul',
+      'B · Se respeita privacidade',
+      'C · Se tem gente da minha cidade',
+    ],
+    promptCta: 'COMENTA A, B OU C',
     includeBlueBadge: true,
-    caption: `Quando todo mundo deixa os limites claros logo no chat, o clima fica muito mais leve e seguro.
+    caption: `Quem entra pela primeira vez num app adulto quer clareza, sigilo e gente de verdade.
 
-Você é do time que combina tudo antes de sair? Comenta SIM ou NÃO!
-Segue a página para acompanhar o TRÍA Brasil (18+).
+No TRÍA Brasil você navega por estado, ativa Modo Discreto e avalia só depois de match real.
+O que você olha primeiro? Comenta A, B ou C!
 
-Link clicável na bio (Beta Gratuito).`,
+Beta Gratuito (18+) no link clicável da bio.`,
   },
 ];
 
 const LOCAL_STORAGE_KEY = 'tria_founder_banner_agent_v1';
 
 export function getTodayDateKey(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return getLocalDateKey();
 }
 
 export function formatDatePtBr(dateKey: string): string {
@@ -211,17 +461,7 @@ export function formatDatePtBr(dateKey: string): string {
 }
 
 export function generateCanalSpNotice(newBlueByState: Record<string, number>): string {
-  const spCount = newBlueByState.SP ?? 0;
-  const totalCount = Object.values(newBlueByState).reduce((a, b) => a + b, 0);
-
-  if (spCount > 0) {
-    const plural = spCount === 1 ? 'novo perfil verificado' : 'novos perfis verificados';
-    return `TRÍA Brasil · Aviso SP: hoje entrou ${spCount} ${plural} com Selo Azul em São Paulo. Abra o app e ative o filtro "Só SP" para conferir com discrição.`;
-  }
-  if (totalCount > 0) {
-    return `TRÍA Brasil · Aviso SP: entraram ${totalCount} novos perfis com Selo Azul no Brasil hoje. Se você é de São Paulo, entre no app pelo filtro "Só SP" e ative o aviso discreto para ser avisado assim que chegarem novos perfis da sua região.`;
-  }
-  return `TRÍA Brasil · Aviso SP: estamos reunindo os primeiros perfis com Selo Azul em São Paulo. Ative o aviso discreto dentro do app (filtro "Só SP") para saber assim que entrarem novos perfis verificados.`;
+  return buildExactCanalSpDraft(newBlueByState.SP ?? 0);
 }
 
 export function loadLocalBanners(): AgentBannerRecord[] {
@@ -248,13 +488,15 @@ export function buildBannerFromTemplate(
   dateKey: string,
   newBlueByState: Record<string, number>
 ): AgentBannerRecord {
-  const tpl = BANNER_TEMPLATES[((index % BANNER_TEMPLATES.length) + BANNER_TEMPLATES.length) % BANNER_TEMPLATES.length];
+  const safeIdx = ((index % BANNER_TEMPLATES.length) + BANNER_TEMPLATES.length) % BANNER_TEMPLATES.length;
+  const tpl = BANNER_TEMPLATES[safeIdx];
   const nowIso = new Date().toISOString();
   return {
     id: `bnr_${dateKey}_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
     dateKey,
+    templateNumber: tpl.templateNumber,
     themeKey: tpl.themeKey,
-    themeLabel: THEME_LABELS[tpl.themeKey],
+    themeLabel: `${tpl.templateNumber}/20 · ${THEME_LABELS[tpl.themeKey]}`,
     artKey: tpl.artKey,
     headline: tpl.headline,
     options: [...tpl.options],
@@ -274,14 +516,119 @@ export function buildBannerFromTemplate(
   };
 }
 
+/**
+ * Picks the next official banner template:
+ * - Never repeats any of the 20 themes until all 20 have appeared.
+ * - After all 20 are used, prioritizes the themes with the highest recorded Instagram comments.
+ */
 export function pickNextTemplateIndex(existing: AgentBannerRecord[], dateKey: string): number {
-  const dateSeed = Number(dateKey.replace(/-/g, '')) || 0;
+  const usedNumbers = new Set<number>();
+  const bestCommentsByNum = new Map<number, number>();
   const lastHeadline = existing[0]?.headline;
-  let candidate = (dateSeed + existing.length) % BANNER_TEMPLATES.length;
-  if (BANNER_TEMPLATES[candidate].headline === lastHeadline) {
-    candidate = (candidate + 1) % BANNER_TEMPLATES.length;
+
+  for (const item of existing) {
+    let num = item.templateNumber;
+    if (!num) {
+      const matched = BANNER_TEMPLATES.find((t) => t.headline === item.headline);
+      num = matched?.templateNumber;
+    }
+    if (num) {
+      usedNumbers.add(num);
+      const comments = item.metrics?.comments ?? 0;
+      const prevBest = bestCommentsByNum.get(num) ?? -1;
+      if (comments > prevBest) {
+        bestCommentsByNum.set(num, comments);
+      }
+    }
   }
-  return candidate;
+
+  // First pass: pick an unused theme out of the 20
+  const unusedIndexes = BANNER_TEMPLATES
+    .map((t, idx) => ({ t, idx }))
+    .filter(({ t }) => !usedNumbers.has(t.templateNumber));
+
+  if (unusedIndexes.length > 0) {
+    const dateSeed = Number(dateKey.replace(/-/g, '')) || 0;
+    const pick = unusedIndexes[(dateSeed + existing.length) % unusedIndexes.length];
+    return pick.idx;
+  }
+
+  // After all 20 have cycled: prioritize highest comments, avoiding back-to-back repeat
+  const ranked = BANNER_TEMPLATES
+    .map((t, idx) => ({
+      idx,
+      headline: t.headline,
+      comments: bestCommentsByNum.get(t.templateNumber) ?? 0,
+    }))
+    .sort((a, b) => b.comments - a.comments);
+
+  const nonRepeating = ranked.find((r) => r.headline !== lastHeadline);
+  return (nonRepeating ?? ranked[0]).idx;
+}
+
+/**
+ * Creates an original TRÍA banner draft straight from the founder's Trend Radar tab
+ * (zero scraping, zero paid AI, strictly sent to 01's approval queue).
+ */
+export function buildCustomBannerFromTopic(
+  topic: string,
+  dateKey: string,
+  newBlueByState: Record<string, number>
+): AgentBannerRecord {
+  const cleanTopic = topic.trim();
+  const normalized = cleanTopic.toLowerCase();
+  const matchingTemplate = BANNER_TEMPLATES.find(
+    (t) => t.topicTag.toLowerCase() === normalized || t.headline.toLowerCase().includes(normalized)
+  );
+
+  let artKey: BannerArtKey = matchingTemplate?.artKey ?? 'couple';
+  if (normalized.includes('são paulo') || normalized.includes('sp')) artKey = 'sp';
+  else if (normalized.includes('trisal') || normalized.includes('poliamor') || normalized.includes('ménage')) artKey = 'throuple';
+  else if (normalized.includes('solteir') || normalized.includes('não-binário') || normalized.includes('mulheres')) artKey = 'singles';
+
+  const nowIso = new Date().toISOString();
+  const headline = `${cleanTopic.toUpperCase()}: QUAL É O PONTO MAIS IMPORTANTE?`;
+  const options = matchingTemplate?.options?.length
+    ? [...matchingTemplate.options]
+    : [
+        '1 · Respeito e consentimento claro',
+        '2 · Perfil real com Selo Azul',
+        '3 · Discrição sem print ou exposição',
+      ];
+  const promptCta = matchingTemplate?.promptCta ?? 'COMENTA 1, 2 OU 3 + SUA CIDADE';
+  const caption = matchingTemplate
+    ? `Tema escolhido hoje pelo Radar TRÍA: ${cleanTopic}.\n\n${matchingTemplate.caption}`
+    : `Tema em alta na comunidade hoje: ${cleanTopic}.
+
+Qual ponto mais pesa para você buscar conexão com tranquilidade?
+Comenta 1, 2 ou 3 aqui embaixo (sem deixar telefone nem dados pessoais).
+
+No TRÍA Brasil (18+ · Beta Gratuito), o Selo Azul dispensa RG/CNH e seu contato fica sempre oculto.
+Link clicável na bio.`;
+
+  return {
+    id: `bnr_radar_${dateKey}_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+    dateKey,
+    templateNumber: matchingTemplate?.templateNumber,
+    themeKey: 'radar',
+    themeLabel: `Radar · ${cleanTopic}`,
+    artKey,
+    headline,
+    options,
+    promptCta,
+    includeBlueBadge: true,
+    caption,
+    originalCaption: caption,
+    edited: false,
+    canalSpNotice: generateCanalSpNotice(newBlueByState),
+    status: 'aguardando',
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    approvedAt: null,
+    rejectedAt: null,
+    postedAt: null,
+    newBlueByState: { ...newBlueByState },
+  };
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -348,7 +695,6 @@ export async function renderBannerToJpgBlob(record: AgentBannerRecord): Promise<
     throw new Error('Não foi possível gerar a imagem neste navegador.');
   }
 
-  // Wait for custom fonts if already loaded
   if (document.fonts?.ready) {
     try {
       await document.fonts.ready;
@@ -357,11 +703,9 @@ export async function renderBannerToJpgBlob(record: AgentBannerRecord): Promise<
     }
   }
 
-  // Background base
   ctx.fillStyle = '#090A0D';
   ctx.fillRect(0, 0, width, height);
 
-  // Draw base editorial art with cover crop
   const artSrc = BANNER_ART_MAP[record.artKey] || BANNER_ART_MAP.sp;
   try {
     const img = await loadImage(artSrc);
@@ -372,7 +716,6 @@ export async function renderBannerToJpgBlob(record: AgentBannerRecord): Promise<
     const offsetY = (height - drawH) * 0.25;
     ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
   } catch {
-    // Fallback moody gradient if image fails to load
     const fallbackGrad = ctx.createLinearGradient(0, 0, width, height);
     fallbackGrad.addColorStop(0, '#2B1142');
     fallbackGrad.addColorStop(0.5, '#090A0D');
@@ -381,7 +724,6 @@ export async function renderBannerToJpgBlob(record: AgentBannerRecord): Promise<
     ctx.fillRect(0, 0, width, height);
   }
 
-  // Atmospheric neon purple / pink / red glow washes
   const topScrim = ctx.createLinearGradient(0, 0, 0, 320);
   topScrim.addColorStop(0, 'rgba(9, 10, 13, 0.88)');
   topScrim.addColorStop(1, 'rgba(9, 10, 13, 0)');
@@ -400,7 +742,6 @@ export async function renderBannerToJpgBlob(record: AgentBannerRecord): Promise<
   ctx.fillStyle = pinkGlow;
   ctx.fillRect(0, 0, width, height);
 
-  // Heavy lower readability scrim
   const bottomScrim = ctx.createLinearGradient(0, 500, 0, height);
   bottomScrim.addColorStop(0, 'rgba(9, 10, 13, 0)');
   bottomScrim.addColorStop(0.32, 'rgba(9, 10, 13, 0.72)');
@@ -409,7 +750,6 @@ export async function renderBannerToJpgBlob(record: AgentBannerRecord): Promise<
   ctx.fillStyle = bottomScrim;
   ctx.fillRect(0, 500, width, height - 500);
 
-  // Subtle neon accent border frame
   const frameGrad = ctx.createLinearGradient(0, 0, width, height);
   frameGrad.addColorStop(0, 'rgba(192, 132, 252, 0.55)');
   frameGrad.addColorStop(0.5, 'rgba(236, 72, 153, 0.45)');
@@ -418,7 +758,6 @@ export async function renderBannerToJpgBlob(record: AgentBannerRecord): Promise<
   ctx.lineWidth = 8;
   ctx.strokeRect(24, 24, width - 48, height - 48);
 
-  // Top Brand Mark
   ctx.fillStyle = '#FFFFFF';
   ctx.font = '800 44px "Plus Jakarta Sans", "DM Sans", sans-serif';
   ctx.textBaseline = 'top';
@@ -428,19 +767,16 @@ export async function renderBannerToJpgBlob(record: AgentBannerRecord): Promise<
   ctx.font = '700 30px "DM Sans", sans-serif';
   ctx.fillText('BRASIL · 18+', 72 + triaWidth, 79);
 
-  // Top right theme label
   ctx.textAlign = 'right';
   ctx.fillStyle = 'rgba(244, 244, 245, 0.82)';
-  ctx.font = '600 24px "DM Sans", sans-serif';
-  ctx.fillText(record.themeLabel.toUpperCase(), width - 72, 82);
+  ctx.font = '600 22px "DM Sans", sans-serif';
+  ctx.fillText(record.themeLabel.toUpperCase().slice(0, 28), width - 72, 83);
   ctx.textAlign = 'left';
 
-  // Calculate layout bottom-up so nothing ever clips or overlaps
   const sidePad = 76;
   const maxTextW = width - sidePad * 2;
   const footerY = height - 92;
 
-  // Draw Footer divider & text
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -461,7 +797,6 @@ export async function renderBannerToJpgBlob(record: AgentBannerRecord): Promise<
     ctx.textAlign = 'left';
   }
 
-  // Prompt CTA Pill
   const ctaHeight = 68;
   const ctaY = footerY - 56 - ctaHeight;
   const ctaGrad = ctx.createLinearGradient(sidePad, ctaY, width - sidePad, ctaY);
@@ -479,7 +814,6 @@ export async function renderBannerToJpgBlob(record: AgentBannerRecord): Promise<
   ctx.fillText(record.promptCta, width / 2, ctaY + ctaHeight / 2 + 1);
   ctx.textAlign = 'left';
 
-  // Options rows (clean dark translucent cards)
   const opts = record.options.slice(0, 4);
   const optH = opts.length <= 2 ? 70 : 60;
   const optGap = 14;
@@ -501,10 +835,9 @@ export async function renderBannerToJpgBlob(record: AgentBannerRecord): Promise<
     optY += optH + optGap;
   }
 
-  // Headline above options
-  ctx.font = '800 58px "Plus Jakarta Sans", "DM Sans", sans-serif';
+  ctx.font = '800 56px "Plus Jakarta Sans", "DM Sans", sans-serif';
   const lines = wrapCanvasText(ctx, record.headline, maxTextW);
-  const lineH = 68;
+  const lineH = 66;
   const totalHeadlineH = lines.length * lineH;
   const headlineStartY = ctaY - 30 - totalOptsH - 30 - totalHeadlineH;
 

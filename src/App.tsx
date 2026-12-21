@@ -37,6 +37,7 @@ import {
   fetchMyProfileByAuthUserId,
   fetchProfilesFromSupabase,
   fetchReviewsFromSupabase,
+  insertAgentAuditLog,
   isFounderEmail,
   isSupabaseConfigured,
   recordBlockInSupabase,
@@ -47,6 +48,14 @@ import {
   supabase,
   upsertProfileToSupabase,
 } from './lib/supabase';
+import {
+  appendAgentAuditLog,
+  canShowRegionalAlertToday,
+  detectContactAttemptInChat,
+  hasSeenBlueWelcome,
+  markBlueWelcomeSeen,
+  markRegionalAlertShownToday,
+} from './lib/triaRulesAgent';
 import {
   AppTab,
   DiscoveryFilters,
@@ -211,15 +220,30 @@ export default function App() {
     if (fresh) {
       setSession((prev) => {
         if (prev && !prev.verifiedSelfie && fresh.verifiedSelfie) {
-          setExampleNotice('Verificação aprovada! Seu selo azul está ativo.');
-          window.setTimeout(() => setExampleNotice(null), 4000);
+          const alreadyWelcomed = hasSeenBlueWelcome(fresh.id);
+          if (!alreadyWelcomed) {
+            markBlueWelcomeSeen(fresh.id);
+            const welcomeEntry = {
+              kind: 'welcome' as const,
+              action: 'Boas-vindas Selo Azul',
+              details: `Mensagem automática de boas-vindas exibida após aprovação em ${fresh.state}.`,
+            };
+            appendAgentAuditLog(welcomeEntry);
+            void insertAgentAuditLog(welcomeEntry);
+          }
+          setExampleNotice(
+            alreadyWelcomed
+              ? 'Verificação aprovada! Seu selo azul está ativo.'
+              : `Bem-vindo(a) ao TRÍA com Selo Azul! Dica: use o filtro rápido "Só SP" ou Filtros para escolher seu estado, cidade e raio.`
+          );
+          window.setTimeout(() => setExampleNotice(null), 5500);
           void showSystemNotification({
             title: 'TRÍA · Selo azul aprovado!',
-            body: 'Sua verificação facial foi aprovada pela equipe.',
+            body: 'Dica: use o filtro por estado ou cidade na Descoberta para ver perfis verificados da sua região.',
             discreetTitle: 'TRÍA',
             discreetBody: 'Sua conta recebeu uma atualização importante.',
             tag: 'tria-verified',
-            onClick: () => setActiveTab('profile'),
+            onClick: () => setActiveTab('discover'),
           });
         }
         return fresh;
@@ -472,6 +496,43 @@ export default function App() {
     deckProfiles.length > 0 || !showExamplePreview ? reviews : [EXAMPLE_REVIEW];
   const hasRealProfiles = enrichedProfiles.some((p) => !session || p.id !== session.id);
 
+  // Discreet in-app regional alert (strictly capped at 1x per day per member)
+  useEffect(() => {
+    if (!session || !session.notifyRegionalNew) return;
+    if (!canShowRegionalAlertToday(session.id)) return;
+
+    const regionalVerifiedCount = enrichedProfiles.filter(
+      (p) =>
+        p.id !== session.id &&
+        !blockedIds.includes(p.id) &&
+        p.verifiedSelfie &&
+        p.state.toUpperCase() === session.state.toUpperCase()
+    ).length;
+
+    if (regionalVerifiedCount <= 0) return;
+
+    markRegionalAlertShownToday(session.id);
+    const noun =
+      regionalVerifiedCount === 1
+        ? '1 perfil verificado'
+        : `${regionalVerifiedCount} perfis verificados`;
+    setExampleNotice(
+      `Há ${noun} em ${session.state} no TRÍA. Toque em Só ${session.state} na Descoberta para conferir.`
+    );
+    window.setTimeout(() => setExampleNotice(null), 5000);
+    void showSystemNotification({
+      title: `TRÍA · Novos perfis em ${session.state}`,
+      body: `Há ${noun} disponíveis na sua região.`,
+      discreetTitle: 'TRÍA',
+      discreetBody: 'Há novidades discretas na sua região.',
+      tag: 'tria-regional-daily',
+      onClick: () => {
+        setFilters((prev) => ({ ...prev, state: session.state.toUpperCase() }));
+        setActiveTab('discover');
+      },
+    });
+  }, [session?.id, session?.notifyRegionalNew, session?.state, enrichedProfiles, blockedIds]);
+
   const unreadMatchesCount = useMemo(
     () => matches.reduce((sum, m) => sum + m.unreadCount, 0),
     [matches]
@@ -657,6 +718,23 @@ export default function App() {
     );
     if (isSupabaseConfigured && session) {
       void sendMessageInSupabase(session.id, profileId, text);
+    }
+
+    // Rule-based audit flag for contact sharing (non-blocking, raw number never stored)
+    const contactCheck = detectContactAttemptInChat(text);
+    if (contactCheck.flagged) {
+      const alertEntry = {
+        kind: 'alert' as const,
+        action:
+          contactCheck.kind === 'whatsapp'
+            ? 'Menção a WhatsApp no chat'
+            : 'Possível telefone no chat',
+        details: 'Sinalizado por regra automática (número oculto). Revisar no painel — sem banimento automático.',
+      };
+      appendAgentAuditLog(alertEntry);
+      if (isFounder) {
+        void insertAgentAuditLog(alertEntry);
+      }
     }
 
     window.setTimeout(() => {
@@ -1055,16 +1133,31 @@ export default function App() {
                 : prev
             );
             if (result.autoApproved) {
+              const alreadyWelcomed = hasSeenBlueWelcome(session.id);
+              if (!alreadyWelcomed) {
+                markBlueWelcomeSeen(session.id);
+                const welcomeEntry = {
+                  kind: 'welcome' as const,
+                  action: 'Boas-vindas Selo Azul',
+                  details: `Auto-aprovação concluída (${result.faceMatchScore ?? 0}%). Mensagem de boas-vindas com filtro exibida.`,
+                };
+                appendAgentAuditLog(welcomeEntry);
+                if (isFounder) {
+                  void insertAgentAuditLog(welcomeEntry);
+                }
+              }
               void showSystemNotification({
                 title: 'TRÍA · Selo azul ativado!',
-                body: 'Identidade confirmada automaticamente. Sua selfie não ficou armazenada.',
+                body: 'Identidade confirmada automaticamente. Use o filtro por cidade ou estado para começar.',
                 discreetTitle: 'TRÍA',
                 discreetBody: 'Sua verificação foi concluída.',
                 tag: 'tria-verified',
-                onClick: () => setActiveTab('profile'),
+                onClick: () => setActiveTab('discover'),
               });
               setExampleNotice(
-                `Selo azul ativado (${result.faceMatchScore}% de compatibilidade)! Sua selfie não ficou salva.`
+                alreadyWelcomed
+                  ? `Selo azul ativado (${result.faceMatchScore}% de compatibilidade)! Sua selfie não ficou salva.`
+                  : `Selo azul ativado (${result.faceMatchScore}% de compatibilidade)! Dica: use o filtro "Só SP" ou Filtros para achar perfis da sua cidade/estado.`
               );
             } else {
               setExampleNotice(

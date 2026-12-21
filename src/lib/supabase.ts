@@ -22,7 +22,8 @@ import {
   UserRole,
   UserSession,
 } from '../types';
-import type { AgentBannerRecord } from './bannerAgent';
+import type { AgentBannerRecord, BannerMetrics } from './bannerAgent';
+import type { AgentAuditEntry } from './triaRulesAgent';
 
 export const FOUNDER_EMAIL = 'rosspowdark@gmail.com';
 
@@ -1030,31 +1031,49 @@ export async function fetchFounderBanners(): Promise<{
 
     if (error || !data) return { ok: false, items: null };
 
-    const items: AgentBannerRecord[] = data.map((row) => ({
-      id: String(row.id),
-      dateKey: String(row.date_key),
-      themeKey: row.theme_key,
-      themeLabel: String(row.theme_label),
-      artKey: row.art_key,
-      headline: String(row.headline),
-      options: Array.isArray(row.options) ? row.options.map(String) : [],
-      promptCta: String(row.prompt_cta),
-      includeBlueBadge: Boolean(row.include_blue_badge),
-      caption: String(row.caption),
-      originalCaption: String(row.original_caption),
-      edited: Boolean(row.edited),
-      canalSpNotice: String(row.canal_sp_notice ?? ''),
-      status: row.status,
-      newBlueByState:
-        row.new_blue_by_state && typeof row.new_blue_by_state === 'object'
-          ? (row.new_blue_by_state as Record<string, number>)
-          : {},
-      approvedAt: row.approved_at ? String(row.approved_at) : null,
-      rejectedAt: row.rejected_at ? String(row.rejected_at) : null,
-      postedAt: row.posted_at ? String(row.posted_at) : null,
-      createdAt: String(row.created_at),
-      updatedAt: String(row.updated_at),
-    }));
+    const items: AgentBannerRecord[] = data.map((row) => {
+      const rawMetrics = row.metrics;
+      const metrics: BannerMetrics | undefined =
+        rawMetrics && typeof rawMetrics === 'object'
+          ? {
+              comments: Number((rawMetrics as Record<string, unknown>).comments ?? 0),
+              saves: Number((rawMetrics as Record<string, unknown>).saves ?? 0),
+              clicks: Number((rawMetrics as Record<string, unknown>).clicks ?? 0),
+              updatedAt: String((rawMetrics as Record<string, unknown>).updatedAt ?? row.updated_at),
+            }
+          : undefined;
+
+      return {
+        id: String(row.id),
+        dateKey: String(row.date_key),
+        templateNumber:
+          row.template_number !== null && row.template_number !== undefined
+            ? Number(row.template_number)
+            : undefined,
+        themeKey: row.theme_key,
+        themeLabel: String(row.theme_label),
+        artKey: row.art_key,
+        headline: String(row.headline),
+        options: Array.isArray(row.options) ? row.options.map(String) : [],
+        promptCta: String(row.prompt_cta),
+        includeBlueBadge: Boolean(row.include_blue_badge),
+        caption: String(row.caption),
+        originalCaption: String(row.original_caption),
+        edited: Boolean(row.edited),
+        canalSpNotice: String(row.canal_sp_notice ?? ''),
+        status: row.status,
+        newBlueByState:
+          row.new_blue_by_state && typeof row.new_blue_by_state === 'object'
+            ? (row.new_blue_by_state as Record<string, number>)
+            : {},
+        metrics,
+        approvedAt: row.approved_at ? String(row.approved_at) : null,
+        rejectedAt: row.rejected_at ? String(row.rejected_at) : null,
+        postedAt: row.posted_at ? String(row.posted_at) : null,
+        createdAt: String(row.created_at),
+        updatedAt: String(row.updated_at),
+      };
+    });
 
     return { ok: true, items };
   } catch {
@@ -1066,28 +1085,84 @@ export async function upsertFounderBanner(
   record: AgentBannerRecord
 ): Promise<{ ok: boolean }> {
   if (!supabase) return { ok: false };
+  const basePayload = {
+    id: record.id,
+    date_key: record.dateKey,
+    theme_key: record.themeKey,
+    theme_label: record.themeLabel,
+    art_key: record.artKey,
+    headline: record.headline,
+    options: record.options,
+    prompt_cta: record.promptCta,
+    include_blue_badge: record.includeBlueBadge,
+    caption: record.caption,
+    original_caption: record.originalCaption,
+    edited: record.edited,
+    canal_sp_notice: record.canalSpNotice,
+    status: record.status,
+    new_blue_by_state: record.newBlueByState,
+    approved_at: record.approvedAt ?? null,
+    rejected_at: record.rejectedAt ?? null,
+    posted_at: record.postedAt ?? null,
+    created_at: record.createdAt,
+    updated_at: record.updatedAt,
+  };
+
   try {
-    const { error } = await supabase.from('founder_banners').upsert({
-      id: record.id,
-      date_key: record.dateKey,
-      theme_key: record.themeKey,
-      theme_label: record.themeLabel,
-      art_key: record.artKey,
-      headline: record.headline,
-      options: record.options,
-      prompt_cta: record.promptCta,
-      include_blue_badge: record.includeBlueBadge,
-      caption: record.caption,
-      original_caption: record.originalCaption,
-      edited: record.edited,
-      canal_sp_notice: record.canalSpNotice,
-      status: record.status,
-      new_blue_by_state: record.newBlueByState,
-      approved_at: record.approvedAt ?? null,
-      rejected_at: record.rejectedAt ?? null,
-      posted_at: record.postedAt ?? null,
-      created_at: record.createdAt,
-      updated_at: record.updatedAt,
+    const extendedPayload = {
+      ...basePayload,
+      template_number: record.templateNumber ?? null,
+      metrics: record.metrics ?? null,
+    };
+    const { error } = await supabase.from('founder_banners').upsert(extendedPayload);
+    if (!error) return { ok: true };
+
+    // Fallback gracefully if Aba 16 SQL (template_number / metrics) has not been executed yet
+    const { error: fallbackError } = await supabase.from('founder_banners').upsert(basePayload);
+    return { ok: !fallbackError };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export async function fetchAgentAuditLog(): Promise<{
+  ok: boolean;
+  items: AgentAuditEntry[] | null;
+}> {
+  if (!supabase) return { ok: false, items: null };
+  try {
+    const { data, error } = await supabase
+      .from('agent_audit_log')
+      .select('id, created_at, kind, action, details')
+      .order('created_at', { ascending: false })
+      .limit(80);
+    if (error || !data) return { ok: false, items: null };
+    return {
+      ok: true,
+      items: data.map((row) => ({
+        id: String(row.id),
+        at: String(row.created_at),
+        kind: (row.kind as AgentAuditEntry['kind']) ?? 'banner',
+        action: String(row.action),
+        details: String(row.details ?? ''),
+      })),
+    };
+  } catch {
+    return { ok: false, items: null };
+  }
+}
+
+export async function insertAgentAuditLog(
+  entry: Omit<AgentAuditEntry, 'id' | 'at'>
+): Promise<{ ok: boolean }> {
+  if (!supabase) return { ok: false };
+  try {
+    const { error } = await supabase.from('agent_audit_log').insert({
+      id: `aud_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      kind: entry.kind,
+      action: entry.action,
+      details: entry.details.slice(0, 400),
+      created_at: new Date().toISOString(),
     });
     return { ok: !error };
   } catch {

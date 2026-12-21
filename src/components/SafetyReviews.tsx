@@ -153,8 +153,7 @@ export const SafetyReviews: React.FC<SafetyReviewsProps> = ({
 
             {reviewableProfiles.length === 0 ? (
               <div className="p-5 rounded-xl bg-[#090A0D] border border-white/[0.08] text-sm text-zinc-300 leading-relaxed">
-                Você ainda não tem matches para avaliar. Quando der match e conversar, a avaliação
-                aparece aqui.
+                Você ainda não tem matches para avaliar.
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4">

@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
+  BarChart3,
   Check,
   CheckCircle2,
   Copy,
   Download,
   Edit3,
+  History,
   Loader2,
   Megaphone,
   RefreshCw,
@@ -26,7 +29,18 @@ import {
   renderBannerToJpgBlob,
   saveLocalBanners,
 } from '../lib/bannerAgent';
-import { fetchFounderBanners, upsertFounderBanner } from '../lib/supabase';
+import {
+  fetchAgentAuditLog,
+  fetchFounderBanners,
+  insertAgentAuditLog,
+  upsertFounderBanner,
+} from '../lib/supabase';
+import {
+  AgentAuditEntry,
+  appendAgentAuditLog,
+  FounderRuleAlert,
+  loadAgentAuditLog,
+} from '../lib/triaRulesAgent';
 import { AdminProfileRow } from '../types';
 
 interface BannerAgentPanelProps {
@@ -34,6 +48,9 @@ interface BannerAgentPanelProps {
   profiles: AdminProfileRow[];
   pendingSelfiesCount?: number;
   openSecurityCount?: number;
+  ruleAlerts?: FounderRuleAlert[];
+  externalSelectedBannerId?: string | null;
+  refreshToken?: number;
 }
 
 const STATUS_LABEL: Record<BannerStatus, string> = {
@@ -49,6 +66,37 @@ const STATUS_COLOR: Record<BannerStatus, string> = {
   rejeitado: 'text-[#FF6961]',
   postado: 'text-[#38BDF8]',
 };
+
+const ALERT_LABEL: Record<FounderRuleAlert['kind'], string> = {
+  report: 'Denúncia',
+  chat_contact: 'Contato no chat',
+  suspicious: 'Perfil suspeito',
+};
+
+const ALERT_COLOR: Record<FounderRuleAlert['kind'], string> = {
+  report: 'text-[#FF6961]',
+  chat_contact: 'text-amber-300',
+  suspicious: 'text-fuchsia-300',
+};
+
+const AUDIT_KIND_LABEL: Record<AgentAuditEntry['kind'], string> = {
+  count: 'Contagem',
+  banner: 'Banner',
+  alert: 'Alerta',
+  welcome: 'Boas-vindas',
+  radar: 'Radar',
+};
+
+function formatShortTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 
 function computeTodayBlueByState(profiles: AdminProfileRow[], todayKey: string): Record<string, number> {
   const counts: Record<string, number> = {};
@@ -73,6 +121,9 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
   profiles,
   pendingSelfiesCount = 0,
   openSecurityCount = 0,
+  ruleAlerts = [],
+  externalSelectedBannerId = null,
+  refreshToken = 0,
 }) => {
   const todayKey = useMemo(() => getTodayDateKey(), []);
   const todayBlueByState = useMemo(
@@ -85,12 +136,16 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
   );
 
   const [banners, setBanners] = useState<AgentBannerRecord[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [auditEntries, setAuditEntries] = useState<AgentAuditEntry[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(externalSelectedBannerId);
   const [loading, setLoading] = useState(true);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [editingCaption, setEditingCaption] = useState(false);
   const [captionDraft, setCaptionDraft] = useState('');
+  const [metricsComments, setMetricsComments] = useState('0');
+  const [metricsSaves, setMetricsSaves] = useState('0');
+  const [metricsClicks, setMetricsClicks] = useState('0');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -102,13 +157,19 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
     window.setTimeout(() => setNotice(null), 3200);
   };
 
+  const logAudit = useCallback((entry: Omit<AgentAuditEntry, 'id' | 'at'>) => {
+    const updated = appendAgentAuditLog(entry);
+    setAuditEntries(updated);
+    void insertAgentAuditLog(entry);
+  }, []);
+
   const persistBanner = useCallback(async (record: AgentBannerRecord, all: AgentBannerRecord[]) => {
     saveLocalBanners(all);
     const { ok } = await upsertFounderBanner(record);
     if (ok) setDbSynced(true);
   }, []);
 
-  // Load queue & auto-create today's waiting banner if none exists yet
+  // Load banners, audit log, and auto-create today's waiting banner if none exists yet
   useEffect(() => {
     if (!isFounder) return;
     let active = true;
@@ -116,7 +177,11 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
     const init = async () => {
       setLoading(true);
       const local = loadLocalBanners();
-      const remote = await fetchFounderBanners();
+      const localAudit = loadAgentAuditLog();
+      const [remote, remoteAudit] = await Promise.all([
+        fetchFounderBanners(),
+        fetchAgentAuditLog(),
+      ]);
       if (!active) return;
 
       let merged: AgentBannerRecord[] = local;
@@ -132,6 +197,19 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
         );
       }
 
+      let mergedAudit: AgentAuditEntry[] = localAudit;
+      if (remoteAudit.ok && remoteAudit.items) {
+        const aMap = new Map<string, AgentAuditEntry>();
+        for (const item of remoteAudit.items) aMap.set(item.id, item);
+        for (const item of localAudit) {
+          if (!aMap.has(item.id)) aMap.set(item.id, item);
+        }
+        mergedAudit = Array.from(aMap.values())
+          .sort((a, b) => b.at.localeCompare(a.at))
+          .slice(0, 80);
+      }
+      setAuditEntries(mergedAudit);
+
       const hasToday = merged.some((b) => b.dateKey === todayKey);
       if (!hasToday) {
         const nextIdx = pickNextTemplateIndex(merged, todayKey);
@@ -141,10 +219,16 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
         void upsertFounderBanner(fresh).then((r) => {
           if (active && r.ok) setDbSynced(true);
         });
+        const spCount = todayBlueByState.SP ?? 0;
+        logAudit({
+          kind: 'count',
+          action: 'Contagem diária e rascunho SP',
+          details: `01 contou ${todayBlueTotal} novo(s) Selo Azul hoje (${spCount} em SP) e preparou o tema "${fresh.themeLabel}".`,
+        });
       }
 
       setBanners(merged);
-      setSelectedId((prev) => prev || merged[0]?.id || null);
+      setSelectedId((prev) => externalSelectedBannerId || prev || merged[0]?.id || null);
       setLoading(false);
     };
 
@@ -152,16 +236,22 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
     return () => {
       active = false;
     };
-    // Intentionally run once per founder load/day so edits aren't overwritten
+    // Intentionally re-run when refreshToken changes (e.g., banner sent from Trend Radar)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isFounder, todayKey]);
+  }, [isFounder, todayKey, refreshToken]);
+
+  useEffect(() => {
+    if (externalSelectedBannerId) {
+      setSelectedId(externalSelectedBannerId);
+    }
+  }, [externalSelectedBannerId]);
 
   const activeBanner = useMemo(
     () => banners.find((b) => b.id === selectedId) || banners[0] || null,
     [banners, selectedId]
   );
 
-  // Sync preview JPG URL whenever active banner changes
+  // Sync caption & manual performance inputs when active banner changes
   useEffect(() => {
     if (!activeBanner) {
       setPreviewUrl(null);
@@ -172,6 +262,9 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
     setPreviewLoading(true);
     setEditingCaption(false);
     setCaptionDraft(activeBanner.caption);
+    setMetricsComments(String(activeBanner.metrics?.comments ?? 0));
+    setMetricsSaves(String(activeBanner.metrics?.saves ?? 0));
+    setMetricsClicks(String(activeBanner.metrics?.clicks ?? 0));
 
     void renderBannerToJpgBlob(activeBanner)
       .then((blob) => {
@@ -201,16 +294,28 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
     postado: banners.filter((b) => b.status === 'postado').length,
   };
 
-  const updateActive = (updater: (b: AgentBannerRecord) => AgentBannerRecord, msg: string) => {
+  const uniqueThemesUsed = new Set(
+    banners.map((b) => b.templateNumber).filter((n): n is number => typeof n === 'number')
+  ).size;
+
+  const updateActive = (
+    updater: (b: AgentBannerRecord) => AgentBannerRecord,
+    msg: string,
+    auditMeta?: { action: string; details: string }
+  ) => {
     if (!activeBanner) return;
     const updated = updater(activeBanner);
     const nextList = banners.map((b) => (b.id === updated.id ? updated : b));
     setBanners(nextList);
     void persistBanner(updated, nextList);
+    if (auditMeta) {
+      logAudit({ kind: 'banner', ...auditMeta });
+    }
     flash(msg);
   };
 
   const handleApprove = () => {
+    if (!activeBanner) return;
     updateActive(
       (b) => ({
         ...b,
@@ -220,11 +325,16 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
         newBlueByState: { ...todayBlueByState },
         canalSpNotice: generateCanalSpNotice(todayBlueByState),
       }),
-      'Banner aprovado! Baixe o JPG e copie a legenda para postar manualmente.'
+      'Banner aprovado! Baixe o JPG e copie a legenda para postar manualmente.',
+      {
+        action: 'Banner aprovado',
+        details: `${activeBanner.themeLabel} aprovado para postagem manual.`,
+      }
     );
   };
 
   const handleReject = () => {
+    if (!activeBanner) return;
     updateActive(
       (b) => ({
         ...b,
@@ -232,11 +342,16 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
         rejectedAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       }),
-      'Banner rejeitado e salvo no histórico.'
+      'Banner rejeitado e salvo no histórico.',
+      {
+        action: 'Banner rejeitado',
+        details: `${activeBanner.themeLabel} marcado como rejeitado.`,
+      }
     );
   };
 
   const handleMarkPosted = () => {
+    if (!activeBanner) return;
     updateActive(
       (b) => ({
         ...b,
@@ -244,13 +359,17 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
         postedAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       }),
-      'Registrado como postado manualmente.'
+      'Registrado como postado manualmente.',
+      {
+        action: 'Banner postado',
+        details: `${activeBanner.themeLabel} registrado como postado manualmente.`,
+      }
     );
   };
 
   const handleSaveCaption = () => {
     const clean = captionDraft.trim();
-    if (!clean) return;
+    if (!clean || !activeBanner) return;
     updateActive(
       (b) => ({
         ...b,
@@ -258,9 +377,37 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
         edited: clean !== b.originalCaption,
         updatedAt: new Date().toISOString(),
       }),
-      'Legenda atualizada e salva.'
+      'Legenda atualizada e salva.',
+      {
+        action: 'Legenda editada',
+        details: `Legenda de "${activeBanner.themeLabel}" ajustada pelo fundador.`,
+      }
     );
     setEditingCaption(false);
+  };
+
+  const handleSaveMetrics = () => {
+    if (!activeBanner) return;
+    const comments = Math.max(0, Math.floor(Number(metricsComments) || 0));
+    const saves = Math.max(0, Math.floor(Number(metricsSaves) || 0));
+    const clicks = Math.max(0, Math.floor(Number(metricsClicks) || 0));
+    updateActive(
+      (b) => ({
+        ...b,
+        updatedAt: new Date().toISOString(),
+        metrics: {
+          comments,
+          saves,
+          clicks,
+          updatedAt: new Date().toISOString(),
+        },
+      }),
+      'Resultados salvos! Após completar os 20 temas, 01 prioriza os com mais comentários.',
+      {
+        action: 'Resultados do post salvos',
+        details: `${activeBanner.themeLabel}: ${comments} comentários, ${saves} salvamentos, ${clicks} cliques.`,
+      }
+    );
   };
 
   const handleRequestAnother = () => {
@@ -270,6 +417,11 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
     setBanners(nextList);
     setSelectedId(fresh.id);
     void persistBanner(fresh, nextList);
+    logAudit({
+      kind: 'banner',
+      action: 'Novo banner solicitado',
+      details: `Gerado "${fresh.themeLabel}" sem repetir os últimos 20 temas.`,
+    });
     flash('Novo banner gerado para sua aprovação.');
   };
 
@@ -346,11 +498,9 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
             flash('Legenda continua copiada. Pode tentar enviar novamente quando quiser.');
             return;
           }
-          // Fall through to safe download fallback
         }
       }
 
-      // Desktop / unsupported browser fallback: download JPG + keep caption copied
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -401,16 +551,18 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
                 </span>
               </div>
               <p className="text-xs text-zinc-300 leading-relaxed">
-                Oi, fundador! Separei o banner de hoje e só faço qualquer coisa com o seu OK — nunca
-                posto sozinho.
+                Oi, fundador! Separei o banner de hoje (ciclo de 20 temas sem repetir) e só faço
+                qualquer coisa com o seu OK — nunca posto nem bano sozinho.
                 {dbSynced
                   ? ' Histórico sincronizado na nuvem.'
                   : ' Backup local ativo neste aparelho.'}
               </p>
               <p className="text-[11px] text-zinc-400 leading-relaxed">
-                Resumo real do app: <strong className="text-white">{pendingSelfiesCount}</strong>{' '}
-                selfie(s) em análise · <strong className="text-white">{openSecurityCount}</strong>{' '}
-                alerta(s) de segurança aberto(s)
+                Resumo real: <strong className="text-white">{pendingSelfiesCount}</strong>{' '}
+                selfie(s) pendente(s) · <strong className="text-white">{openSecurityCount}</strong>{' '}
+                evento(s) de segurança · <strong className="text-white">{ruleAlerts.length}</strong>{' '}
+                alerta(s) do 01 · Ciclo:{' '}
+                <strong className="text-[#38BDF8] font-mono-num">{uniqueThemesUsed}/20</strong>
               </p>
             </div>
           </div>
@@ -483,7 +635,7 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
             </p>
           </div>
 
-          {/* Right: Metadata, Caption Editor, Canal SP Notice, Actions */}
+          {/* Right: Metadata, Caption Editor, Canal SP Notice, Metrics, Actions */}
           <div className="lg:col-span-7 space-y-5">
             <div className="space-y-1.5 border-b border-white/[0.07] pb-4">
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-zinc-400">
@@ -585,12 +737,12 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
               )}
             </div>
 
-            {/* Canal SP Generated Notice */}
+            {/* Canal SP Exact Draft */}
             <div className="space-y-2 p-4 rounded-xl bg-[#090A0D] border border-white/[0.07]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
                   <Megaphone className="w-3.5 h-3.5 text-[#FF453A]" />
-                  <span>Aviso do Canal SP (número oculto · dados reais)</span>
+                  <span>Aviso do Canal do WhatsApp SP (número oculto · rascunho)</span>
                 </span>
                 <button
                   type="button"
@@ -616,9 +768,63 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
                   )}
                 </button>
               </div>
-              <p className="text-xs text-zinc-400 leading-relaxed">
+              <p className="text-xs text-zinc-300 leading-relaxed">
                 {generateCanalSpNotice(todayBlueByState)}
               </p>
+            </div>
+
+            {/* Manual Post Performance (Zero-budget learning loop) */}
+            <div className="p-4 rounded-xl bg-[#090A0D] border border-white/[0.07] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
+                  <BarChart3 className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Desempenho deste post (manual · alimenta o Radar e o 01)</span>
+                </span>
+                <span className="text-[11px] text-zinc-500">
+                  Após 20 temas, 01 prioriza os com mais comentários
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2.5">
+                <label className="space-y-1">
+                  <span className="text-[11px] text-zinc-400">Comentários</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={metricsComments}
+                    onChange={(e) => setMetricsComments(e.target.value)}
+                    className="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-[#12141A] border border-white/10 focus:border-[#38BDF8] font-mono-num text-xs text-white focus:outline-none"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[11px] text-zinc-400">Salvamentos</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={metricsSaves}
+                    onChange={(e) => setMetricsSaves(e.target.value)}
+                    className="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-[#12141A] border border-white/10 focus:border-[#38BDF8] font-mono-num text-xs text-white focus:outline-none"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[11px] text-zinc-400">Cliques</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={metricsClicks}
+                    onChange={(e) => setMetricsClicks(e.target.value)}
+                    className="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-[#12141A] border border-white/10 focus:border-[#38BDF8] font-mono-num text-xs text-white focus:outline-none"
+                  />
+                </label>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleSaveMetrics}
+                  className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-[#181B23] hover:bg-[#232836] border border-emerald-400/30 text-emerald-300 text-xs font-semibold cursor-pointer"
+                >
+                  Salvar números
+                </button>
+              </div>
             </div>
 
             {/* Primary Approval Actions */}
@@ -700,6 +906,74 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
         </div>
       )}
 
+      {/* Alerts & Audit Row (Rule-based, Founder-only) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="p-5 sm:p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-display text-sm font-bold text-white flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-300" />
+              <span>Alertas do 01 ({ruleAlerts.length})</span>
+            </h3>
+            <span className="text-[11px] text-zinc-500">Só alerta · nunca bane sozinho</span>
+          </div>
+
+          {ruleAlerts.length === 0 ? (
+            <p className="text-xs text-zinc-400">
+              Nenhuma denúncia, tentativa de passar WhatsApp/telefone no chat ou padrão suspeito
+              encontrado nas últimas interações.
+            </p>
+          ) : (
+            <div className="divide-y divide-white/[0.06] max-h-[300px] overflow-y-auto pr-1">
+              {ruleAlerts.map((al) => (
+                <div key={al.id} className="py-3 space-y-1 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className={`font-semibold ${ALERT_COLOR[al.kind]}`}>
+                      {ALERT_LABEL[al.kind]} · {al.title}
+                    </span>
+                    <span className="font-mono-num text-[11px] text-zinc-500">
+                      {formatShortTime(al.createdAt)}
+                    </span>
+                  </div>
+                  <p className="text-zinc-400 leading-relaxed">{al.detail}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="p-5 sm:p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-display text-sm font-bold text-white flex items-center gap-2">
+              <History className="w-4 h-4 text-[#38BDF8]" />
+              <span>Histórico de auditoria do 01 ({auditEntries.length})</span>
+            </h3>
+            <span className="text-[11px] text-zinc-500">Tudo que o 01 fez</span>
+          </div>
+
+          {auditEntries.length === 0 ? (
+            <p className="text-xs text-zinc-400">
+              As ações diárias do 01 aparecerão aqui para você auditar com tranquilidade.
+            </p>
+          ) : (
+            <div className="divide-y divide-white/[0.06] max-h-[300px] overflow-y-auto pr-1">
+              {auditEntries.map((entry) => (
+                <div key={entry.id} className="py-3 space-y-0.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-zinc-200">
+                      {AUDIT_KIND_LABEL[entry.kind]} · {entry.action}
+                    </span>
+                    <span className="font-mono-num text-[11px] text-zinc-500">
+                      {formatShortTime(entry.at)}
+                    </span>
+                  </div>
+                  <p className="text-zinc-400 leading-relaxed">{entry.details}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
       {/* History Log */}
       <div className="p-5 sm:p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -707,7 +981,7 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
             Histórico dos banners ({banners.length})
           </h3>
           <span className="text-[11px] text-zinc-500">
-            Clique em um item para rever, baixar JPG ou copiar a legenda
+            Clique em um item para rever, editar resultados, baixar JPG ou copiar a legenda
           </span>
         </div>
 
@@ -715,6 +989,9 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
           {banners.map((item) => {
             const isSelected = activeBanner?.id === item.id;
             const spToday = item.newBlueByState?.SP ?? 0;
+            const hasMetrics =
+              item.metrics &&
+              (item.metrics.comments > 0 || item.metrics.saves > 0 || item.metrics.clicks > 0);
             return (
               <div
                 key={item.id}
@@ -750,6 +1027,15 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
                     )}
                     <span aria-hidden="true">·</span>
                     <span className="font-mono-num text-zinc-400">Selo Azul SP: {spToday}</span>
+                    {hasMetrics && item.metrics && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono-num text-emerald-400">
+                          {item.metrics.comments} com. / {item.metrics.saves} salv. /{' '}
+                          {item.metrics.clicks} cliq.
+                        </span>
+                      </>
+                    )}
                   </div>
                   <p className="text-xs sm:text-sm font-medium text-white truncate">
                     {item.headline}
