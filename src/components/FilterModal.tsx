@@ -175,7 +175,7 @@ export const FilterModal: React.FC<FilterModalProps> = ({
             <div>
               <p className="text-sm font-medium text-white">Somente perfis verificados</p>
               <p className="text-xs text-zinc-400">
-                Exige celular +55 e selfie ao vivo validados
+                Somente perfis com Selo Azul: verificação facial ao vivo com prova de vida, sem pedir RG/CNH.
               </p>
             </div>
             <input

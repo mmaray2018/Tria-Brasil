@@ -51,7 +51,7 @@ const SAFETY_STANDARDS = [
     icon: UserCheck,
     title: 'Fidelidade às Fotos',
     description:
-      'Verificação por selfie e retorno da comunidade ajudam a reduzir perfis falsos ou fotos antigas.',
+      'Selo Azul com verificação facial ao vivo e prova de vida (sem pedir RG/CNH e sem guardar a selfie após aprovação), junto ao retorno da comunidade.',
   },
   {
     icon: CheckCircle2,

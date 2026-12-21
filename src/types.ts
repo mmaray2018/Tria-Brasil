@@ -129,6 +129,7 @@ export interface UserSession {
   verifiedAge18: boolean;
   onlySameState: boolean;
   requireVerifiedChat: boolean;
+  notifyRegionalNew?: boolean;
   planTier?: PlanTier;
   priorityCredits?: number;
   boostCredits?: number;

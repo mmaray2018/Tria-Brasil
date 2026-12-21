@@ -10,7 +10,7 @@ import { MatchModal } from './components/MatchModal';
 import { MyProfile } from './components/MyProfile';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PlansView } from './components/PlansView';
-import { SafetyReviews } from './components/SafetyReviews';
+import { SafetyReviews, isMatchEligibleForReview } from './components/SafetyReviews';
 import { SwipeDeck } from './components/SwipeDeck';
 import { VerifiedBadge } from './components/VerifiedBadge';
 import {
@@ -21,7 +21,12 @@ import {
   INITIAL_REVIEWS,
 } from './data/brazilData';
 import { recordSiteVisit } from './lib/analytics';
-import { showSystemNotification } from './lib/notifications';
+import {
+  getNotificationPrefs,
+  requestNotificationPermission,
+  saveNotificationPrefs,
+  showSystemNotification,
+} from './lib/notifications';
 import {
   createBoostOrderInSupabase,
   createMatchInSupabase,
@@ -36,6 +41,7 @@ import {
   isSupabaseConfigured,
   recordBlockInSupabase,
   recordSwipeInSupabase,
+  saveRegionalAlertPrefInSupabase,
   sendMessageInSupabase,
   signOutSupabase,
   supabase,
@@ -97,9 +103,21 @@ export default function App() {
     readStorage<SafetyReview[]>(STORAGE_KEYS.reviews, INITIAL_REVIEWS)
   );
   const [remoteProfiles, setRemoteProfiles] = useState<Profile[] | null>(null);
-  const [filters, setFilters] = useState<DiscoveryFilters>(() =>
-    readStorage<DiscoveryFilters>(STORAGE_KEYS.filters, DEFAULT_FILTERS)
-  );
+  const [filters, setFilters] = useState<DiscoveryFilters>(() => {
+    const saved = readStorage<DiscoveryFilters>(STORAGE_KEYS.filters, DEFAULT_FILTERS);
+    try {
+      const paramState = new URLSearchParams(window.location.search)
+        .get('estado')
+        ?.trim()
+        .toUpperCase();
+      if (paramState && (paramState === 'ALL' || /^[A-Z]{2}$/.test(paramState))) {
+        return { ...saved, state: paramState };
+      }
+    } catch {
+      // Ignore URL parse error
+    }
+    return saved;
+  });
   const [orders, setOrders] = useState<OrderRecord[]>(() =>
     readStorage<OrderRecord[]>(STORAGE_KEYS.orders, [])
   );
@@ -152,7 +170,9 @@ export default function App() {
     window.localStorage.setItem(STORAGE_KEYS.swiped, JSON.stringify(swipedIds));
   }, [swipedIds]);
 
+  const blockedIdsRef = useRef<string[]>(blockedIds);
   useEffect(() => {
+    blockedIdsRef.current = blockedIds;
     window.localStorage.setItem(STORAGE_KEYS.blocked, JSON.stringify(blockedIds));
   }, [blockedIds]);
 
@@ -436,7 +456,7 @@ export default function App() {
         return false;
       }
       if (p.distanceKm > filters.maxDistanceKm) return false;
-      if (filters.onlyVerified && (!p.verifiedPhone || !p.verifiedSelfie)) return false;
+      if (filters.onlyVerified && !p.verifiedSelfie) return false;
       if (p.safety.overall < filters.minRating) return false;
       return true;
     });
@@ -554,12 +574,41 @@ export default function App() {
     setSwipedIds([]);
   };
 
-  const handleBlockProfile = (profileId: string) => {
+  const handleBlockProfile = (profileId: string, reason?: string) => {
     setBlockedIds((prev) => (prev.includes(profileId) ? prev : [...prev, profileId]));
     setMatches((prev) => prev.filter((m) => m.profileId !== profileId));
+    setSelectedChatId((prev) => (prev === profileId ? null : prev));
     if (isSupabaseConfigured && session) {
-      void recordBlockInSupabase(session.id, profileId);
+      void recordBlockInSupabase(session.id, profileId, reason);
     }
+    setExampleNotice(
+      reason
+        ? 'Denúncia registrada e perfil bloqueado. Ele não aparecerá mais para você.'
+        : 'Perfil bloqueado. Ele não aparecerá mais para você.'
+    );
+    window.setTimeout(() => setExampleNotice(null), 4000);
+  };
+
+  const handleEnableRegionalAlerts = async () => {
+    if (!session) return;
+    const perm = await requestNotificationPermission();
+    const currentPrefs = getNotificationPrefs();
+    if (perm === 'granted') {
+      saveNotificationPrefs({
+        enabled: true,
+        discreetCopy: currentPrefs.discreetCopy ?? true,
+      });
+    }
+    setSession((prev) => (prev ? { ...prev, notifyRegionalNew: true } : prev));
+    if (isSupabaseConfigured) {
+      void saveRegionalAlertPrefInSupabase(session.id, true);
+    }
+    setExampleNotice(
+      perm === 'granted'
+        ? 'Aviso discreto ativado! Vamos avisar quando entrarem novos perfis verificados da sua região.'
+        : 'Preferência salva no seu perfil! Libere notificações no navegador quando quiser alertas na barra.'
+    );
+    window.setTimeout(() => setExampleNotice(null), 4500);
   };
 
   const handleSelectTab = (tab: AppTab) => {
@@ -570,6 +619,7 @@ export default function App() {
   };
 
   const handleSelectMatch = (profileId: string) => {
+    if (profileId && blockedIdsRef.current.includes(profileId)) return;
     setSelectedChatId(profileId || null);
     if (profileId) {
       setMatches((prev) =>
@@ -581,6 +631,7 @@ export default function App() {
   };
 
   const handleSendMessage = (profileId: string, text: string) => {
+    if (blockedIdsRef.current.includes(profileId)) return;
     const profile = enrichedProfiles.find((p) => p.id === profileId);
     if (!profile) return;
 
@@ -609,6 +660,7 @@ export default function App() {
     }
 
     window.setTimeout(() => {
+      if (blockedIdsRef.current.includes(profileId)) return;
       const replyTime = new Date().toLocaleTimeString('pt-BR', {
         hour: '2-digit',
         minute: '2-digit',
@@ -655,6 +707,15 @@ export default function App() {
   };
 
   const handleAddReview = (reviewData: Omit<SafetyReview, 'id' | 'createdAt'>) => {
+    const match = matches.find((m) => m.profileId === reviewData.targetProfileId);
+    if (!match || !isMatchEligibleForReview(match, blockedIdsRef.current)) {
+      setExampleNotice(
+        'Só é possível avaliar perfis com quem você deu match mútuo e conversou no chat.'
+      );
+      window.setTimeout(() => setExampleNotice(null), 4000);
+      return;
+    }
+
     const newReview: SafetyReview = {
       ...reviewData,
       id: `rev_${Date.now()}`,
@@ -854,6 +915,14 @@ export default function App() {
                   reviews={activeDeckReviews}
                   hasRealProfiles={hasRealProfiles}
                   showingExample={deckProfiles.length === 0 && showExamplePreview}
+                  filters={filters}
+                  userCity={session.city}
+                  userState={session.state}
+                  notifyRegionalNew={Boolean(session.notifyRegionalNew)}
+                  onChangeStateFilter={(stateCode) =>
+                    setFilters((prev) => ({ ...prev, state: stateCode }))
+                  }
+                  onEnableRegionalAlerts={handleEnableRegionalAlerts}
                   onToggleExample={setShowExamplePreview}
                   canUndo={swipedIds.length > 0}
                   onSwipe={handleSwipe}
@@ -872,10 +941,12 @@ export default function App() {
                 <MatchesChat
                   matches={matches}
                   profiles={enrichedProfiles}
+                  blockedIds={blockedIds}
                   selectedProfileId={selectedChatId}
                   onSelectMatch={handleSelectMatch}
                   onSendMessage={handleSendMessage}
                   onTogglePhotoUnlock={handleTogglePhotoUnlock}
+                  onBlockProfile={handleBlockProfile}
                   onOpenReviewForProfile={(profileId) => {
                     setReviewTargetId(profileId);
                     setActiveTab('reviews');
@@ -890,6 +961,7 @@ export default function App() {
             <SafetyReviews
               profiles={enrichedProfiles}
               matches={matches}
+              blockedIds={blockedIds}
               reviews={reviews}
               session={session}
               initialTargetProfileId={reviewTargetId}

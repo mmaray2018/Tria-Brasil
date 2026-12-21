@@ -9,6 +9,7 @@ import {
   CreditCard,
   Eye,
   Globe,
+  Image as ImageIcon,
   Loader2,
   Lock,
   MapPin,
@@ -47,6 +48,7 @@ import {
   PlanTier,
   SecurityEventSeverity,
 } from '../types';
+import { BannerAgentPanel } from './BannerAgentPanel';
 import { CampaignKit } from './CampaignKit';
 import { VerifiedBadge } from './VerifiedBadge';
 
@@ -59,7 +61,8 @@ type AdminSection =
   | 'moderation'
   | 'orders'
   | 'security'
-  | 'campaign';
+  | 'campaign'
+  | 'banner_agent';
 
 interface AdminPanelProps {
   isFounder: boolean;
@@ -569,6 +572,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       id: 'campaign',
       label: 'Divulgação',
       icon: <Megaphone className="w-4 h-4" />,
+    },
+    {
+      id: 'banner_agent',
+      label: 'Agente - Banners para aprovar',
+      icon: <ImageIcon className="w-4 h-4" />,
     },
   ];
 
@@ -1769,6 +1777,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
           {/* CAMPAIGN / MARKETING KIT */}
           {section === 'campaign' && <CampaignKit />}
+
+          {/* FOUNDER-ONLY DAILY BANNER APPROVAL AGENT */}
+          {section === 'banner_agent' && (
+            <BannerAgentPanel
+              isFounder={isFounder}
+              profiles={data?.profiles ?? []}
+            />
+          )}
         </>
       )}
 

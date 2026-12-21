@@ -22,6 +22,7 @@ import {
   UserRole,
   UserSession,
 } from '../types';
+import type { AgentBannerRecord } from './bannerAgent';
 
 export const FOUNDER_EMAIL = 'rosspowdark@gmail.com';
 
@@ -141,6 +142,7 @@ export async function fetchMyProfileByAuthUserId(
       verifiedAge18: Boolean(data.verified_age_18),
       onlySameState: Boolean(data.only_same_state),
       requireVerifiedChat: Boolean(data.require_verified_chat),
+      notifyRegionalNew: Boolean(data.notify_regional_new),
       planTier: (data.plan_tier as UserSession['planTier']) ?? 'free',
       priorityCredits: Number(data.priority_credits ?? 0),
       boostCredits: Number(data.boost_credits ?? 0),
@@ -378,15 +380,32 @@ export async function sendMessageInSupabase(
   }
 }
 
+export async function saveRegionalAlertPrefInSupabase(
+  profileId: string,
+  enabled: boolean
+): Promise<void> {
+  if (!supabase) return;
+  try {
+    await supabase
+      .from('profiles')
+      .update({ notify_regional_new: enabled, updated_at: new Date().toISOString() })
+      .eq('id', profileId);
+  } catch {
+    // Graceful fallback if Aba 14 SQL has not been applied yet
+  }
+}
+
 export async function recordBlockInSupabase(
   blockerId: string,
-  blockedId: string
+  blockedId: string,
+  reason?: string
 ): Promise<void> {
   if (!supabase) return;
   try {
     await supabase.from('blocks').upsert({
       blocker_id: blockerId,
       blocked_id: blockedId,
+      reason: reason ? reason.slice(0, 240) : null,
     });
   } catch {
     // Graceful fallback
@@ -996,5 +1015,85 @@ export async function founderUnblockAccount(
     .eq('id', blockedId);
   return { error: error ? error.message : null };
 }
+
+export async function fetchFounderBanners(): Promise<{
+  ok: boolean;
+  items: AgentBannerRecord[] | null;
+}> {
+  if (!supabase) return { ok: false, items: null };
+  try {
+    const { data, error } = await supabase
+      .from('founder_banners')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(90);
+
+    if (error || !data) return { ok: false, items: null };
+
+    const items: AgentBannerRecord[] = data.map((row) => ({
+      id: String(row.id),
+      dateKey: String(row.date_key),
+      themeKey: row.theme_key,
+      themeLabel: String(row.theme_label),
+      artKey: row.art_key,
+      headline: String(row.headline),
+      options: Array.isArray(row.options) ? row.options.map(String) : [],
+      promptCta: String(row.prompt_cta),
+      includeBlueBadge: Boolean(row.include_blue_badge),
+      caption: String(row.caption),
+      originalCaption: String(row.original_caption),
+      edited: Boolean(row.edited),
+      canalSpNotice: String(row.canal_sp_notice ?? ''),
+      status: row.status,
+      newBlueByState:
+        row.new_blue_by_state && typeof row.new_blue_by_state === 'object'
+          ? (row.new_blue_by_state as Record<string, number>)
+          : {},
+      approvedAt: row.approved_at ? String(row.approved_at) : null,
+      rejectedAt: row.rejected_at ? String(row.rejected_at) : null,
+      postedAt: row.posted_at ? String(row.posted_at) : null,
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    }));
+
+    return { ok: true, items };
+  } catch {
+    return { ok: false, items: null };
+  }
+}
+
+export async function upsertFounderBanner(
+  record: AgentBannerRecord
+): Promise<{ ok: boolean }> {
+  if (!supabase) return { ok: false };
+  try {
+    const { error } = await supabase.from('founder_banners').upsert({
+      id: record.id,
+      date_key: record.dateKey,
+      theme_key: record.themeKey,
+      theme_label: record.themeLabel,
+      art_key: record.artKey,
+      headline: record.headline,
+      options: record.options,
+      prompt_cta: record.promptCta,
+      include_blue_badge: record.includeBlueBadge,
+      caption: record.caption,
+      original_caption: record.originalCaption,
+      edited: record.edited,
+      canal_sp_notice: record.canalSpNotice,
+      status: record.status,
+      new_blue_by_state: record.newBlueByState,
+      approved_at: record.approvedAt ?? null,
+      rejected_at: record.rejectedAt ?? null,
+      posted_at: record.postedAt ?? null,
+      created_at: record.createdAt,
+      updated_at: record.updatedAt,
+    });
+    return { ok: !error };
+  } catch {
+    return { ok: false };
+  }
+}
+
 
 

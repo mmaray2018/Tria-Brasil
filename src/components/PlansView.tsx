@@ -210,7 +210,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
               'Descoberta, matches e chat pós-match liberados',
               'Modo Discreto com foto protegida até o match',
               'Verificação facial ao vivo com prova de vida',
-              'Selo azul Verificado após aprovação humana',
+              'Selo azul Verificado (aprovação automática ou revisão humana)',
               'Avaliações de segurança e bloqueio rápido',
               'Exclusão direta dos seus dados (LGPD)',
             ].map((item) => (

@@ -6,32 +6,45 @@ import { MatchRecord, Profile, SafetyReview, UserSession } from '../types';
 interface SafetyReviewsProps {
   profiles: Profile[];
   matches: MatchRecord[];
+  blockedIds?: string[];
   reviews: SafetyReview[];
   session: UserSession;
   initialTargetProfileId: string | null;
   onAddReview: (review: Omit<SafetyReview, 'id' | 'createdAt'>) => void;
 }
 
+export function isMatchEligibleForReview(match: MatchRecord, blockedIds: string[] = []): boolean {
+  if (blockedIds.includes(match.profileId)) return false;
+  const hasMyMessage = match.messages.some((m) => m.sender === 'me');
+  const hasTheirMessage = match.messages.some((m) => m.sender === 'them');
+  return hasMyMessage && hasTheirMessage;
+}
+
 export const SafetyReviews: React.FC<SafetyReviewsProps> = ({
   profiles,
   matches,
+  blockedIds = [],
   reviews,
   session,
   initialTargetProfileId,
   onAddReview,
 }) => {
-  const matchedProfiles = profiles.filter((p) =>
-    matches.some((m) => m.profileId === p.id)
+  const eligibleProfileIds = new Set(
+    matches
+      .filter((m) => isMatchEligibleForReview(m, blockedIds))
+      .map((m) => m.profileId)
   );
-  const reviewableProfiles =
-    matchedProfiles.length > 0 ? matchedProfiles : profiles.slice(0, 4);
+  const reviewableProfiles = profiles.filter((p) => eligibleProfileIds.has(p.id));
+
+  const validInitialTarget =
+    initialTargetProfileId && eligibleProfileIds.has(initialTargetProfileId)
+      ? initialTargetProfileId
+      : reviewableProfiles[0]?.id || '';
 
   const [filterTargetId, setFilterTargetId] = useState<string>(
     initialTargetProfileId || 'ALL'
   );
-  const [targetId, setTargetId] = useState<string>(
-    initialTargetProfileId || reviewableProfiles[0]?.id || ''
-  );
+  const [targetId, setTargetId] = useState<string>(validInitialTarget);
   const [consentScore, setConsentScore] = useState(5);
   const [photoScore, setPhotoScore] = useState(5);
   const [discretionScore, setDiscretionScore] = useState(5);
@@ -41,6 +54,11 @@ export const SafetyReviews: React.FC<SafetyReviewsProps> = ({
     'Discrição absoluta',
   ]);
   const [submittedNotice, setSubmittedNotice] = useState(false);
+  const [blockedNotice, setBlockedNotice] = useState<string | null>(null);
+
+  const selectedTargetId = eligibleProfileIds.has(targetId)
+    ? targetId
+    : reviewableProfiles[0]?.id || '';
 
   const toggleHighlight = (item: string) => {
     setHighlights((prev) =>
@@ -50,7 +68,14 @@ export const SafetyReviews: React.FC<SafetyReviewsProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const target = profiles.find((p) => p.id === targetId);
+    setBlockedNotice(null);
+    if (!eligibleProfileIds.has(selectedTargetId)) {
+      setBlockedNotice(
+        'Você só pode avaliar perfis com quem deu match mútuo e conversou no chat.'
+      );
+      return;
+    }
+    const target = reviewableProfiles.find((p) => p.id === selectedTargetId);
     if (!target || !comment.trim()) return;
 
     onAddReview({
@@ -121,101 +146,107 @@ export const SafetyReviews: React.FC<SafetyReviewsProps> = ({
                 </h2>
                 <p className="text-xs sm:text-sm text-zinc-400 mt-1">
                   Avaliações reais protegem toda a comunidade brasileira contra perfis falsos e
-                  quebras de acordo.
+                  quebras de acordo. Só é possível avaliar matches com conversa no chat.
                 </p>
               </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label
-                  htmlFor="rev-target"
-                  className="block text-xs font-medium text-zinc-300 mb-1.5"
-                >
-                  Perfil avaliado
-                </label>
-                <select
-                  id="rev-target"
-                  value={targetId}
-                  onChange={(e) => setTargetId(e.target.value)}
-                  disabled={profiles.length === 0}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] disabled:opacity-50 text-white text-sm focus:outline-none"
-                >
-                  {profiles.length === 0 ? (
-                    <option value="" className="bg-[#12141A]">
-                      Nenhum perfil real disponível ainda
-                    </option>
-                  ) : (
-                    profiles.map((p) => (
+            {reviewableProfiles.length === 0 ? (
+              <div className="p-5 rounded-xl bg-[#090A0D] border border-white/[0.08] text-sm text-zinc-300 leading-relaxed">
+                Você ainda não tem matches para avaliar. Quando der match e conversar, a avaliação
+                aparece aqui.
+              </div>
+            ) : (
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="rev-target"
+                    className="block text-xs font-medium text-zinc-300 mb-1.5"
+                  >
+                    Perfil avaliado (apenas matches com conversa)
+                  </label>
+                  <select
+                    id="rev-target"
+                    value={selectedTargetId}
+                    onChange={(e) => setTargetId(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] text-white text-sm focus:outline-none"
+                  >
+                    {reviewableProfiles.map((p) => (
                       <option key={p.id} value={p.id} className="bg-[#12141A]">
                         {p.name} ({p.city}, {p.state})
                       </option>
-                    ))
-                  )}
-                </select>
-              </div>
-
-              {renderScoreButtons('Respeito & Consentimento', consentScore, setConsentScore)}
-              {renderScoreButtons('Fidelidade às Fotos', photoScore, setPhotoScore)}
-              {renderScoreButtons('Discrição & Sigilo', discretionScore, setDiscretionScore)}
-
-              <div>
-                <span className="block text-xs font-medium text-zinc-300 mb-2">
-                  Pontos observados
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {SAFETY_HIGHLIGHT_OPTIONS.map((item) => {
-                    const active = highlights.includes(item);
-                    return (
-                      <button
-                        key={item}
-                        type="button"
-                        onClick={() => toggleHighlight(item)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-emerald-500/15 border-emerald-400 text-emerald-300'
-                            : 'bg-[#090A0D] border-white/10 text-zinc-400 hover:text-zinc-200'
-                        }`}
-                      >
-                        {item}
-                      </button>
-                    );
-                  })}
+                    ))}
+                  </select>
                 </div>
-              </div>
 
-              <div>
-                <label
-                  htmlFor="rev-comment"
-                  className="block text-xs font-medium text-zinc-300 mb-1.5"
+                {renderScoreButtons('Respeito & Consentimento', consentScore, setConsentScore)}
+                {renderScoreButtons('Fidelidade às Fotos', photoScore, setPhotoScore)}
+                {renderScoreButtons('Discrição & Sigilo', discretionScore, setDiscretionScore)}
+
+                <div>
+                  <span className="block text-xs font-medium text-zinc-300 mb-2">
+                    Pontos observados
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SAFETY_HIGHLIGHT_OPTIONS.map((item) => {
+                      const active = highlights.includes(item);
+                      return (
+                        <button
+                          key={item}
+                          type="button"
+                          onClick={() => toggleHighlight(item)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-emerald-500/15 border-emerald-400 text-emerald-300'
+                              : 'bg-[#090A0D] border-white/10 text-zinc-400 hover:text-zinc-200'
+                          }`}
+                        >
+                          {item}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="rev-comment"
+                    className="block text-xs font-medium text-zinc-300 mb-1.5"
+                  >
+                    Relato objetivo da experiência
+                  </label>
+                  <textarea
+                    id="rev-comment"
+                    rows={3}
+                    value={comment}
+                    onChange={(e) => setComment(e.target.value)}
+                    placeholder="Conte como foi a comunicação, pontualidade, respeito aos limites e discrição."
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] text-white text-sm focus:outline-none resize-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={!comment.trim() || !selectedTargetId}
+                  className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] disabled:bg-[#232630] disabled:text-zinc-500 text-white font-semibold text-sm transition-colors cursor-pointer"
                 >
-                  Relato objetivo da experiência
-                </label>
-                <textarea
-                  id="rev-comment"
-                  rows={3}
-                  value={comment}
-                  onChange={(e) => setComment(e.target.value)}
-                  placeholder="Conte como foi a comunicação, pontualidade, respeito aos limites e discrição."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] text-white text-sm focus:outline-none resize-none"
-                />
-              </div>
+                  Publicar avaliação verificada
+                </button>
 
-              <button
-                type="submit"
-                disabled={!comment.trim() || !targetId || profiles.length === 0}
-                className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] disabled:bg-[#232630] disabled:text-zinc-500 text-white font-semibold text-sm transition-colors cursor-pointer"
-              >
-                Publicar avaliação verificada
-              </button>
+                {blockedNotice && (
+                  <p role="alert" className="text-xs text-[#FF6961]">
+                    {blockedNotice}
+                  </p>
+                )}
 
-              {submittedNotice && (
-                <p className="text-xs text-emerald-400 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4" />
-                  Avaliação registrada e nota de confiança atualizada no perfil.
-                </p>
-              )}
-            </form>
+                {submittedNotice && (
+                  <p className="text-xs text-emerald-400 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4" />
+                    Avaliação registrada e nota de confiança atualizada no perfil.
+                  </p>
+                )}
+              </form>
+            )}
           </div>
         </div>
 

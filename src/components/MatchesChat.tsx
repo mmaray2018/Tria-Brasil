@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Ban,
   Eye,
   EyeOff,
+  Flag,
   MessageCircle,
   Send,
   ShieldCheck,
@@ -10,13 +12,23 @@ import {
 } from 'lucide-react';
 import { MatchRecord, Profile } from '../types';
 
+const CHAT_REPORT_REASONS = [
+  'Assédio ou desrespeito',
+  'Perfil falso ou golpe',
+  'Vazamento de foto ou print',
+  'Menor de 18 anos / conteúdo ilegal',
+  'Outro motivo',
+];
+
 interface MatchesChatProps {
   matches: MatchRecord[];
   profiles: Profile[];
+  blockedIds?: string[];
   selectedProfileId: string | null;
   onSelectMatch: (profileId: string) => void;
   onSendMessage: (profileId: string, text: string) => void;
   onTogglePhotoUnlock: (profileId: string) => void;
+  onBlockProfile: (profileId: string, reason?: string) => void;
   onOpenReviewForProfile: (profileId: string) => void;
   onGoToDiscover: () => void;
 }
@@ -30,28 +42,37 @@ const QUICK_STARTERS = [
 export const MatchesChat: React.FC<MatchesChatProps> = ({
   matches,
   profiles,
+  blockedIds = [],
   selectedProfileId,
   onSelectMatch,
   onSendMessage,
   onTogglePhotoUnlock,
+  onBlockProfile,
   onOpenReviewForProfile,
   onGoToDiscover,
 }) => {
   const [draft, setDraft] = useState('');
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [safetyAction, setSafetyAction] = useState<'none' | 'block' | 'report'>('none');
+  const [reportReason, setReportReason] = useState<string>(CHAT_REPORT_REASONS[0]);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
+  const visibleMatches = matches.filter((m) => !blockedIds.includes(m.profileId));
   const activeMatch =
-    matches.find((m) => m.profileId === selectedProfileId) || matches[0] || null;
+    visibleMatches.find((m) => m.profileId === selectedProfileId) || visibleMatches[0] || null;
   const activeProfile = activeMatch
     ? profiles.find((p) => p.id === activeMatch.profileId) || null
     : null;
 
   useEffect(() => {
+    setSafetyAction('none');
+  }, [activeMatch?.profileId]);
+
+  useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [activeMatch?.messages.length, activeMatch?.profileId]);
 
-  if (matches.length === 0) {
+  if (visibleMatches.length === 0) {
     return (
       <section className="max-w-3xl mx-auto px-4 py-16 text-center">
         <div className="p-8 sm:p-12 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-4">
@@ -117,13 +138,13 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
         >
           <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
             <h2 className="font-display text-base font-bold text-white">
-              Conexões ({matches.length})
+              Conexões ({visibleMatches.length})
             </h2>
             <span className="text-xs text-zinc-400">Brasil · 18+</span>
           </div>
 
           <div className="flex-1 overflow-y-auto divide-y divide-white/[0.06]">
-            {matches.map((match) => {
+            {visibleMatches.map((match) => {
               const prof = profiles.find((p) => p.id === match.profileId);
               if (!prof) return null;
               const isSelected = activeMatch?.profileId === prof.id;
@@ -197,7 +218,7 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {activeProfile.discreetMode && (
                     <button
                       type="button"
@@ -226,8 +247,92 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
                     <Star className="w-3.5 h-3.5 fill-amber-300" />
                     <span>Avaliar segurança</span>
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReportReason(CHAT_REPORT_REASONS[0]);
+                      setSafetyAction(safetyAction === 'report' ? 'none' : 'report');
+                    }}
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#1D212B] hover:bg-[#2A171A] border border-white/10 hover:border-[#FF453A]/40 text-xs font-medium text-zinc-200 hover:text-[#FF6961] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <Flag className="w-3.5 h-3.5" />
+                    <span>Denunciar</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSafetyAction(safetyAction === 'block' ? 'none' : 'block')}
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#1D212B] hover:bg-[#2A171A] border border-white/10 hover:border-[#FF453A]/40 text-xs font-medium text-zinc-200 hover:text-[#FF6961] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <Ban className="w-3.5 h-3.5" />
+                    <span>Bloquear</span>
+                  </button>
                 </div>
               </div>
+
+              {safetyAction === 'block' && (
+                <div className="px-4 sm:px-6 py-3 bg-[#1A1215] border-b border-[#FF453A]/30 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <span className="text-zinc-200">
+                    Bloquear <strong className="text-white">{activeProfile.name}</strong>? Esse
+                    perfil some dos matches e não poderá mais mandar mensagem.
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSafetyAction('none')}
+                      className="min-h-[34px] px-3 py-1 rounded-lg bg-[#1A1E27] text-zinc-300 cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onBlockProfile(activeProfile.id);
+                        setSafetyAction('none');
+                      }}
+                      className="min-h-[34px] px-3 py-1 rounded-lg bg-[#FF453A] text-white font-semibold cursor-pointer"
+                    >
+                      Confirmar bloqueio
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {safetyAction === 'report' && (
+                <div className="px-4 sm:px-6 py-3 bg-[#1A1215] border-b border-[#FF453A]/30 flex flex-wrap items-center gap-2.5 text-xs">
+                  <span className="text-zinc-200 font-medium">Motivo:</span>
+                  <select
+                    aria-label="Motivo da denúncia no chat"
+                    value={reportReason}
+                    onChange={(e) => setReportReason(e.target.value)}
+                    className="flex-1 min-w-[180px] px-3 py-1.5 rounded-lg bg-[#090A0D] border border-white/10 text-zinc-100 text-xs focus:border-[#FF453A] focus:outline-none"
+                  >
+                    {CHAT_REPORT_REASONS.map((reason) => (
+                      <option key={reason} value={reason} className="bg-[#12141A]">
+                        {reason}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setSafetyAction('none')}
+                    className="min-h-[34px] px-3 py-1 rounded-lg bg-[#1A1E27] text-zinc-300 cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onBlockProfile(activeProfile.id, `Denúncia no chat: ${reportReason}`);
+                      setSafetyAction('none');
+                    }}
+                    className="min-h-[34px] px-3 py-1 rounded-lg bg-[#FF453A] text-white font-semibold cursor-pointer whitespace-nowrap"
+                  >
+                    Denunciar e bloquear
+                  </button>
+                </div>
+              )}
 
               {/* Messages */}
               <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3 bg-[#0D0F14]">

@@ -280,8 +280,9 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({
 
               <p className="text-base sm:text-lg text-zinc-300 leading-relaxed max-w-2xl">
                 Plataforma brasileira desenhada para casais, singles e trisais que querem liberdade
-                sexual total, conversa direta e confiança real através de verificação por DDD +55,
-                selfie e avaliações pós-encontro.
+                sexual total, conversa direta e confiança real com Selo Azul via verificação facial
+                ao vivo (sem pedir RG/CNH e sem guardar a selfie após aprovação) e avaliações
+                pós-match.
               </p>
             </div>
 
@@ -364,6 +365,10 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({
                       <p className="text-xs text-zinc-400 text-center">
                         Cria sua conta automaticamente ou entra no seu perfil em segundos.
                       </p>
+                      <div className="p-3 rounded-xl bg-[#090A0D] border border-white/[0.08] text-[11px] text-zinc-300 leading-relaxed">
+                        <strong className="text-white">Regra de conduta TRÍA:</strong> respeito,
+                        consentimento, não é não. É proibido vazar foto ou print de outro membro.
+                      </div>
                     </div>
 
                     {/* Subtle Divider */}
@@ -660,8 +665,8 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({
                           className="mt-0.5 accent-[#FF453A]"
                         />
                         <span>
-                          Confirmo ter 18+ anos e aceito o Pacto de Consentimento, Respeito e
-                          Sigilo do TRÍA Brasil.
+                          Confirmo ter 18+ anos e aceito a regra de conduta: respeito,
+                          consentimento, não é não, e proibido vazar foto ou print de outro membro.
                         </span>
                       </label>
                     </div>

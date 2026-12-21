@@ -1,33 +1,79 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Ban,
+  Bell,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   EyeOff,
-  Flame,
+  Flag,
   Heart,
   MapPin,
   RotateCcw,
   ShieldCheck,
+  SlidersHorizontal,
   Star,
   X,
   Zap,
 } from 'lucide-react';
-import { Profile, SafetyReview } from '../types';
+import { DiscoveryFilters, Profile, SafetyReview } from '../types';
 import { VerifiedBadge } from './VerifiedBadge';
+
+const STATE_NAMES: Record<string, string> = {
+  AC: 'Acre',
+  AL: 'Alagoas',
+  AP: 'Amapá',
+  AM: 'Amazonas',
+  BA: 'Bahia',
+  CE: 'Ceará',
+  DF: 'Distrito Federal',
+  ES: 'Espírito Santo',
+  GO: 'Goiás',
+  MA: 'Maranhão',
+  MT: 'Mato Grosso',
+  MS: 'Mato Grosso do Sul',
+  MG: 'Minas Gerais',
+  PA: 'Pará',
+  PB: 'Paraíba',
+  PR: 'Paraná',
+  PE: 'Pernambuco',
+  PI: 'Piauí',
+  RJ: 'Rio de Janeiro',
+  RN: 'Rio Grande do Norte',
+  RS: 'Rio Grande do Sul',
+  RO: 'Rondônia',
+  RR: 'Roraima',
+  SC: 'Santa Catarina',
+  SP: 'São Paulo',
+  SE: 'Sergipe',
+  TO: 'Tocantins',
+};
+
+const REPORT_REASONS = [
+  'Assédio ou desrespeito',
+  'Perfil falso ou golpe',
+  'Vazamento de foto ou print',
+  'Menor de 18 anos / conteúdo ilegal',
+  'Outro motivo',
+];
 
 interface SwipeDeckProps {
   profiles: Profile[];
   reviews: SafetyReview[];
   hasRealProfiles: boolean;
   showingExample: boolean;
+  filters: DiscoveryFilters;
+  userCity: string;
+  userState: string;
+  notifyRegionalNew: boolean;
+  onChangeStateFilter: (stateCode: string) => void;
+  onEnableRegionalAlerts: () => Promise<void> | void;
   onToggleExample: (show: boolean) => void;
   canUndo: boolean;
   onSwipe: (profile: Profile, direction: 'left' | 'right' | 'super') => void;
   onUndo: () => void;
   onResetDeck: () => void;
-  onBlockProfile: (profileId: string) => void;
+  onBlockProfile: (profileId: string, reason?: string) => void;
   onOpenReviewsTab: (profileId: string) => void;
   onOpenFilters: () => void;
 }
@@ -37,6 +83,12 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
   reviews,
   hasRealProfiles,
   showingExample,
+  filters,
+  userCity,
+  userState,
+  notifyRegionalNew,
+  onChangeStateFilter,
+  onEnableRegionalAlerts,
   onToggleExample,
   canUndo,
   onSwipe,
@@ -55,6 +107,75 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
   const [mobileDetailsOpen, setMobileDetailsOpen] = useState(false);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [blockConfirmId, setBlockConfirmId] = useState<string | null>(null);
+  const [reportOpenId, setReportOpenId] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState<string>(REPORT_REASONS[0]);
+  const [alertBusy, setAlertBusy] = useState(false);
+
+  const regionLabel =
+    filters.state !== 'ALL'
+      ? `${STATE_NAMES[filters.state] ?? filters.state} (${filters.state})`
+      : `${userCity}, ${userState}`;
+
+  const renderQuickFilters = () => (
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => onChangeStateFilter('ALL')}
+          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
+            filters.state === 'ALL'
+              ? 'bg-white/10 border-white/25 text-white'
+              : 'bg-[#12141A] border-white/[0.08] text-zinc-400 hover:text-white'
+          }`}
+        >
+          Todo o Brasil
+        </button>
+        <button
+          type="button"
+          onClick={() => onChangeStateFilter(filters.state === 'SP' ? 'ALL' : 'SP')}
+          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
+            filters.state === 'SP'
+              ? 'bg-[#FF453A] border-[#FF453A] text-white'
+              : 'bg-[#12141A] border-[#FF453A]/35 text-zinc-200 hover:border-[#FF453A]'
+          }`}
+        >
+          <MapPin className="w-3.5 h-3.5 shrink-0" />
+          <span>Só SP</span>
+        </button>
+        {userState && userState !== 'SP' && (
+          <button
+            type="button"
+            onClick={() => onChangeStateFilter(filters.state === userState ? 'ALL' : userState)}
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
+              filters.state === userState
+                ? 'bg-[#FF453A] border-[#FF453A] text-white'
+                : 'bg-[#12141A] border-white/[0.08] text-zinc-300 hover:text-white'
+            }`}
+          >
+            Só {userState}
+          </button>
+        )}
+      </div>
+
+      <button
+        type="button"
+        onClick={onOpenFilters}
+        className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#12141A] hover:bg-[#1B1F2A] border border-white/[0.08] text-xs font-medium text-zinc-200 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+      >
+        <SlidersHorizontal className="w-3.5 h-3.5 text-zinc-400" />
+        <span>Filtros</span>
+      </button>
+    </div>
+  );
+
+  const handleActivateRegionalAlert = async () => {
+    setAlertBusy(true);
+    try {
+      await onEnableRegionalAlerts();
+    } finally {
+      setAlertBusy(false);
+    }
+  };
 
   const startPosRef = useRef<{ x: number; y: number } | null>(null);
   const swipeTimerRef = useRef<number | null>(null);
@@ -71,6 +192,7 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
   useEffect(() => {
     setMobileDetailsOpen(false);
     setBlockConfirmId(null);
+    setReportOpenId(null);
   }, [currentProfile?.id]);
 
   const triggerSwipe = (direction: 'left' | 'right' | 'super') => {
@@ -136,51 +258,80 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
 
   if (!currentProfile) {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-16 text-center">
-        <div className="p-8 sm:p-12 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-5">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-[#1B1F2A] flex items-center justify-center text-[#FF453A]">
-            <Flame className="w-7 h-7" />
-          </div>
-          <div className="space-y-2">
-            <h2 className="font-display text-2xl font-bold text-white">
-              {hasRealProfiles
-                ? 'Você explorou todos os perfis deste filtro'
-                : 'Ainda não há perfis reais nesta região'}
-            </h2>
-            <p className="text-sm text-zinc-400 max-w-md mx-auto">
-              {hasRealProfiles
-                ? 'Ajuste o estado, aumente o raio em km ou recarregue o baralho para revisar perfis que você passou.'
-                : 'Para manter total credibilidade, não exibimos perfis falsos. Você pode ajustar os filtros ou abrir 1 perfil de exemplo para ver como o baralho funciona.'}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={onOpenFilters}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1B1F2A] hover:bg-[#252A38] border border-white/10 text-white text-sm font-medium transition-colors cursor-pointer"
-            >
-              Ajustar filtros
-            </button>
-            {hasRealProfiles ? (
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24 md:py-8">
+        {renderQuickFilters()}
+        <div className="max-w-2xl mx-auto py-8 sm:py-12 text-center">
+          <div className="p-8 sm:p-10 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-5">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-[#1B1F2A] border border-[#38BDF8]/25 flex items-center justify-center text-[#38BDF8]">
+              <Bell className="w-7 h-7" />
+            </div>
+            <div className="space-y-2.5">
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-white leading-snug">
+                Você é um dos primeiros de {regionLabel} no TRÍA 💜
+              </h2>
+              <p className="text-sm text-zinc-300 max-w-md mx-auto leading-relaxed">
+                Quer ser avisado quando entrarem novos perfis verificados da sua região?
+              </p>
+              <p className="text-xs text-zinc-500 max-w-md mx-auto">
+                Não exibimos perfis falsos. Os avisos são discretos e não mostram conteúdo sensível
+                na tela bloqueada.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3 pt-2">
               <button
                 type="button"
-                onClick={onResetDeck}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] text-white text-sm font-semibold transition-colors cursor-pointer"
+                disabled={alertBusy || notifyRegionalNew}
+                onClick={() => void handleActivateRegionalAlert()}
+                className={`min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
+                  notifyRegionalNew
+                    ? 'bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 cursor-default'
+                    : 'bg-[#38BDF8] hover:bg-[#56CCF8] text-[#090A0D] cursor-pointer'
+                }`}
               >
-                Recarregar perfis
+                {notifyRegionalNew ? (
+                  <>
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Aviso regional ativado</span>
+                  </>
+                ) : (
+                  <>
+                    <Bell className="w-4 h-4" />
+                    <span>{alertBusy ? 'Ativando...' : 'Ativar aviso discreto'}</span>
+                  </>
+                )}
               </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onToggleExample(true)}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] text-white text-sm font-semibold transition-colors cursor-pointer"
-              >
-                Ver 1 perfil de exemplo
-              </button>
-            )}
+
+              {filters.state !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => onChangeStateFilter('ALL')}
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1B1F2A] hover:bg-[#252A38] border border-white/10 text-white text-sm font-medium transition-colors cursor-pointer"
+                >
+                  Ver todo o Brasil
+                </button>
+              )}
+
+              {hasRealProfiles ? (
+                <button
+                  type="button"
+                  onClick={onResetDeck}
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1B1F2A] hover:bg-[#252A38] border border-white/10 text-zinc-200 text-sm font-medium transition-colors cursor-pointer"
+                >
+                  Recarregar perfis
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onToggleExample(true)}
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1B1F2A] hover:bg-[#252A38] border border-white/10 text-zinc-200 text-sm font-medium transition-colors cursor-pointer"
+                >
+                  Ver 1 perfil de exemplo
+                </button>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      </section>
     );
   }
 
@@ -253,6 +404,24 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
 
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24 md:py-8">
+      {renderQuickFilters()}
+      {!showingExample && profiles.length <= 3 && !notifyRegionalNew && (
+        <div className="mb-5 p-3.5 rounded-xl bg-[#12141A] border border-[#38BDF8]/25 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <span className="text-zinc-200">
+            Você é um dos primeiros de <strong className="text-white">{regionLabel}</strong> no
+            TRÍA 💜 Quer ser avisado quando entrarem novos perfis verificados da sua região?
+          </span>
+          <button
+            type="button"
+            disabled={alertBusy}
+            onClick={() => void handleActivateRegionalAlert()}
+            className="min-h-[34px] px-3 py-1.5 rounded-lg bg-[#38BDF8] hover:bg-[#56CCF8] text-[#090A0D] font-bold whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5"
+          >
+            <Bell className="w-3.5 h-3.5" />
+            <span>{alertBusy ? 'Ativando...' : 'Avisar quando chegar'}</span>
+          </button>
+        </div>
+      )}
       {showingExample && currentProfile.isExample && (
         <div className="mb-5 p-3.5 rounded-xl bg-[#161922] border border-amber-400/25 flex flex-wrap items-center justify-between gap-3 text-xs">
           <span className="text-zinc-200">
@@ -580,11 +749,12 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
             )}
 
             {/* Block / Report Action */}
-            <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07]">
+            <div className="pt-3 flex flex-col gap-3 border-t border-white/[0.07]">
               {blockConfirmId === currentProfile.id ? (
-                <div className="w-full flex flex-wrap items-center justify-between gap-3 text-xs">
-                  <span className="text-zinc-300">
-                    Remover e bloquear {currentProfile.name} do seu feed?
+                <div className="w-full flex flex-wrap items-center justify-between gap-3 text-xs p-3 rounded-xl bg-[#0B0C10] border border-[#FF453A]/30">
+                  <span className="text-zinc-200">
+                    Bloquear <strong className="text-white">{currentProfile.name}</strong>? Essa
+                    pessoa some da descoberta, dos matches e não pode mandar mensagem.
                   </span>
                   <div className="flex items-center gap-2">
                     <button
@@ -596,27 +766,84 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onBlockProfile(currentProfile.id)}
+                      onClick={() => {
+                        onBlockProfile(currentProfile.id);
+                        setBlockConfirmId(null);
+                      }}
                       className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#FF453A] text-white font-semibold cursor-pointer"
                     >
                       Confirmar bloqueio
                     </button>
                   </div>
                 </div>
-              ) : (
-                <>
-                  <span className="text-xs text-zinc-500">
-                    Viu algo suspeito ou fora dos termos +18?
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setBlockConfirmId(currentProfile.id)}
-                    className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-[#FF453A] transition-colors cursor-pointer py-1"
+              ) : reportOpenId === currentProfile.id ? (
+                <div className="w-full space-y-2.5 p-3.5 rounded-xl bg-[#0B0C10] border border-[#FF453A]/30 text-xs">
+                  <p className="text-zinc-200 font-medium">
+                    Denunciar e bloquear <strong className="text-white">{currentProfile.name}</strong>
+                  </p>
+                  <select
+                    aria-label="Motivo da denúncia"
+                    value={reportReason}
+                    onChange={(e) => setReportReason(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg bg-[#12141A] border border-white/10 text-zinc-100 text-xs focus:border-[#FF453A] focus:outline-none"
                   >
-                    <Ban className="w-3.5 h-3.5" />
-                    <span>Reportar ou bloquear perfil</span>
-                  </button>
-                </>
+                    {REPORT_REASONS.map((reason) => (
+                      <option key={reason} value={reason} className="bg-[#12141A]">
+                        {reason}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setReportOpenId(null)}
+                      className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#1A1E27] text-zinc-300 cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onBlockProfile(currentProfile.id, `Denúncia: ${reportReason}`);
+                        setReportOpenId(null);
+                      }}
+                      className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#FF453A] text-white font-semibold cursor-pointer"
+                    >
+                      Enviar denúncia e bloquear
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-xs text-zinc-500">
+                    Viu algo suspeito ou falta de respeito?
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBlockConfirmId(null);
+                        setReportReason(REPORT_REASONS[0]);
+                        setReportOpenId(currentProfile.id);
+                      }}
+                      className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#191C24] hover:bg-[#2A171A] border border-white/10 hover:border-[#FF453A]/40 inline-flex items-center gap-1.5 text-xs font-medium text-zinc-200 hover:text-[#FF6961] transition-colors cursor-pointer"
+                    >
+                      <Flag className="w-3.5 h-3.5" />
+                      <span>Denunciar</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReportOpenId(null);
+                        setBlockConfirmId(currentProfile.id);
+                      }}
+                      className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#191C24] hover:bg-[#2A171A] border border-white/10 hover:border-[#FF453A]/40 inline-flex items-center gap-1.5 text-xs font-medium text-zinc-200 hover:text-[#FF6961] transition-colors cursor-pointer"
+                    >
+                      <Ban className="w-3.5 h-3.5" />
+                      <span>Bloquear</span>
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
           </div>
