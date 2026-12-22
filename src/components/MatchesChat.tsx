@@ -5,12 +5,15 @@ import {
   Eye,
   EyeOff,
   Flag,
+  Heart,
   MessageCircle,
   Send,
   ShieldCheck,
+  Sparkles,
   Star,
+  X,
 } from 'lucide-react';
-import { MatchRecord, Profile } from '../types';
+import { IncomingLikeRecord, MatchRecord, Profile } from '../types';
 
 const CHAT_REPORT_REASONS = [
   'Assédio ou desrespeito',
@@ -23,9 +26,12 @@ const CHAT_REPORT_REASONS = [
 interface MatchesChatProps {
   matches: MatchRecord[];
   profiles: Profile[];
+  incomingLikes?: IncomingLikeRecord[];
   blockedIds?: string[];
   selectedProfileId: string | null;
   onSelectMatch: (profileId: string) => void;
+  onLikeBack?: (profile: Profile) => void;
+  onPassLike?: (profile: Profile) => void;
   onSendMessage: (profileId: string, text: string) => void;
   onTogglePhotoUnlock: (profileId: string) => void;
   onBlockProfile: (profileId: string, reason?: string) => void;
@@ -42,9 +48,12 @@ const QUICK_STARTERS = [
 export const MatchesChat: React.FC<MatchesChatProps> = ({
   matches,
   profiles,
+  incomingLikes = [],
   blockedIds = [],
   selectedProfileId,
   onSelectMatch,
+  onLikeBack,
+  onPassLike,
   onSendMessage,
   onTogglePhotoUnlock,
   onBlockProfile,
@@ -55,9 +64,20 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [safetyAction, setSafetyAction] = useState<'none' | 'block' | 'report'>('none');
   const [reportReason, setReportReason] = useState<string>(CHAT_REPORT_REASONS[0]);
+  const [selectedLikeId, setSelectedLikeId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   const visibleMatches = matches.filter((m) => !blockedIds.includes(m.profileId));
+  const visibleIncomingLikes = incomingLikes.filter(
+    (like) =>
+      !blockedIds.includes(like.profileId) &&
+      !visibleMatches.some((m) => m.profileId === like.profileId)
+  );
+  const selectedIncomingLike =
+    visibleIncomingLikes.find((l) => l.profileId === selectedLikeId) || null;
+  const selectedIncomingProfile = selectedIncomingLike
+    ? profiles.find((p) => p.id === selectedIncomingLike.profileId) || null
+    : null;
   const activeMatch =
     visibleMatches.find((m) => m.profileId === selectedProfileId) || visibleMatches[0] || null;
   const activeProfile = activeMatch
@@ -72,10 +92,135 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [activeMatch?.messages.length, activeMatch?.profileId]);
 
+  const renderIncomingLikesSection = (compact = false) => {
+    if (visibleIncomingLikes.length === 0) return null;
+    return (
+      <div
+        className={
+          compact
+            ? 'p-4 border-b border-white/[0.08] bg-[#101218] space-y-3'
+            : 'p-5 sm:p-6 rounded-2xl bg-[#12141A] border border-[#FF453A]/30 space-y-4 text-left'
+        }
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Heart className="w-4 h-4 text-[#FF453A] fill-[#FF453A] shrink-0" />
+            <h3 className="font-display text-sm font-bold text-white">
+              Quem te curtiu ({visibleIncomingLikes.length})
+            </h3>
+          </div>
+          <span className="text-[11px] text-zinc-400">Foto borrada até o match</span>
+        </div>
+
+        <div className="flex items-stretch gap-3 overflow-x-auto pb-1">
+          {visibleIncomingLikes.map((like) => {
+            const prof = profiles.find((p) => p.id === like.profileId);
+            const isActive = selectedLikeId === like.profileId;
+            return (
+              <button
+                key={like.profileId}
+                type="button"
+                onClick={() => setSelectedLikeId(isActive ? null : like.profileId)}
+                className={`relative w-[96px] h-[126px] rounded-xl overflow-hidden shrink-0 border transition-all cursor-pointer bg-[#090A0D] ${
+                  isActive
+                    ? 'border-[#FF453A] ring-2 ring-[#FF453A]/40'
+                    : like.direction === 'super'
+                      ? 'border-[#38BDF8]/70'
+                      : 'border-white/15 hover:border-white/30'
+                }`}
+              >
+                {prof?.imageUrl && !failedImages[prof.id] ? (
+                  <img
+                    src={prof.imageUrl}
+                    alt="Alguém que curtiu você"
+                    referrerPolicy="no-referrer"
+                    onError={() => setFailedImages((p) => ({ ...p, [prof.id]: true }))}
+                    className="w-full h-full object-cover blur-xl scale-125 brightness-75 select-none pointer-events-none"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-gradient-to-br from-[#2B1142] via-[#181420] to-[#3D1218]" />
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent flex flex-col justify-between p-2">
+                  <div className="flex justify-end">
+                    {like.direction === 'super' ? (
+                      <span className="w-6 h-6 rounded-full bg-[#38BDF8]/90 text-[#090A0D] flex items-center justify-center">
+                        <Sparkles className="w-3.5 h-3.5" />
+                      </span>
+                    ) : (
+                      <span className="w-6 h-6 rounded-full bg-[#FF453A]/90 text-white flex items-center justify-center">
+                        <Heart className="w-3 h-3 fill-white" />
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-left">
+                    <p className="text-[11px] font-bold text-white leading-tight">
+                      {like.direction === 'super' ? 'Prioritária' : 'Curtiu você'}
+                    </p>
+                    <p className="text-[10px] text-zinc-300 truncate">
+                      {prof ? `${prof.state} · toque` : 'Toque p/ ver'}
+                    </p>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {selectedIncomingLike && (
+          <div className="p-3.5 rounded-xl bg-[#090A0D] border border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="min-w-0">
+              <p className="font-semibold text-white">
+                {selectedIncomingLike.direction === 'super'
+                  ? 'Alguém enviou uma Conexão Prioritária'
+                  : 'Alguém curtiu seu perfil'}
+              </p>
+              <p className="text-[11px] text-zinc-400">
+                {selectedIncomingProfile
+                  ? `${selectedIncomingProfile.type} · ${selectedIncomingProfile.city}, ${selectedIncomingProfile.state}. Curta de volta para liberar foto e chat.`
+                  : 'Curta de volta para liberar o match e conversar.'}
+              </p>
+            </div>
+            {selectedIncomingProfile && (onLikeBack || onPassLike) && (
+              <div className="flex items-center gap-2 shrink-0">
+                {onPassLike && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onPassLike(selectedIncomingProfile);
+                      setSelectedLikeId(null);
+                    }}
+                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#1A1E27] hover:bg-[#242938] border border-white/10 text-zinc-300 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Dispensar</span>
+                  </button>
+                )}
+                {onLikeBack && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onLikeBack(selectedIncomingProfile);
+                      setSelectedLikeId(null);
+                    }}
+                    className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-[#FF453A] hover:bg-[#FF5B52] text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Heart className="w-3.5 h-3.5 fill-white" />
+                    <span>Curtir de volta</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   if (visibleMatches.length === 0) {
     return (
-      <section className="max-w-3xl mx-auto px-4 py-16 text-center">
-        <div className="p-8 sm:p-12 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-4">
+      <section className="max-w-3xl mx-auto px-4 py-10 sm:py-16 space-y-6">
+        {renderIncomingLikesSection(false)}
+        <div className="p-8 sm:p-12 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-4 text-center">
           <div className="w-14 h-14 mx-auto rounded-2xl bg-[#1B1F2A] flex items-center justify-center text-[#FF453A]">
             <MessageCircle className="w-7 h-7" />
           </div>
@@ -83,8 +228,9 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
             Nenhum match confirmado ainda
           </h2>
           <p className="text-sm text-zinc-400 max-w-md mx-auto">
-            Curta perfis verificados no baralho para liberar o chat direto com proteção de
-            discrição e avaliações de segurança.
+            {visibleIncomingLikes.length > 0
+              ? 'Você já tem curtida(s) borrada(s) acima! Curta de volta para liberar o match e o chat.'
+              : 'Curta perfis verificados no baralho para liberar o chat direto com proteção de discrição e avaliações de segurança.'}
           </p>
           <button
             type="button"
@@ -142,6 +288,8 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
             </h2>
             <span className="text-xs text-zinc-400">Brasil · 18+</span>
           </div>
+
+          {renderIncomingLikesSection(true)}
 
           <div className="flex-1 overflow-y-auto divide-y divide-white/[0.06]">
             {visibleMatches.map((match) => {

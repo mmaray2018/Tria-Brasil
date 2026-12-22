@@ -11,7 +11,9 @@ import {
   AdminSiteVisitRow,
   AdminSwipeRow,
   BoostOrder,
+  ChatMessage,
   FounderDashboardData,
+  IncomingLikeRecord,
   MatchRecord,
   OrderRecord,
   OrderStatus,
@@ -331,16 +333,67 @@ export async function recordSwipeInSupabase(
   swiperId: string,
   targetId: string,
   direction: 'left' | 'right' | 'super'
-): Promise<void> {
-  if (!supabase) return;
+): Promise<{ ok: boolean }> {
+  if (!supabase) return { ok: false };
   try {
-    await supabase.from('swipes').upsert({
+    const { error } = await supabase.from('swipes').upsert({
       swiper_id: swiperId,
       target_id: targetId,
       direction,
     });
+    return { ok: !error };
   } catch {
-    // Graceful fallback
+    return { ok: false };
+  }
+}
+
+export async function fetchMySwipedIdsFromSupabase(
+  myProfileId: string
+): Promise<string[] | null> {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase
+      .from('swipes')
+      .select('target_id')
+      .eq('swiper_id', myProfileId)
+      .limit(500);
+    if (error || !data) return null;
+    return data.map((row) => String(row.target_id));
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchIncomingLikesFromSupabase(): Promise<IncomingLikeRecord[] | null> {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase.rpc('get_incoming_likes');
+    if (error || !Array.isArray(data)) return null;
+    return data.map((row) => ({
+      profileId: String(row.swiper_id),
+      direction: row.direction === 'super' ? 'super' : 'right',
+      createdAt: String(row.created_at ?? new Date().toISOString()),
+    }));
+  } catch {
+    return null;
+  }
+}
+
+export async function checkMatchExistsInSupabase(
+  userId: string,
+  targetProfileId: string
+): Promise<boolean> {
+  if (!supabase) return false;
+  try {
+    const matchId = [userId, targetProfileId].sort().join('__');
+    const { data, error } = await supabase
+      .from('matches')
+      .select('id')
+      .eq('id', matchId)
+      .maybeSingle();
+    return !error && Boolean(data);
+  } catch {
+    return false;
   }
 }
 
@@ -360,6 +413,119 @@ export async function createMatchInSupabase(
     });
   } catch {
     // Graceful fallback
+  }
+}
+
+export async function updateMatchPhotoUnlockedInSupabase(
+  userId: string,
+  targetProfileId: string,
+  photoUnlocked: boolean
+): Promise<void> {
+  if (!supabase) return;
+  try {
+    const matchId = [userId, targetProfileId].sort().join('__');
+    await supabase
+      .from('matches')
+      .update({ photo_unlocked: photoUnlocked })
+      .eq('id', matchId);
+  } catch {
+    // Graceful fallback
+  }
+}
+
+export async function fetchMatchesAndMessagesFromSupabase(
+  myProfileId: string
+): Promise<MatchRecord[] | null> {
+  if (!supabase) return null;
+  try {
+    const { data: matchRows, error: matchErr } = await supabase
+      .from('matches')
+      .select('id, user_a, user_b, is_super, photo_unlocked, created_at')
+      .or(`user_a.eq.${myProfileId},user_b.eq.${myProfileId}`)
+      .order('created_at', { ascending: false })
+      .limit(100);
+
+    if (matchErr || !matchRows) return null;
+    if (matchRows.length === 0) return [];
+
+    const matchIds = matchRows.map((m) => String(m.id));
+    const { data: msgRows } = await supabase
+      .from('messages')
+      .select('id, match_id, sender_id, content, created_at')
+      .in('match_id', matchIds)
+      .order('created_at', { ascending: true })
+      .limit(1000);
+
+    const msgsByMatch = new Map<string, ChatMessage[]>();
+    if (Array.isArray(msgRows)) {
+      for (const row of msgRows) {
+        const mId = String(row.match_id);
+        const list = msgsByMatch.get(mId) ?? [];
+        const createdDate = new Date(String(row.created_at));
+        const timeStr = Number.isNaN(createdDate.getTime())
+          ? ''
+          : createdDate.toLocaleTimeString('pt-BR', {
+              hour: '2-digit',
+              minute: '2-digit',
+            });
+        const senderId = String(row.sender_id);
+        list.push({
+          id: String(row.id),
+          sender: senderId === 'system' ? 'system' : senderId === myProfileId ? 'me' : 'them',
+          text: String(row.content),
+          timestamp: timeStr,
+        });
+        msgsByMatch.set(mId, list);
+      }
+    }
+
+    return matchRows.map((m) => {
+      const mId = String(m.id);
+      const userA = String(m.user_a);
+      const userB = String(m.user_b);
+      const partnerId = userA === myProfileId ? userB : userA;
+      const createdIso = String(m.created_at ?? new Date().toISOString());
+      const createdDate = new Date(createdIso);
+      const timeStr = Number.isNaN(createdDate.getTime())
+        ? ''
+        : createdDate.toLocaleTimeString('pt-BR', {
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+      const dbMessages = msgsByMatch.get(mId) ?? [];
+      const messages: ChatMessage[] =
+        dbMessages.length > 0
+          ? [
+              {
+                id: `sys_match_${mId}`,
+                sender: 'system',
+                text: m.is_super ? 'Conexão Prioritária confirmada' : 'Match mútuo confirmado',
+                timestamp: timeStr,
+              },
+              ...dbMessages,
+            ]
+          : [
+              {
+                id: `sys_match_${mId}`,
+                sender: 'system',
+                text: m.is_super
+                  ? 'Conexão Prioritária confirmada — mande a primeira mensagem!'
+                  : 'Match mútuo confirmado — mande a primeira mensagem!',
+                timestamp: timeStr,
+              },
+            ];
+
+      return {
+        profileId: partnerId,
+        matchedAt: createdIso,
+        isSuper: Boolean(m.is_super),
+        photoUnlocked: Boolean(m.photo_unlocked),
+        unreadCount: 0,
+        messages,
+      };
+    });
+  } catch {
+    return null;
   }
 }
 

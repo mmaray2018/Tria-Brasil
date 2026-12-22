@@ -28,13 +28,17 @@ import {
   showSystemNotification,
 } from './lib/notifications';
 import {
+  checkMatchExistsInSupabase,
   createBoostOrderInSupabase,
   createMatchInSupabase,
   createReviewInSupabase,
   createSubscriptionOrderInSupabase,
   deleteMyAccountSupabase,
+  fetchIncomingLikesFromSupabase,
+  fetchMatchesAndMessagesFromSupabase,
   fetchMyOrdersFromSupabase,
   fetchMyProfileByAuthUserId,
+  fetchMySwipedIdsFromSupabase,
   fetchProfilesFromSupabase,
   fetchReviewsFromSupabase,
   insertAgentAuditLog,
@@ -46,6 +50,7 @@ import {
   sendMessageInSupabase,
   signOutSupabase,
   supabase,
+  updateMatchPhotoUnlockedInSupabase,
   upsertProfileToSupabase,
 } from './lib/supabase';
 import {
@@ -59,6 +64,7 @@ import {
 import {
   AppTab,
   DiscoveryFilters,
+  IncomingLikeRecord,
   MatchRecord,
   OrderRecord,
   Profile,
@@ -144,6 +150,14 @@ export default function App() {
   const [authEmail, setAuthEmail] = useState<string | null>(null);
   const [graceFaceModalOpen, setGraceFaceModalOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [incomingLikes, setIncomingLikes] = useState<IncomingLikeRecord[]>([]);
+
+  const seenRemoteMatchesRef = useRef<Set<string> | null>(null);
+  const seenRemoteLikesRef = useRef<Set<string> | null>(null);
+  const selectedChatIdRef = useRef<string | null>(selectedChatId);
+  useEffect(() => {
+    selectedChatIdRef.current = selectedChatId;
+  }, [selectedChatId]);
 
   const GRACE_PERIOD_MS = 10 * 60 * 1000;
 
@@ -533,10 +547,160 @@ export default function App() {
     });
   }, [session?.id, session?.notifyRegionalNew, session?.state, enrichedProfiles, blockedIds]);
 
-  const unreadMatchesCount = useMemo(
-    () => matches.reduce((sum, m) => sum + m.unreadCount, 0),
-    [matches]
-  );
+  const syncSocialStateFromSupabase = useCallback(async () => {
+    if (!isSupabaseConfigured || !session?.id) return;
+    const myId = session.id;
+    const [remoteSwiped, remoteLikes, remoteMatches] = await Promise.all([
+      fetchMySwipedIdsFromSupabase(myId),
+      fetchIncomingLikesFromSupabase(),
+      fetchMatchesAndMessagesFromSupabase(myId),
+    ]);
+
+    if (remoteSwiped !== null && remoteSwiped.length > 0) {
+      setSwipedIds((prev) => Array.from(new Set([...prev, ...remoteSwiped])));
+    }
+
+    if (remoteLikes !== null) {
+      const cleanLikes = remoteLikes.filter((l) => !blockedIdsRef.current.includes(l.profileId));
+      const prevSeen = seenRemoteLikesRef.current;
+      if (prevSeen) {
+        const brandNew = cleanLikes.filter((l) => !prevSeen.has(l.profileId));
+        if (brandNew.length > 0) {
+          void refreshPublicData();
+          void showSystemNotification({
+            title: 'TRÍA · Alguém curtiu você!',
+            body:
+              brandNew.length === 1
+                ? 'Abra Matches para ver a curtida borrada e curtir de volta.'
+                : `${brandNew.length} pessoas curtiram você. Abra Matches para conferir.`,
+            discreetTitle: 'TRÍA',
+            discreetBody: 'Você recebeu uma nova interação discreta.',
+            tag: 'tria-incoming-like',
+            onClick: () => setActiveTab('matches'),
+          });
+        }
+      }
+      seenRemoteLikesRef.current = new Set(cleanLikes.map((l) => l.profileId));
+      setIncomingLikes(cleanLikes);
+    }
+
+    if (remoteMatches !== null) {
+      const filteredRemote = remoteMatches.filter(
+        (m) => !blockedIdsRef.current.includes(m.profileId)
+      );
+      const prevMatchIds = seenRemoteMatchesRef.current;
+      if (prevMatchIds) {
+        const brandNewMatches = filteredRemote.filter((m) => !prevMatchIds.has(m.profileId));
+        if (brandNewMatches.length > 0) {
+          void refreshPublicData();
+          const latest = brandNewMatches[0];
+          setExampleNotice('Deu match mútuo! Abra a aba Matches para conversar.');
+          window.setTimeout(() => setExampleNotice(null), 5000);
+          void showSystemNotification({
+            title: 'TRÍA · Deu Match mútuo!',
+            body: 'Você tem um novo match confirmado. Abra o chat para conversar.',
+            discreetTitle: 'TRÍA',
+            discreetBody: 'Você tem uma nova atualização no app.',
+            tag: `tria-match-${latest.profileId}`,
+            onClick: () => {
+              setSelectedChatId(latest.profileId);
+              setActiveTab('matches');
+            },
+          });
+        }
+      }
+      seenRemoteMatchesRef.current = new Set(filteredRemote.map((m) => m.profileId));
+
+      setMatches((prev) => {
+        const prevMap = new Map(prev.map((m) => [m.profileId, m]));
+        const remoteMap = new Map(filteredRemote.map((m) => [m.profileId, m]));
+
+        const mergedRemote = filteredRemote.map((rm) => {
+          const existing = prevMap.get(rm.profileId);
+          if (!existing) {
+            return {
+              ...rm,
+              unreadCount:
+                rm.messages.some((msg) => msg.sender === 'them') &&
+                selectedChatIdRef.current !== rm.profileId
+                  ? 1
+                  : 0,
+            };
+          }
+          const prevRealCount = existing.messages.filter((msg) => msg.sender !== 'system').length;
+          const nextRealCount = rm.messages.filter((msg) => msg.sender !== 'system').length;
+          const gotNewThemMsg =
+            nextRealCount > prevRealCount &&
+            rm.messages[rm.messages.length - 1]?.sender === 'them' &&
+            selectedChatIdRef.current !== rm.profileId;
+
+          return {
+            ...rm,
+            photoUnlocked: rm.photoUnlocked || existing.photoUnlocked,
+            unreadCount: gotNewThemMsg ? existing.unreadCount + 1 : existing.unreadCount,
+          };
+        });
+
+        // Keep any purely local match that hasn't reached the DB yet
+        const localOnly = prev.filter(
+          (lm) => !remoteMap.has(lm.profileId) && !blockedIdsRef.current.includes(lm.profileId)
+        );
+        return [...mergedRemote, ...localOnly];
+      });
+    }
+  }, [session?.id, refreshPublicData]);
+
+  // Keep likes, matches, and chat synced across devices (Realtime + 20s fallback polling)
+  useEffect(() => {
+    if (!isSupabaseConfigured || !session?.id) {
+      seenRemoteMatchesRef.current = null;
+      seenRemoteLikesRef.current = null;
+      return;
+    }
+
+    void syncSocialStateFromSupabase();
+    const timer = window.setInterval(() => {
+      void syncSocialStateFromSupabase();
+    }, 20000);
+
+    const client = supabase;
+    const channel = client
+      ? client
+          .channel(`tria-social-${session.id}`)
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'matches' },
+            () => {
+              void syncSocialStateFromSupabase();
+            }
+          )
+          .on(
+            'postgres_changes',
+            { event: 'INSERT', schema: 'public', table: 'messages' },
+            () => {
+              void syncSocialStateFromSupabase();
+            }
+          )
+          .subscribe()
+      : null;
+
+    return () => {
+      window.clearInterval(timer);
+      if (client && channel) {
+        void client.removeChannel(channel);
+      }
+    };
+  }, [session?.id, syncSocialStateFromSupabase]);
+
+  const unreadMatchesCount = useMemo(() => {
+    const unreadMsgs = matches.reduce((sum, m) => sum + m.unreadCount, 0);
+    const pendingLikes = incomingLikes.filter(
+      (l) =>
+        !blockedIds.includes(l.profileId) &&
+        !matches.some((m) => m.profileId === l.profileId)
+    ).length;
+    return unreadMsgs + pendingLikes;
+  }, [matches, incomingLikes, blockedIds]);
 
   const handleCompleteLogin = (nextSession: UserSession, authUserId?: string) => {
     setSession(nextSession);
@@ -563,31 +727,38 @@ export default function App() {
     }
 
     setSwipedIds((prev) => (prev.includes(profile.id) ? prev : [...prev, profile.id]));
-    if (isSupabaseConfigured && session) {
-      void recordSwipeInSupabase(session.id, profile.id, direction);
+    const wasIncomingLike = incomingLikes.some((l) => l.profileId === profile.id);
+    if (wasIncomingLike) {
+      setIncomingLikes((prev) => prev.filter((l) => l.profileId !== profile.id));
     }
 
-    if (direction === 'right' || direction === 'super') {
-      const isMatch = profile.likesYou || direction === 'super';
-      if (isMatch) {
-        const alreadyMatched = matches.some((m) => m.profileId === profile.id);
-        if (!alreadyMatched) {
-          const nowTime = new Date().toLocaleTimeString('pt-BR', {
-            hour: '2-digit',
-            minute: '2-digit',
-          });
-          const opener =
-            direction === 'super'
-              ? `Conexão Prioritária aceita! Curtimos muito o perfil de vocês. Como estão por ${profile.city}?`
-              : `Oi! Deu match por aqui. Gostamos da vibe direta de vocês — o que estão buscando hoje?`;
+    const triggerLocalMatch = (isSuperMatch: boolean) => {
+      const alreadyMatched = matches.some((m) => m.profileId === profile.id);
+      if (alreadyMatched) return;
 
-          const newMatch: MatchRecord = {
-            profileId: profile.id,
-            matchedAt: new Date().toISOString(),
-            isSuper: direction === 'super',
-            photoUnlocked: !profile.discreetMode,
-            unreadCount: 1,
-            messages: [
+      const nowTime = new Date().toLocaleTimeString('pt-BR', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const isRealAccount = Boolean(remoteProfiles?.some((p) => p.id === profile.id));
+      const newMatch: MatchRecord = {
+        profileId: profile.id,
+        matchedAt: new Date().toISOString(),
+        isSuper: isSuperMatch,
+        photoUnlocked: !profile.discreetMode,
+        unreadCount: 1,
+        messages: isRealAccount
+          ? [
+              {
+                id: `sys_${Date.now()}`,
+                sender: 'system',
+                text: isSuperMatch
+                  ? `Conexão Prioritária confirmada em ${profile.city}, ${profile.state} — mande a primeira mensagem!`
+                  : `Match mútuo confirmado em ${profile.city}, ${profile.state} — mande a primeira mensagem!`,
+                timestamp: nowTime,
+              },
+            ]
+          : [
               {
                 id: `sys_${Date.now()}`,
                 sender: 'system',
@@ -597,30 +768,56 @@ export default function App() {
               {
                 id: `msg_${Date.now() + 1}`,
                 sender: 'them',
-                text: opener,
+                text: isSuperMatch
+                  ? `Conexão Prioritária aceita! Curtimos muito o perfil de vocês. Como estão por ${profile.city}?`
+                  : `Oi! Deu match por aqui. Gostamos da vibe direta de vocês — o que estão buscando hoje?`,
                 timestamp: nowTime,
               },
             ],
-          };
-          setMatches((prev) => [newMatch, ...prev]);
-          setJustMatchedProfile(profile);
-          void showSystemNotification({
-            title: `TRÍA · Deu Match com ${profile.name}!`,
-            body: `Vocês se curtiram em ${profile.city}, ${profile.state}.`,
-            discreetTitle: 'TRÍA',
-            discreetBody: 'Você tem uma nova atualização no app.',
-            tag: `tria-match-${profile.id}`,
-            onClick: () => {
-              setJustMatchedProfile(null);
-              setSelectedChatId(profile.id);
-              setActiveTab('matches');
-            },
-          });
-          if (isSupabaseConfigured && session) {
-            void createMatchInSupabase(session.id, newMatch);
-          }
-        }
+      };
+
+      setMatches((prev) => {
+        if (prev.some((m) => m.profileId === profile.id)) return prev;
+        return [newMatch, ...prev];
+      });
+      seenRemoteMatchesRef.current?.add(profile.id);
+      setJustMatchedProfile(profile);
+      void showSystemNotification({
+        title: `TRÍA · Deu Match com ${profile.name}!`,
+        body: `Vocês se curtiram em ${profile.city}, ${profile.state}.`,
+        discreetTitle: 'TRÍA',
+        discreetBody: 'Você tem uma nova atualização no app.',
+        tag: `tria-match-${profile.id}`,
+        onClick: () => {
+          setJustMatchedProfile(null);
+          setSelectedChatId(profile.id);
+          setActiveTab('matches');
+        },
+      });
+      if (isSupabaseConfigured && session) {
+        void createMatchInSupabase(session.id, newMatch);
       }
+    };
+
+    if (isSupabaseConfigured && session) {
+      void (async () => {
+        await recordSwipeInSupabase(session.id, profile.id, direction);
+        if (direction === 'right' || direction === 'super') {
+          const matchedInDb = await checkMatchExistsInSupabase(session.id, profile.id);
+          if (matchedInDb || wasIncomingLike || profile.likesYou || direction === 'super') {
+            triggerLocalMatch(direction === 'super');
+          }
+          void syncSocialStateFromSupabase();
+        }
+      })();
+      if (wasIncomingLike || profile.likesYou || direction === 'super') {
+        triggerLocalMatch(direction === 'super');
+      }
+      return;
+    }
+
+    if ((direction === 'right' || direction === 'super') && (wasIncomingLike || profile.likesYou || direction === 'super')) {
+      triggerLocalMatch(direction === 'super');
     }
   };
 
@@ -737,6 +934,14 @@ export default function App() {
       }
     }
 
+    // For real Supabase profiles, never fake a bot reply — wait for the real person!
+    const isRealRemoteProfile = Boolean(
+      isSupabaseConfigured && remoteProfiles?.some((p) => p.id === profileId)
+    );
+    if (isRealRemoteProfile) {
+      return;
+    }
+
     window.setTimeout(() => {
       if (blockedIdsRef.current.includes(profileId)) return;
       const replyTime = new Date().toLocaleTimeString('pt-BR', {
@@ -778,9 +983,14 @@ export default function App() {
 
   const handleTogglePhotoUnlock = (profileId: string) => {
     setMatches((prev) =>
-      prev.map((m) =>
-        m.profileId === profileId ? { ...m, photoUnlocked: !m.photoUnlocked } : m
-      )
+      prev.map((m) => {
+        if (m.profileId !== profileId) return m;
+        const nextUnlocked = !m.photoUnlocked;
+        if (isSupabaseConfigured && session) {
+          void updateMatchPhotoUnlockedInSupabase(session.id, profileId, nextUnlocked);
+        }
+        return { ...m, photoUnlocked: nextUnlocked };
+      })
     );
   };
 
@@ -1019,9 +1229,12 @@ export default function App() {
                 <MatchesChat
                   matches={matches}
                   profiles={enrichedProfiles}
+                  incomingLikes={incomingLikes}
                   blockedIds={blockedIds}
                   selectedProfileId={selectedChatId}
                   onSelectMatch={handleSelectMatch}
+                  onLikeBack={(prof) => handleSwipe(prof, 'right')}
+                  onPassLike={(prof) => handleSwipe(prof, 'left')}
                   onSendMessage={handleSendMessage}
                   onTogglePhotoUnlock={handleTogglePhotoUnlock}
                   onBlockProfile={handleBlockProfile}

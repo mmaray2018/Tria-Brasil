@@ -153,6 +153,12 @@ export interface MatchRecord {
   messages: ChatMessage[];
 }
 
+export interface IncomingLikeRecord {
+  profileId: string;
+  direction: 'right' | 'super';
+  createdAt: string;
+}
+
 export interface DiscoveryFilters {
   state: string; // 'ALL' or UF
   profileTypes: ProfileType[];
