@@ -1,21 +1,28 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Crown,
+  Eye,
   EyeOff,
   LayoutDashboard,
   Loader2,
   LogOut,
+  MapPin,
+  Pencil,
   Phone,
+  Plus,
   RotateCcw,
   ShieldCheck,
+  Star,
   Trash2,
-  Upload,
+  X,
 } from 'lucide-react';
 import { BETA_FREE_MODE } from '../config';
 import { BRAZIL_CITIES, DYNAMIC_OPTIONS } from '../data/brazilData';
-import { uploadProfilePhoto } from '../lib/storage';
+import { saveProfilePhotosArray, uploadProfileGalleryPhoto } from '../lib/storage';
 import { ProfileType, UserSession } from '../types';
 import { FaceVerificationModal } from './FaceVerificationModal';
 import { LegalModal, LegalTab } from './LegalModal';
@@ -30,6 +37,7 @@ interface MyProfileProps {
   authEmail?: string | null;
   onUpdateSession: (next: UserSession) => void;
   onOpenPlans: () => void;
+  onOpenReviews?: () => void;
   onOpenAdmin?: () => void;
   onLogout: () => void;
   onResetApp: () => void;
@@ -46,17 +54,27 @@ const PROFILE_TYPES: ProfileType[] = [
   'Trisal',
 ];
 
+function getInitialPhotos(session: UserSession): string[] {
+  const arr = Array.isArray(session.photos) ? session.photos.filter(Boolean) : [];
+  if (arr.length > 0) return arr.slice(0, 6);
+  return session.imageUrl ? [session.imageUrl] : [];
+}
+
 export const MyProfile: React.FC<MyProfileProps> = ({
   session,
   isFounder = false,
   authEmail = null,
   onUpdateSession,
   onOpenPlans,
+  onOpenReviews,
   onOpenAdmin,
   onLogout,
   onResetApp,
   onDeleteAccount,
 }) => {
+  const [profileMode, setProfileMode] = useState<'edit' | 'preview'>('edit');
+  const [previewPhotoIdx, setPreviewPhotoIdx] = useState(0);
+
   const [name, setName] = useState(session.name);
   const [ages, setAges] = useState(session.ages);
   const [type, setType] = useState<ProfileType>(session.type);
@@ -75,30 +93,78 @@ export const MyProfile: React.FC<MyProfileProps> = ({
   const [requireVerifiedChat, setRequireVerifiedChat] = useState(
     session.requireVerifiedChat
   );
+  const [photos, setPhotos] = useState<string[]>(() => getInitialPhotos(session));
+  const [busySlot, setBusySlot] = useState<number | null>(null);
   const [savedFeedback, setSavedFeedback] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [photoBusy, setPhotoBusy] = useState(false);
   const [faceModalOpen, setFaceModalOpen] = useState(false);
   const [uploadMsg, setUploadMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
 
-  const handlePhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const previewCity = useMemo(
+    () => BRAZIL_CITIES[cityIndex] || BRAZIL_CITIES[0],
+    [cityIndex]
+  );
+
+  const handleGalleryUpload = async (
+    slotIndex: number,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     setUploadMsg(null);
-    setPhotoBusy(true);
-    const res = await uploadProfilePhoto(file, session.id);
-    setPhotoBusy(false);
+    setBusySlot(slotIndex);
+    const res = await uploadProfileGalleryPhoto(file, session.id, slotIndex, photos);
+    setBusySlot(null);
     if (res.error || !res.publicUrl) {
       setUploadMsg({ kind: 'err', text: res.error || 'Erro ao enviar foto.' });
       return;
     }
-    onUpdateSession({ ...session, imageUrl: res.publicUrl });
-    setUploadMsg({ kind: 'ok', text: 'Foto de perfil atualizada com sucesso.' });
+    setPhotos(res.photos);
+    onUpdateSession({
+      ...session,
+      imageUrl: res.photos[0] ?? null,
+      photos: res.photos,
+    });
+    setUploadMsg({
+      kind: 'ok',
+      text:
+        slotIndex === 0
+          ? 'Foto principal atualizada!'
+          : `Foto ${slotIndex + 1} adicionada à galeria!`,
+    });
+  };
+
+  const handleRemovePhoto = async (index: number) => {
+    const next = photos.filter((_, idx) => idx !== index);
+    setPhotos(next);
+    setPreviewPhotoIdx(0);
+    await saveProfilePhotosArray(session.id, next);
+    onUpdateSession({
+      ...session,
+      imageUrl: next[0] ?? null,
+      photos: next,
+    });
+    setUploadMsg({ kind: 'ok', text: 'Foto removida da galeria.' });
+  };
+
+  const handleMakeCover = async (index: number) => {
+    if (index <= 0 || index >= photos.length) return;
+    const picked = photos[index];
+    const next = [picked, ...photos.filter((_, idx) => idx !== index)];
+    setPhotos(next);
+    setPreviewPhotoIdx(0);
+    await saveProfilePhotosArray(session.id, next);
+    onUpdateSession({
+      ...session,
+      imageUrl: next[0] ?? null,
+      photos: next,
+    });
+    setUploadMsg({ kind: 'ok', text: 'Foto definida como capa principal!' });
   };
 
   const handleFaceSubmitted = (result: {
@@ -156,6 +222,8 @@ export const MyProfile: React.FC<MyProfileProps> = ({
       city: cityObj.city,
       state: cityObj.state,
       ddd: cityObj.ddd,
+      imageUrl: photos[0] ?? session.imageUrl ?? null,
+      photos,
       bio: bio.trim(),
       boundaries: boundaries.trim(),
       hosting: hosting.trim(),
@@ -168,59 +236,229 @@ export const MyProfile: React.FC<MyProfileProps> = ({
     window.setTimeout(() => setSavedFeedback(false), 2500);
   };
 
-  return (
-    <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24 md:py-8">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left: Verification & Privacy Status */}
-        <div className="lg:col-span-5 space-y-5">
-          <div className="p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-5">
-            <div className="flex items-center gap-4">
-              <div className="w-16 h-16 rounded-2xl overflow-hidden bg-[#090A0D] border border-white/10 shrink-0 flex items-center justify-center">
-                {session.imageUrl ? (
-                  <img
-                    src={session.imageUrl}
-                    alt={`Foto de ${session.name}`}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <Camera className="w-6 h-6 text-zinc-600" />
-                )}
-              </div>
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="text-xs text-zinc-400">
-                  {isFounder ? (
-                    <span className="font-semibold text-[#FF453A]">
-                      Criador e Fundador ·{' '}
-                    </span>
-                  ) : null}
-                  Entrada via {session.authMethod === 'google' ? 'Google' : 'Celular +55'}
-                </p>
-                <h2 className="font-display text-xl font-bold text-white flex items-center gap-1.5 truncate">
-                  <span className="truncate">{session.name}</span>
-                  {session.verifiedSelfie && <VerifiedBadge label="" size="md" />}
-                </h2>
-                <p className="text-xs text-zinc-400 truncate">
-                  {session.type} · {session.city}, {session.state} (DDD {session.ddd})
-                </p>
-              </div>
-            </div>
+  const safePreviewIdx = photos.length > 0 ? Math.min(previewPhotoIdx, photos.length - 1) : 0;
 
-            <div className="space-y-2">
-              <label className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#181B23] hover:bg-[#222634] border border-white/10 text-zinc-100 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors">
-                {photoBusy ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-[#FF453A]" />
+  return (
+    <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-24 md:py-8 space-y-6">
+      {/* Tinder-style Editar | Visualizar Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-white flex items-center gap-2">
+            <span>{session.name}</span>
+            {session.verifiedSelfie && <VerifiedBadge label="" size="md" />}
+          </h1>
+          <p className="text-xs text-zinc-400">
+            {isFounder ? 'Criador e Fundador · ' : ''}
+            {type} · {previewCity.city}, {previewCity.state}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-2 p-1 rounded-full bg-[#12141A] border border-white/10 w-full sm:w-auto sm:min-w-[260px]">
+          <button
+            type="button"
+            onClick={() => setProfileMode('edit')}
+            className={`min-h-[38px] px-4 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              profileMode === 'edit' ? 'tria-gradient text-white' : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            <Pencil className="w-3.5 h-3.5" />
+            <span>Editar</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setProfileMode('preview')}
+            className={`min-h-[38px] px-4 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              profileMode === 'preview'
+                ? 'tria-gradient text-white'
+                : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>Visualizar</span>
+          </button>
+        </div>
+      </div>
+
+      {profileMode === 'preview' ? (
+        /* Live Tinder-style Preview of how others see your card */
+        <div className="flex flex-col items-center gap-5 py-2 animate-tria-sheet-up">
+          <div className="relative w-full max-w-[400px] h-[560px] rounded-[26px] overflow-hidden bg-[#12141A] border border-white/10 shadow-2xl">
+            {photos[safePreviewIdx] && !discreetMode ? (
+              <img
+                src={photos[safePreviewIdx]}
+                alt={`Prévia de ${name}`}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <div className="w-full h-full bg-gradient-to-br from-[#211526] via-[#12141B] to-[#0B0C10] flex flex-col items-center justify-center p-8 text-center">
+                {discreetMode ? (
+                  <>
+                    <EyeOff className="w-10 h-10 text-[#FF5864] mb-3" />
+                    <p className="text-sm font-semibold text-white">Modo Discreto Ativo</p>
+                    <p className="text-xs text-zinc-400 mt-1">
+                      Sua foto fica protegida até dar match mútuo.
+                    </p>
+                  </>
                 ) : (
-                  <Upload className="w-4 h-4 text-[#FF453A]" />
+                  <>
+                    <Camera className="w-10 h-10 text-zinc-500 mb-3" />
+                    <p className="text-sm text-zinc-300">Adicione uma foto na aba Editar</p>
+                  </>
                 )}
-                <span>{photoBusy ? 'Enviando foto...' : session.imageUrl ? 'Trocar foto de perfil' : 'Enviar foto de perfil'}</span>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  disabled={photoBusy}
-                  onChange={(e) => void handlePhotoFileChange(e)}
-                  className="hidden"
-                />
-              </label>
+              </div>
+            )}
+
+            {photos.length > 1 && !discreetMode && (
+              <>
+                <div className="absolute top-2.5 inset-x-3 flex items-center gap-1.5">
+                  {photos.map((_, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setPreviewPhotoIdx(idx)}
+                      aria-label={`Ver foto ${idx + 1}`}
+                      className={`h-1 flex-1 rounded-full cursor-pointer ${
+                        idx === safePreviewIdx ? 'bg-white' : 'bg-white/35'
+                      }`}
+                    />
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  aria-label="Foto anterior"
+                  onClick={() =>
+                    setPreviewPhotoIdx((p) => (p - 1 + photos.length) % photos.length)
+                  }
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/45 text-white flex items-center justify-center cursor-pointer"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Próxima foto"
+                  onClick={() => setPreviewPhotoIdx((p) => (p + 1) % photos.length)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/45 text-white flex items-center justify-center cursor-pointer"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </>
+            )}
+
+            <div className="absolute inset-x-0 bottom-0 h-[46%] bg-gradient-to-t from-[#07080B] via-[#07080B]/70 to-transparent pointer-events-none" />
+            <div className="absolute bottom-0 inset-x-0 p-5 space-y-1.5 pointer-events-none">
+              <div className="flex items-center gap-2">
+                <h2 className="font-display text-2xl font-extrabold text-white truncate">
+                  {name || session.name}
+                </h2>
+                <span className="font-mono-num text-xl text-zinc-200">{ages || session.ages}</span>
+                {session.verifiedSelfie && <VerifiedBadge label="" size="sm" />}
+              </div>
+              <p className="text-xs text-zinc-200 flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-[#FF5864]" />
+                <span>
+                  {type} · {previewCity.city}, {previewCity.state}
+                </span>
+              </p>
+              <p className="text-xs text-zinc-300 line-clamp-2 pt-0.5">
+                {bio || 'Escreva uma bio curta para aumentar seus matches.'}
+              </p>
+            </div>
+          </div>
+
+          <p className="text-xs text-zinc-400 text-center max-w-sm">
+            É exatamente assim que seu card aparece no baralho de Descoberta para outras pessoas.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Left: 6-Photo Tinder Grid + Verification & Account */}
+          <div className="lg:col-span-5 space-y-5">
+            <div className="p-5 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-base font-bold text-white">
+                  Suas fotos ({photos.length}/6)
+                </h2>
+                <span className="text-[11px] text-zinc-400">Capa = foto 1</span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                {Array.from({ length: 6 }).map((_, slotIdx) => {
+                  const url = photos[slotIdx];
+                  const isBusy = busySlot === slotIdx;
+                  return (
+                    <div
+                      key={slotIdx}
+                      className={`relative aspect-[3/4] rounded-2xl overflow-hidden border ${
+                        url
+                          ? slotIdx === 0
+                            ? 'border-[#FF5864] bg-[#090A0D]'
+                            : 'border-white/15 bg-[#090A0D]'
+                          : 'border-dashed border-white/20 bg-[#0B0D13] hover:border-[#FF5864]/60'
+                      }`}
+                    >
+                      {url ? (
+                        <>
+                          <img
+                            src={url}
+                            alt={`Foto ${slotIdx + 1}`}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                          {slotIdx === 0 && (
+                            <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/70 text-[9px] font-bold text-white">
+                              Capa
+                            </span>
+                          )}
+                          <div className="absolute bottom-1.5 right-1.5 flex items-center gap-1">
+                            {slotIdx > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => void handleMakeCover(slotIdx)}
+                                title="Definir como capa"
+                                aria-label="Definir como capa"
+                                className="w-6 h-6 rounded-full bg-black/70 hover:bg-amber-400 hover:text-[#090A0D] text-amber-300 flex items-center justify-center cursor-pointer"
+                              >
+                                <Star className="w-3 h-3 fill-current" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => void handleRemovePhoto(slotIdx)}
+                              title="Remover foto"
+                              aria-label="Remover foto"
+                              className="w-6 h-6 rounded-full bg-black/75 hover:bg-[#FF453A] text-white flex items-center justify-center cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <label className="w-full h-full flex flex-col items-center justify-center gap-1 cursor-pointer text-zinc-500 hover:text-white transition-colors">
+                          {isBusy ? (
+                            <Loader2 className="w-5 h-5 animate-spin text-[#FF5864]" />
+                          ) : (
+                            <span className="w-8 h-8 rounded-full tria-gradient text-white flex items-center justify-center shadow">
+                              <Plus className="w-4 h-4" />
+                            </span>
+                          )}
+                          <span className="text-[10px] font-medium">
+                            {isBusy ? 'Enviando...' : `Foto ${slotIdx + 1}`}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            disabled={busySlot !== null}
+                            onChange={(e) => void handleGalleryUpload(slotIdx, e)}
+                            className="hidden"
+                          />
+                        </label>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
               {uploadMsg && (
                 <p
                   role={uploadMsg.kind === 'err' ? 'alert' : 'status'}
@@ -231,433 +469,443 @@ export const MyProfile: React.FC<MyProfileProps> = ({
                   {uploadMsg.text}
                 </p>
               )}
-            </div>
 
-            <div className="space-y-3 pt-2 border-t border-white/[0.07]">
-              <div className="flex items-center justify-between text-xs">
-                <span className="inline-flex items-center gap-2 text-zinc-200">
-                  <Phone className="w-4 h-4 text-[#FF453A]" />
-                  <span>Celular Brasileiro (+55)</span>
-                </span>
-                {session.verifiedPhone ? (
-                  <span className="inline-flex items-center gap-1 text-emerald-400 font-medium">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    Verificado
+              {/* Verification Status */}
+              <div className="space-y-3 pt-3 border-t border-white/[0.07]">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="inline-flex items-center gap-2 text-zinc-200">
+                    <Phone className="w-4 h-4 text-[#FF5864]" />
+                    <span>Celular Brasileiro (+55)</span>
                   </span>
-                ) : (
-                  <span className="text-zinc-500 font-medium">Pendente</span>
-                )}
+                  {session.verifiedPhone ? (
+                    <span className="inline-flex items-center gap-1 text-emerald-400 font-medium">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Verificado
+                    </span>
+                  ) : (
+                    <span className="text-zinc-500 font-medium">Pendente</span>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between text-xs gap-2">
+                  <span className="inline-flex items-center gap-2 text-zinc-200">
+                    <Camera className="w-4 h-4 text-[#38BDF8]" />
+                    <span>Verificação facial + selo azul</span>
+                  </span>
+                  {session.verifiedSelfie ? (
+                    <VerifiedBadge label="Verificado" size="sm" />
+                  ) : session.selfieStatus === 'pending' ? (
+                    <span className="text-amber-300 font-medium text-right">
+                      Em análise
+                      {typeof session.faceMatchScore === 'number'
+                        ? ` (${session.faceMatchScore}%)`
+                        : ''}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setFaceModalOpen(true)}
+                      className="text-[#38BDF8] hover:underline font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      {session.selfieStatus === 'rejected'
+                        ? 'Refazer verificação'
+                        : 'Iniciar verificação'}
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between text-xs">
+                  <span className="inline-flex items-center gap-2 text-zinc-200">
+                    <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                    <span>Maioridade Brasil 18+</span>
+                  </span>
+                  <span className="text-emerald-400 font-medium">Aceito</span>
+                </div>
               </div>
 
-              <div className="flex items-center justify-between text-xs gap-2">
-                <span className="inline-flex items-center gap-2 text-zinc-200">
-                  <Camera className="w-4 h-4 text-[#38BDF8]" />
-                  <span>Verificação facial + selo azul</span>
-                </span>
-                {session.verifiedSelfie ? (
-                  <VerifiedBadge label="Verificado" size="sm" />
-                ) : session.selfieStatus === 'pending' ? (
-                  <span className="text-amber-300 font-medium text-right">
-                    Em análise
-                    {typeof session.faceMatchScore === 'number'
-                      ? ` (${session.faceMatchScore}%)`
-                      : ''}
+              <div className="pt-4 border-t border-white/[0.07] space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="inline-flex items-center gap-2 text-xs text-zinc-400">
+                    <Crown className="w-4 h-4 text-[#FF5864]" />
+                    <span>Plano atual</span>
                   </span>
-                ) : (
+                  <span className="text-xs font-semibold text-white">
+                    {BETA_FREE_MODE
+                      ? 'Beta Gratuito'
+                      : session.planTier === 'black'
+                        ? 'TRÍA Black'
+                        : session.planTier === 'plus'
+                          ? 'TRÍA Plus'
+                          : 'Essencial (Grátis)'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => setFaceModalOpen(true)}
-                    className="text-[#38BDF8] hover:underline font-semibold cursor-pointer whitespace-nowrap"
+                    onClick={onOpenPlans}
+                    className="min-h-[40px] px-3 py-2 rounded-xl bg-[#FF453A]/15 hover:bg-[#FF453A]/25 border border-[#FF453A]/40 text-white text-xs font-semibold cursor-pointer"
                   >
-                    {session.selfieStatus === 'rejected'
-                      ? 'Refazer verificação'
-                      : 'Iniciar verificação'}
+                    {BETA_FREE_MODE ? 'Ver Beta' : 'Planos'}
+                  </button>
+                  {onOpenReviews && (
+                    <button
+                      type="button"
+                      onClick={onOpenReviews}
+                      className="min-h-[40px] px-3 py-2 rounded-xl bg-[#181B23] hover:bg-[#222634] border border-white/10 text-zinc-200 text-xs font-semibold cursor-pointer"
+                    >
+                      Avaliações
+                    </button>
+                  )}
+                </div>
+                {isFounder && onOpenAdmin && (
+                  <button
+                    type="button"
+                    onClick={onOpenAdmin}
+                    className="w-full min-h-[42px] px-4 py-2 rounded-xl tria-gradient text-white text-xs font-bold flex items-center justify-center gap-2 hover:opacity-95 cursor-pointer"
+                  >
+                    <LayoutDashboard className="w-4 h-4" />
+                    <span>Abrir Painel do Fundador</span>
                   </button>
                 )}
               </div>
-
-              <div className="flex items-center justify-between text-xs">
-                <span className="inline-flex items-center gap-2 text-zinc-200">
-                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                  <span>Maioridade Brasil 18+</span>
-                </span>
-                <span className="text-emerald-400 font-medium">Aceito</span>
-              </div>
             </div>
 
-            <div className="pt-4 border-t border-white/[0.07] space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <span className="inline-flex items-center gap-2 text-xs text-zinc-400">
-                  <Crown className="w-4 h-4 text-[#FF453A]" />
-                  <span>Plano atual</span>
-                </span>
-                <span className="text-xs font-semibold text-white">
-                  {BETA_FREE_MODE
-                    ? 'Beta Gratuito'
-                    : session.planTier === 'black'
-                      ? 'TRÍA Black'
-                      : session.planTier === 'plus'
-                        ? 'TRÍA Plus'
-                        : 'Essencial (Grátis)'}
-                </span>
-              </div>
+            <NotificationSettingsCard isFounder={isFounder} />
+            <PrivacyTrustSection variant="compact" />
+
+            <div className="p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-3">
+              <h3 className="font-display text-sm font-bold text-white">Conta e Sessão</h3>
+              <p className="text-xs text-zinc-400 break-all">
+                {authEmail
+                  ? `Conectado como ${authEmail}`
+                  : 'Conecte com Google para sincronizar sua conta.'}
+              </p>
+              <PWAInstallButton variant="full" />
               <button
                 type="button"
-                onClick={onOpenPlans}
-                className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#FF453A]/15 hover:bg-[#FF453A]/25 border border-[#FF453A]/40 text-white text-xs font-semibold transition-colors cursor-pointer"
+                onClick={onLogout}
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#181B23] hover:bg-[#212531] border border-white/10 text-zinc-200 text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
               >
-                {BETA_FREE_MODE ? 'Ver acesso Beta' : 'Ver planos e Pix'}
+                <LogOut className="w-4 h-4" />
+                <span>Trocar de conta / Sair</span>
               </button>
-              {isFounder && onOpenAdmin && (
+              <button
+                type="button"
+                onClick={onResetApp}
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-transparent hover:bg-white/[0.04] border border-white/[0.08] text-zinc-400 text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Restaurar filtros e histórico local</span>
+              </button>
+
+              <div className="flex flex-wrap items-center justify-center gap-4 pt-1 text-[11px] text-zinc-400">
                 <button
                   type="button"
-                  onClick={onOpenAdmin}
-                  className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  onClick={() => setLegalTab('privacy')}
+                  className="hover:text-white underline underline-offset-2 cursor-pointer"
                 >
-                  <LayoutDashboard className="w-4 h-4" />
-                  <span>Abrir Painel do Fundador</span>
+                  Privacidade (LGPD)
                 </button>
-              )}
+                <button
+                  type="button"
+                  onClick={() => setLegalTab('terms')}
+                  className="hover:text-white underline underline-offset-2 cursor-pointer"
+                >
+                  Termos de Uso
+                </button>
+              </div>
+
+              <div className="pt-3 border-t border-white/[0.07] space-y-2.5">
+                {isFounder ? (
+                  <p className="text-[11px] text-zinc-500 leading-relaxed">
+                    A exclusão direta está desabilitada para a conta do Criador e Fundador para
+                    evitar perda acidental de acesso ao painel.
+                  </p>
+                ) : !deleteOpen ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeleteOpen(true);
+                      setDeleteError(null);
+                      setDeleteConfirmText('');
+                    }}
+                    className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-transparent hover:bg-[#FF453A]/10 border border-[#FF453A]/30 text-[#FF8A84] text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Excluir minha conta e meus dados (LGPD)</span>
+                  </button>
+                ) : (
+                  <div className="p-3.5 rounded-xl bg-[#090A0D] border border-[#FF453A]/35 space-y-3">
+                    <p className="text-xs text-zinc-300 leading-relaxed">
+                      Esta ação remove permanentemente seu perfil, swipes, matches, mensagens
+                      enviadas e histórico local. Para confirmar, digite{' '}
+                      <strong className="text-white">EXCLUIR</strong>:
+                    </p>
+                    <input
+                      type="text"
+                      value={deleteConfirmText}
+                      onChange={(e) => setDeleteConfirmText(e.target.value)}
+                      placeholder="EXCLUIR"
+                      aria-label="Confirme digitando EXCLUIR"
+                      className="w-full px-3 py-2 rounded-lg bg-[#12141A] border border-white/10 focus:border-[#FF453A] text-white text-xs font-mono-num focus:outline-none"
+                    />
+                    {deleteError && (
+                      <p className="text-[11px] text-[#FF6961]" role="alert">
+                        {deleteError}
+                      </p>
+                    )}
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={deleteBusy}
+                        onClick={() => void handleConfirmDeleteAccount()}
+                        className="flex-1 min-h-[38px] px-3 py-1.5 rounded-lg bg-[#FF453A] hover:bg-[#FF5B52] disabled:opacity-65 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        {deleteBusy ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <>
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Confirmar exclusão</span>
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deleteBusy}
+                        onClick={() => {
+                          setDeleteOpen(false);
+                          setDeleteError(null);
+                        }}
+                        className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#181B23] text-zinc-300 text-xs cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
-          <NotificationSettingsCard isFounder={isFounder} />
+          {/* Right: Editable Preferences & Discretion */}
+          <form
+            onSubmit={handleSave}
+            className="lg:col-span-7 p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-5"
+          >
+            <h3 className="font-display text-lg font-bold text-white">
+              Preferências, liberdade e privacidade
+            </h3>
 
-          <PrivacyTrustSection variant="compact" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="my-name" className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Nome / Apelido
+                </label>
+                <input
+                  id="my-name"
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF5864] text-white text-sm focus:outline-none"
+                />
+              </div>
 
-          <div className="p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-3">
-            <h3 className="font-display text-sm font-bold text-white">Conta e Sessão</h3>
-            <p className="text-xs text-zinc-400 break-all">
-              {authEmail
-                ? `Conectado como ${authEmail}`
-                : 'Conecte com Google para sincronizar sua conta.'}
-            </p>
-            <PWAInstallButton variant="full" />
-            <button
-              type="button"
-              onClick={onLogout}
-              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#181B23] hover:bg-[#212531] border border-white/10 text-zinc-200 text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-              <span>Trocar de conta / Sair</span>
-            </button>
-            <button
-              type="button"
-              onClick={onResetApp}
-              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-transparent hover:bg-white/[0.04] border border-white/[0.08] text-zinc-400 text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>Restaurar filtros e histórico local</span>
-            </button>
+              <div>
+                <label htmlFor="my-ages" className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Idade(s)
+                </label>
+                <input
+                  id="my-ages"
+                  type="text"
+                  value={ages}
+                  onChange={(e) => setAges(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF5864] text-white text-sm font-mono-num focus:outline-none"
+                />
+              </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-4 pt-1 text-[11px] text-zinc-400">
-              <button
-                type="button"
-                onClick={() => setLegalTab('privacy')}
-                className="hover:text-white underline underline-offset-2 cursor-pointer"
-              >
-                Privacidade (LGPD)
-              </button>
-              <button
-                type="button"
-                onClick={() => setLegalTab('terms')}
-                className="hover:text-white underline underline-offset-2 cursor-pointer"
-              >
-                Termos de Uso
-              </button>
+              <div>
+                <label htmlFor="my-type" className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Formato do perfil
+                </label>
+                <select
+                  id="my-type"
+                  value={type}
+                  onChange={(e) => setType(e.target.value as ProfileType)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF5864] text-white text-sm focus:outline-none"
+                >
+                  {PROFILE_TYPES.map((t) => (
+                    <option key={t} value={t} className="bg-[#12141A]">
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="my-city" className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Cidade no Brasil
+                </label>
+                <select
+                  id="my-city"
+                  value={cityIndex}
+                  onChange={(e) => setCityIndex(Number(e.target.value))}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF5864] text-white text-sm focus:outline-none"
+                >
+                  {BRAZIL_CITIES.map((c, idx) => (
+                    <option key={`${c.city}-${c.ddd}`} value={idx} className="bg-[#12141A]">
+                      {c.city}, {c.state} ({c.ddd})
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
-            <div className="pt-3 border-t border-white/[0.07] space-y-2.5">
-              {isFounder ? (
-                <p className="text-[11px] text-zinc-500 leading-relaxed">
-                  A exclusão direta está desabilitada para a conta do Criador e Fundador para
-                  evitar perda acidental de acesso ao painel.
-                </p>
-              ) : !deleteOpen ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDeleteOpen(true);
-                    setDeleteError(null);
-                    setDeleteConfirmText('');
-                  }}
-                  className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-transparent hover:bg-[#FF453A]/10 border border-[#FF453A]/30 text-[#FF8A84] text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            <div>
+              <span className="block text-xs font-medium text-zinc-300 mb-2">
+                Dinâmicas de interesse
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {DYNAMIC_OPTIONS.map((dyn) => {
+                  const active = dynamics.includes(dyn);
+                  return (
+                    <button
+                      key={dyn}
+                      type="button"
+                      onClick={() => toggleDynamic(dyn)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#FF5864]/15 border-[#FF5864] text-white'
+                          : 'bg-[#090A0D] border-white/10 text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {dyn}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="my-bio" className="block text-xs font-medium text-zinc-300 mb-1.5">
+                Bio aberta e direta
+              </label>
+              <textarea
+                id="my-bio"
+                rows={3}
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF5864] text-white text-sm focus:outline-none resize-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label
+                  htmlFor="my-boundaries"
+                  className="block text-xs font-medium text-zinc-300 mb-1.5"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Excluir minha conta e meus dados (LGPD)</span>
-                </button>
-              ) : (
-                <div className="p-3.5 rounded-xl bg-[#090A0D] border border-[#FF453A]/35 space-y-3">
-                  <p className="text-xs text-zinc-300 leading-relaxed">
-                    Esta ação remove permanentemente seu perfil, swipes, matches, mensagens
-                    enviadas e histórico local. Para confirmar, digite{' '}
-                    <strong className="text-white">EXCLUIR</strong>:
-                  </p>
-                  <input
-                    type="text"
-                    value={deleteConfirmText}
-                    onChange={(e) => setDeleteConfirmText(e.target.value)}
-                    placeholder="EXCLUIR"
-                    aria-label="Confirme digitando EXCLUIR"
-                    className="w-full px-3 py-2 rounded-lg bg-[#12141A] border border-white/10 focus:border-[#FF453A] text-white text-xs font-mono-num focus:outline-none"
-                  />
-                  {deleteError && (
-                    <p className="text-[11px] text-[#FF6961]" role="alert">
-                      {deleteError}
+                  Limites e acordos claros
+                </label>
+                <input
+                  id="my-boundaries"
+                  type="text"
+                  value={boundaries}
+                  onChange={(e) => setBoundaries(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF5864] text-white text-sm focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="my-hosting"
+                  className="block text-xs font-medium text-zinc-300 mb-1.5"
+                >
+                  Local preferido
+                </label>
+                <input
+                  id="my-hosting"
+                  type="text"
+                  value={hosting}
+                  onChange={(e) => setHosting(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF5864] text-white text-sm focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2.5 pt-2 border-t border-white/[0.07]">
+              <label className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-[#090A0D] border border-white/10 cursor-pointer">
+                <div className="flex items-center gap-3">
+                  <EyeOff className="w-4 h-4 text-[#FF5864] shrink-0" />
+                  <div>
+                    <p className="text-sm font-medium text-white">Modo Discreto</p>
+                    <p className="text-xs text-zinc-400">
+                      Manter foto protegida até o match ser confirmado
                     </p>
-                  )}
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={deleteBusy}
-                      onClick={() => void handleConfirmDeleteAccount()}
-                      className="flex-1 min-h-[38px] px-3 py-1.5 rounded-lg bg-[#FF453A] hover:bg-[#FF5B52] disabled:opacity-65 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      {deleteBusy ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <>
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Confirmar exclusão</span>
-                        </>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={deleteBusy}
-                      onClick={() => {
-                        setDeleteOpen(false);
-                        setDeleteError(null);
-                      }}
-                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#181B23] text-zinc-300 text-xs cursor-pointer"
-                    >
-                      Cancelar
-                    </button>
                   </div>
                 </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Right: Editable Preferences & Discretion */}
-        <form
-          onSubmit={handleSave}
-          className="lg:col-span-7 p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-5"
-        >
-          <h3 className="font-display text-lg font-bold text-white">
-            Preferências, liberdade e privacidade
-          </h3>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="my-name" className="block text-xs font-medium text-zinc-300 mb-1.5">
-                Nome / Apelido
+                <input
+                  type="checkbox"
+                  checked={discreetMode}
+                  onChange={(e) => setDiscreetMode(e.target.checked)}
+                  className="w-5 h-5 accent-[#FF5864]"
+                />
               </label>
-              <input
-                id="my-name"
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] text-white text-sm focus:outline-none"
-              />
-            </div>
 
-            <div>
-              <label htmlFor="my-ages" className="block text-xs font-medium text-zinc-300 mb-1.5">
-                Idade(s)
-              </label>
-              <input
-                id="my-ages"
-                type="text"
-                value={ages}
-                onChange={(e) => setAges(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] text-white text-sm font-mono-num focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="my-type" className="block text-xs font-medium text-zinc-300 mb-1.5">
-                Formato do perfil
-              </label>
-              <select
-                id="my-type"
-                value={type}
-                onChange={(e) => setType(e.target.value as ProfileType)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] text-white text-sm focus:outline-none"
-              >
-                {PROFILE_TYPES.map((t) => (
-                  <option key={t} value={t} className="bg-[#12141A]">
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="my-city" className="block text-xs font-medium text-zinc-300 mb-1.5">
-                Cidade no Brasil
-              </label>
-              <select
-                id="my-city"
-                value={cityIndex}
-                onChange={(e) => setCityIndex(Number(e.target.value))}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] text-white text-sm focus:outline-none"
-              >
-                {BRAZIL_CITIES.map((c, idx) => (
-                  <option key={`${c.city}-${c.ddd}`} value={idx} className="bg-[#12141A]">
-                    {c.city}, {c.state} ({c.ddd})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <span className="block text-xs font-medium text-zinc-300 mb-2">
-              Dinâmicas de interesse
-            </span>
-            <div className="flex flex-wrap gap-2">
-              {DYNAMIC_OPTIONS.map((dyn) => {
-                const active = dynamics.includes(dyn);
-                return (
-                  <button
-                    key={dyn}
-                    type="button"
-                    onClick={() => toggleDynamic(dyn)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#FF453A]/15 border-[#FF453A] text-white'
-                        : 'bg-[#090A0D] border-white/10 text-zinc-400 hover:text-zinc-200'
-                    }`}
-                  >
-                    {dyn}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="my-bio" className="block text-xs font-medium text-zinc-300 mb-1.5">
-              Bio aberta e direta
-            </label>
-            <textarea
-              id="my-bio"
-              rows={3}
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] text-white text-sm focus:outline-none resize-none"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label
-                htmlFor="my-boundaries"
-                className="block text-xs font-medium text-zinc-300 mb-1.5"
-              >
-                Limites e acordos claros
-              </label>
-              <input
-                id="my-boundaries"
-                type="text"
-                value={boundaries}
-                onChange={(e) => setBoundaries(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] text-white text-sm focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="my-hosting"
-                className="block text-xs font-medium text-zinc-300 mb-1.5"
-              >
-                Local preferido
-              </label>
-              <input
-                id="my-hosting"
-                type="text"
-                value={hosting}
-                onChange={(e) => setHosting(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF453A] text-white text-sm focus:outline-none"
-              />
-            </div>
-          </div>
-
-          {/* Discretion Toggles */}
-          <div className="space-y-2.5 pt-2 border-t border-white/[0.07]">
-            <label className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-[#090A0D] border border-white/10 cursor-pointer">
-              <div className="flex items-center gap-3">
-                <EyeOff className="w-4 h-4 text-[#FF453A] shrink-0" />
+              <label className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-[#090A0D] border border-white/10 cursor-pointer">
                 <div>
-                  <p className="text-sm font-medium text-white">Modo Discreto</p>
+                  <p className="text-sm font-medium text-white">Visível apenas no meu estado</p>
                   <p className="text-xs text-zinc-400">
-                    Manter foto protegida até o match ser confirmado
+                    Evita exibição fora de {previewCity?.state}
                   </p>
                 </div>
-              </div>
-              <input
-                type="checkbox"
-                checked={discreetMode}
-                onChange={(e) => setDiscreetMode(e.target.checked)}
-                className="w-5 h-5 accent-[#FF453A]"
-              />
-            </label>
+                <input
+                  type="checkbox"
+                  checked={onlySameState}
+                  onChange={(e) => setOnlySameState(e.target.checked)}
+                  className="w-5 h-5 accent-[#FF5864]"
+                />
+              </label>
 
-            <label className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-[#090A0D] border border-white/10 cursor-pointer">
-              <div>
-                <p className="text-sm font-medium text-white">Visível apenas no meu estado</p>
-                <p className="text-xs text-zinc-400">
-                  Evita exibição fora de {BRAZIL_CITIES[cityIndex]?.state}
-                </p>
-              </div>
-              <input
-                type="checkbox"
-                checked={onlySameState}
-                onChange={(e) => setOnlySameState(e.target.checked)}
-                className="w-5 h-5 accent-[#FF453A]"
-              />
-            </label>
+              <label className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-[#090A0D] border border-white/10 cursor-pointer">
+                <div>
+                  <p className="text-sm font-medium text-white">
+                    Somente perfis com Selo Azul para chat
+                  </p>
+                  <p className="text-xs text-zinc-400">
+                    Prioriza conversas com verificação facial ao vivo aprovada
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={requireVerifiedChat}
+                  onChange={(e) => setRequireVerifiedChat(e.target.checked)}
+                  className="w-5 h-5 accent-[#FF5864]"
+                />
+              </label>
+            </div>
 
-            <label className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-[#090A0D] border border-white/10 cursor-pointer">
-              <div>
-                <p className="text-sm font-medium text-white">
-                  Exigir verificação +55 para mensagens
-                </p>
-                <p className="text-xs text-zinc-400">
-                  Bloqueia contato de contas sem validação de identidade
-                </p>
-              </div>
-              <input
-                type="checkbox"
-                checked={requireVerifiedChat}
-                onChange={(e) => setRequireVerifiedChat(e.target.checked)}
-                className="w-5 h-5 accent-[#FF453A]"
-              />
-            </label>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
-            {savedFeedback ? (
-              <span className="text-xs text-emerald-400 flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4" />
-                Alterações salvas com sucesso.
-              </span>
-            ) : (
-              <span className="text-xs text-zinc-500">
-                Todas as preferências são aplicadas imediatamente.
-              </span>
-            )}
-            <button
-              type="submit"
-              className="min-h-[46px] px-6 py-2.5 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] text-white font-semibold text-sm transition-colors cursor-pointer"
-            >
-              Salvar perfil
-            </button>
-          </div>
-        </form>
-      </div>
+            <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
+              {savedFeedback ? (
+                <span className="text-xs text-emerald-400 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4" />
+                  Alterações salvas com sucesso.
+                </span>
+              ) : (
+                <span className="text-xs text-zinc-500">
+                  Todas as preferências são aplicadas imediatamente.
+                </span>
+              )}
+              <button
+                type="submit"
+                className="min-h-[46px] px-6 py-2.5 rounded-full tria-gradient text-white font-semibold text-sm hover:opacity-95 transition-opacity cursor-pointer"
+              >
+                Salvar perfil
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       <LegalModal
         isOpen={legalTab !== null}
@@ -668,7 +916,7 @@ export const MyProfile: React.FC<MyProfileProps> = ({
       <FaceVerificationModal
         isOpen={faceModalOpen}
         profileId={session.id}
-        profileImageUrl={session.imageUrl}
+        profileImageUrl={photos[0] ?? session.imageUrl}
         onClose={() => setFaceModalOpen(false)}
         onSubmitted={handleFaceSubmitted}
       />

@@ -1,13 +1,15 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Ban,
   Bell,
   CheckCircle2,
   ChevronDown,
-  ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   EyeOff,
   Flag,
   Heart,
+  Info,
   MapPin,
   RotateCcw,
   ShieldCheck,
@@ -57,12 +59,21 @@ const REPORT_REASONS = [
   'Outro motivo',
 ];
 
+function getProfilePhotos(profile: Profile | null): string[] {
+  if (!profile) return [];
+  const raw = Array.isArray(profile.photos) ? profile.photos.filter(Boolean) : [];
+  if (raw.length > 0) return raw.slice(0, 6);
+  return profile.imageUrl ? [profile.imageUrl] : [];
+}
+
 interface SwipeDeckProps {
   profiles: Profile[];
   reviews: SafetyReview[];
   hasRealProfiles: boolean;
   showingExample: boolean;
   filters: DiscoveryFilters;
+  userName?: string;
+  userPhotoUrl?: string | null;
   userCity: string;
   userState: string;
   notifyRegionalNew: boolean;
@@ -73,6 +84,7 @@ interface SwipeDeckProps {
   onSwipe: (profile: Profile, direction: 'left' | 'right' | 'super') => void;
   onUndo: () => void;
   onResetDeck: () => void;
+  onBoostClick?: () => void;
   onBlockProfile: (profileId: string, reason?: string) => void;
   onOpenReviewsTab: (profileId: string) => void;
   onOpenFilters: () => void;
@@ -84,6 +96,8 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
   hasRealProfiles,
   showingExample,
   filters,
+  userName = 'Você',
+  userPhotoUrl = null,
   userCity,
   userState,
   notifyRegionalNew,
@@ -94,91 +108,36 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
   onSwipe,
   onUndo,
   onResetDeck,
+  onBoostClick,
   onBlockProfile,
   onOpenReviewsTab,
   onOpenFilters,
 }) => {
   const currentProfile = profiles[0] ?? null;
   const nextProfile = profiles[1] ?? null;
+  const thirdProfile = profiles[2] ?? null;
 
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [exitDirection, setExitDirection] = useState<'left' | 'right' | 'super' | null>(null);
-  const [mobileDetailsOpen, setMobileDetailsOpen] = useState(false);
+  const [profileExpanded, setProfileExpanded] = useState(false);
+  const [photoIndex, setPhotoIndex] = useState(0);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [blockConfirmId, setBlockConfirmId] = useState<string | null>(null);
   const [reportOpenId, setReportOpenId] = useState<string | null>(null);
   const [reportReason, setReportReason] = useState<string>(REPORT_REASONS[0]);
   const [alertBusy, setAlertBusy] = useState(false);
 
+  const startPosRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const swipeTimerRef = useRef<number | null>(null);
+
+  const currentPhotos = useMemo(() => getProfilePhotos(currentProfile), [currentProfile]);
+  const safePhotoIndex = currentPhotos.length > 0 ? Math.min(photoIndex, currentPhotos.length - 1) : 0;
+
   const regionLabel =
     filters.state !== 'ALL'
       ? `${STATE_NAMES[filters.state] ?? filters.state} (${filters.state})`
       : `${userCity}, ${userState}`;
-
-  const renderQuickFilters = () => (
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-2.5">
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => onChangeStateFilter('ALL')}
-          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
-            filters.state === 'ALL'
-              ? 'bg-white/10 border-white/25 text-white'
-              : 'bg-[#12141A] border-white/[0.08] text-zinc-400 hover:text-white'
-          }`}
-        >
-          Todo o Brasil
-        </button>
-        <button
-          type="button"
-          onClick={() => onChangeStateFilter(filters.state === 'SP' ? 'ALL' : 'SP')}
-          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
-            filters.state === 'SP'
-              ? 'bg-[#FF453A] border-[#FF453A] text-white'
-              : 'bg-[#12141A] border-[#FF453A]/35 text-zinc-200 hover:border-[#FF453A]'
-          }`}
-        >
-          <MapPin className="w-3.5 h-3.5 shrink-0" />
-          <span>Só SP</span>
-        </button>
-        {userState && userState !== 'SP' && (
-          <button
-            type="button"
-            onClick={() => onChangeStateFilter(filters.state === userState ? 'ALL' : userState)}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
-              filters.state === userState
-                ? 'bg-[#FF453A] border-[#FF453A] text-white'
-                : 'bg-[#12141A] border-white/[0.08] text-zinc-300 hover:text-white'
-            }`}
-          >
-            Só {userState}
-          </button>
-        )}
-      </div>
-
-      <button
-        type="button"
-        onClick={onOpenFilters}
-        className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#12141A] hover:bg-[#1B1F2A] border border-white/[0.08] text-xs font-medium text-zinc-200 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-      >
-        <SlidersHorizontal className="w-3.5 h-3.5 text-zinc-400" />
-        <span>Filtros</span>
-      </button>
-    </div>
-  );
-
-  const handleActivateRegionalAlert = async () => {
-    setAlertBusy(true);
-    try {
-      await onEnableRegionalAlerts();
-    } finally {
-      setAlertBusy(false);
-    }
-  };
-
-  const startPosRef = useRef<{ x: number; y: number } | null>(null);
-  const swipeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
@@ -188,24 +147,35 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
     };
   }, []);
 
-  // Reset mobile drawer when card changes
   useEffect(() => {
-    setMobileDetailsOpen(false);
+    setProfileExpanded(false);
+    setPhotoIndex(0);
     setBlockConfirmId(null);
     setReportOpenId(null);
   }, [currentProfile?.id]);
 
   const triggerSwipe = (direction: 'left' | 'right' | 'super') => {
     if (!currentProfile || exitDirection) return;
+    setProfileExpanded(false);
     setExitDirection(direction);
     swipeTimerRef.current = window.setTimeout(() => {
       onSwipe(currentProfile, direction);
       setExitDirection(null);
       setDragOffset({ x: 0, y: 0 });
-    }, 180);
+    }, 200);
   };
 
-  // Keyboard shortcuts
+  const stepPhoto = (delta: 1 | -1) => {
+    if (currentPhotos.length <= 1) return;
+    setPhotoIndex((prev) => {
+      const next = prev + delta;
+      if (next < 0) return currentPhotos.length - 1;
+      if (next >= currentPhotos.length) return 0;
+      return next;
+    });
+  };
+
+  // Full Tinder Web keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!currentProfile || exitDirection) return;
@@ -218,9 +188,26 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         triggerSwipe('right');
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (profileExpanded) {
+          setProfileExpanded(false);
+        } else {
+          triggerSwipe('super');
+        }
+      } else if (e.key === 'ArrowDown' || e.key.toLowerCase() === 'i') {
+        e.preventDefault();
+        setProfileExpanded((v) => !v);
+      } else if (e.key === 'Escape' && profileExpanded) {
+        e.preventDefault();
+        setProfileExpanded(false);
       } else if (e.key === ' ') {
         e.preventDefault();
-        triggerSwipe('super');
+        if (currentPhotos.length > 1) {
+          stepPhoto(1);
+        } else {
+          triggerSwipe('super');
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -228,61 +215,179 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
   });
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (exitDirection) return;
+    if (exitDirection || profileExpanded) return;
+    const tag = (e.target as HTMLElement).closest('button');
+    if (tag) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    startPosRef.current = { x: e.clientX, y: e.clientY };
+    startPosRef.current = { x: e.clientX, y: e.clientY, moved: false };
     setIsDragging(true);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isDragging || !startPosRef.current) return;
-    setDragOffset({
-      x: e.clientX - startPosRef.current.x,
-      y: e.clientY - startPosRef.current.y,
-    });
+    const dx = e.clientX - startPosRef.current.x;
+    const dy = e.clientY - startPosRef.current.y;
+    if (Math.hypot(dx, dy) > 8) {
+      startPosRef.current.moved = true;
+    }
+    setDragOffset({ x: dx, y: dy });
   };
 
-  const handlePointerUp = () => {
-    if (!isDragging) return;
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDragging || !startPosRef.current) return;
+    const { moved } = startPosRef.current;
     setIsDragging(false);
     startPosRef.current = null;
+
+    if (!moved) {
+      // Tap left/right side of card to cycle photo carousel (classic Tinder gesture)
+      if (currentPhotos.length > 1) {
+        const rect = e.currentTarget.getBoundingClientRect();
+        const relX = e.clientX - rect.left;
+        if (relX < rect.width * 0.42) {
+          stepPhoto(-1);
+        } else if (relX > rect.width * 0.58) {
+          stepPhoto(1);
+        } else {
+          setProfileExpanded(true);
+        }
+      }
+      setDragOffset({ x: 0, y: 0 });
+      return;
+    }
 
     if (dragOffset.x > 95) {
       triggerSwipe('right');
     } else if (dragOffset.x < -95) {
       triggerSwipe('left');
+    } else if (dragOffset.y < -115 && Math.abs(dragOffset.x) < 100) {
+      triggerSwipe('super');
     } else {
       setDragOffset({ x: 0, y: 0 });
     }
   };
 
+  const handleActivateRegionalAlert = async () => {
+    setAlertBusy(true);
+    try {
+      await onEnableRegionalAlerts();
+    } finally {
+      setAlertBusy(false);
+    }
+  };
+
+  const renderQuickFilters = () => (
+    <div className="w-full max-w-[460px] mx-auto mb-3.5 flex items-center justify-between gap-2 overflow-x-auto pb-0.5">
+      <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => onChangeStateFilter('ALL')}
+          className={`min-h-[34px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
+            filters.state === 'ALL'
+              ? 'bg-white/15 border-white/25 text-white'
+              : 'bg-[#12141A] border-white/[0.08] text-zinc-400 hover:text-white'
+          }`}
+        >
+          Brasil
+        </button>
+        <button
+          type="button"
+          onClick={() => onChangeStateFilter(filters.state === 'SP' ? 'ALL' : 'SP')}
+          className={`min-h-[34px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap inline-flex items-center gap-1 cursor-pointer ${
+            filters.state === 'SP'
+              ? 'tria-gradient border-transparent text-white'
+              : 'bg-[#12141A] border-[#FF5864]/40 text-zinc-200 hover:border-[#FF5864]'
+          }`}
+        >
+          <MapPin className="w-3 h-3 shrink-0" />
+          <span>Só SP</span>
+        </button>
+        {userState && userState !== 'SP' && (
+          <button
+            type="button"
+            onClick={() => onChangeStateFilter(filters.state === userState ? 'ALL' : userState)}
+            className={`min-h-[34px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
+              filters.state === userState
+                ? 'tria-gradient border-transparent text-white'
+                : 'bg-[#12141A] border-white/[0.08] text-zinc-300 hover:text-white'
+            }`}
+          >
+            Só {userState}
+          </button>
+        )}
+      </div>
+
+      <button
+        type="button"
+        onClick={onOpenFilters}
+        className="min-h-[34px] px-3 py-1 rounded-full bg-[#12141A] hover:bg-[#1B1F2A] border border-white/[0.08] text-xs font-medium text-zinc-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+      >
+        <SlidersHorizontal className="w-3.5 h-3.5 text-[#FF5864]" />
+        <span>Filtros</span>
+      </button>
+    </div>
+  );
+
+  // Tinder-style Radar Pulse Empty State
   if (!currentProfile) {
+    const userInitials = userName
+      .split(/[\s&]+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((s) => s[0]?.toUpperCase())
+      .join('');
+
     return (
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24 md:py-8">
+      <section className="h-full min-h-[calc(100vh-7rem)] lg:min-h-screen flex flex-col justify-center px-4 pt-4 pb-24 lg:py-8">
         {renderQuickFilters()}
-        <div className="max-w-2xl mx-auto py-8 sm:py-12 text-center">
-          <div className="p-8 sm:p-10 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-5">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-[#1B1F2A] border border-[#38BDF8]/25 flex items-center justify-center text-[#38BDF8]">
-              <Bell className="w-7 h-7" />
+
+        <div className="max-w-md mx-auto w-full text-center space-y-6">
+          {/* Animated Radar Ring around user avatar */}
+          <div className="relative w-44 h-44 mx-auto flex items-center justify-center">
+            <span
+              aria-hidden="true"
+              className="absolute inset-4 rounded-full border border-[#FF5864]/45 bg-[#FF5864]/10 animate-tria-radar"
+            />
+            <span
+              aria-hidden="true"
+              className="absolute inset-4 rounded-full border border-[#FD297B]/40 bg-[#FD297B]/10 animate-tria-radar-delayed"
+            />
+            <div className="relative w-24 h-24 rounded-full overflow-hidden border-2 border-white/25 bg-[#191C26] shadow-2xl flex items-center justify-center">
+              {userPhotoUrl && !failedImages['radar_me'] ? (
+                <img
+                  src={userPhotoUrl}
+                  alt={userName}
+                  referrerPolicy="no-referrer"
+                  onError={() => setFailedImages((p) => ({ ...p, radar_me: true }))}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span className="font-display text-xl font-bold text-white">
+                  {userInitials || 'TR'}
+                </span>
+              )}
             </div>
-            <div className="space-y-2.5">
-              <h2 className="font-display text-xl sm:text-2xl font-bold text-white leading-snug">
-                Você é um dos primeiros de {regionLabel} no TRÍA 💜
+          </div>
+
+          <div className="p-6 sm:p-7 rounded-3xl bg-[#12141A] border border-white/[0.08] space-y-4">
+            <div className="space-y-2">
+              <h2 className="font-display text-xl font-bold text-white leading-snug">
+                Você é um dos primeiros de {regionLabel} no TRÍA
               </h2>
-              <p className="text-sm text-zinc-300 max-w-md mx-auto leading-relaxed">
+              <p className="text-sm text-zinc-300 leading-relaxed">
                 Quer ser avisado quando entrarem novos perfis verificados da sua região?
               </p>
-              <p className="text-xs text-zinc-500 max-w-md mx-auto">
-                Não exibimos perfis falsos. Os avisos são discretos e não mostram conteúdo sensível
-                na tela bloqueada.
+              <p className="text-xs text-zinc-500">
+                Não criamos perfis falsos. Os avisos são discretos (no máximo 1 por dia).
               </p>
             </div>
-            <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3 pt-2">
+
+            <div className="flex flex-col gap-2.5 pt-1">
               <button
                 type="button"
                 disabled={alertBusy || notifyRegionalNew}
                 onClick={() => void handleActivateRegionalAlert()}
-                className={`min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
+                className={`w-full min-h-[44px] px-5 py-2.5 rounded-full text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
                   notifyRegionalNew
                     ? 'bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 cursor-default'
                     : 'bg-[#38BDF8] hover:bg-[#56CCF8] text-[#090A0D] cursor-pointer'
@@ -301,33 +406,35 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                 )}
               </button>
 
-              {filters.state !== 'ALL' && (
-                <button
-                  type="button"
-                  onClick={() => onChangeStateFilter('ALL')}
-                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1B1F2A] hover:bg-[#252A38] border border-white/10 text-white text-sm font-medium transition-colors cursor-pointer"
-                >
-                  Ver todo o Brasil
-                </button>
-              )}
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {filters.state !== 'ALL' && (
+                  <button
+                    type="button"
+                    onClick={() => onChangeStateFilter('ALL')}
+                    className="min-h-[40px] px-4 py-2 rounded-full bg-[#1B1F2A] hover:bg-[#252A38] border border-white/10 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Ver todo o Brasil
+                  </button>
+                )}
 
-              {hasRealProfiles ? (
-                <button
-                  type="button"
-                  onClick={onResetDeck}
-                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1B1F2A] hover:bg-[#252A38] border border-white/10 text-zinc-200 text-sm font-medium transition-colors cursor-pointer"
-                >
-                  Recarregar perfis
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onToggleExample(true)}
-                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1B1F2A] hover:bg-[#252A38] border border-white/10 text-zinc-200 text-sm font-medium transition-colors cursor-pointer"
-                >
-                  Ver 1 perfil de exemplo
-                </button>
-              )}
+                {hasRealProfiles ? (
+                  <button
+                    type="button"
+                    onClick={onResetDeck}
+                    className="min-h-[40px] px-4 py-2 rounded-full bg-[#1B1F2A] hover:bg-[#252A38] border border-white/10 text-zinc-200 text-xs font-semibold cursor-pointer"
+                  >
+                    Recarregar perfis
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onToggleExample(true)}
+                    className="min-h-[40px] px-4 py-2 rounded-full bg-[#1B1F2A] hover:bg-[#252A38] border border-white/10 text-zinc-200 text-xs font-semibold cursor-pointer"
+                  >
+                    Ver 1 perfil de exemplo
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -337,39 +444,51 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
 
   const profileReviews = reviews.filter((r) => r.targetProfileId === currentProfile.id);
 
+  // Real-time card drag math (next cards smoothly rise up as active card moves!)
+  const dragMagnitude = Math.min(1, Math.hypot(dragOffset.x, dragOffset.y) / 140);
+  const nextScale = 0.96 + dragMagnitude * 0.04;
+  const nextTranslateY = 10 - dragMagnitude * 10;
+  const thirdScale = 0.92 + dragMagnitude * 0.04;
+  const thirdTranslateY = 20 - dragMagnitude * 10;
+
   const computedTransform = (() => {
     if (exitDirection === 'right') {
-      return 'translate3d(420px, 24px, 0) rotate(14deg)';
+      return 'translate3d(520px, 32px, 0) rotate(18deg)';
     }
     if (exitDirection === 'left') {
-      return 'translate3d(-420px, 24px, 0) rotate(-14deg)';
+      return 'translate3d(-520px, 32px, 0) rotate(-18deg)';
     }
     if (exitDirection === 'super') {
-      return 'translate3d(0, -340px, 0) scale(0.96)';
+      return 'translate3d(0, -480px, 0) scale(0.94)';
     }
-    return `translate3d(${dragOffset.x}px, ${dragOffset.y * 0.22}px, 0) rotate(${dragOffset.x * 0.045}deg)`;
+    return `translate3d(${dragOffset.x}px, ${dragOffset.y * 0.65}px, 0) rotate(${dragOffset.x * 0.048}deg)`;
   })();
 
-  const computedOpacity = exitDirection ? 0 : 1;
   const likeStampOpacity =
-    exitDirection === 'right' ? 1 : Math.min(1, Math.max(0, (dragOffset.x - 24) / 80));
+    exitDirection === 'right' ? 1 : Math.min(1, Math.max(0, (dragOffset.x - 28) / 80));
   const passStampOpacity =
-    exitDirection === 'left' ? 1 : Math.min(1, Math.max(0, (-dragOffset.x - 24) / 80));
+    exitDirection === 'left' ? 1 : Math.min(1, Math.max(0, (-dragOffset.x - 28) / 80));
+  const superStampOpacity =
+    exitDirection === 'super'
+      ? 1
+      : Math.min(1, Math.max(0, (-dragOffset.y - 36) / 85 - Math.abs(dragOffset.x) / 160));
 
-  const renderCardMedia = (profile: Profile) => {
-    const showFallback = !profile.imageUrl || failedImages[profile.id] || profile.discreetMode;
+  const renderCardMedia = (profile: Profile, photoUrlOverride?: string | null) => {
+    const src = photoUrlOverride ?? profile.imageUrl;
+    const key = src ? `${profile.id}:${src}` : profile.id;
+    const showFallback = !src || failedImages[key] || profile.discreetMode;
 
-    if (!showFallback && profile.imageUrl) {
+    if (!showFallback && src) {
       return (
         <img
-          src={profile.imageUrl}
+          src={src}
           alt={`${profile.name}, ${profile.type} em ${profile.city}`}
           referrerPolicy="no-referrer"
           draggable={false}
           onError={() =>
             setFailedImages((prev) => ({
               ...prev,
-              [profile.id]: true,
+              [key]: true,
             }))
           }
           className="w-full h-full object-cover select-none pointer-events-none"
@@ -385,468 +504,535 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
       .join('');
 
     return (
-      <div className="w-full h-full bg-gradient-to-br from-[#191C26] via-[#11131A] to-[#0B0C10] flex flex-col items-center justify-center p-8 text-center select-none">
-        <div className="w-24 h-24 rounded-full border border-white/15 bg-[#1E222E] flex items-center justify-center mb-5">
+      <div className="w-full h-full bg-gradient-to-br from-[#211526] via-[#12141B] to-[#0B0C10] flex flex-col items-center justify-center p-8 text-center select-none">
+        <div className="w-24 h-24 rounded-full border border-white/15 bg-[#1D202C] flex items-center justify-center mb-5">
           <span className="font-display text-2xl font-bold text-zinc-200 tracking-wider">
             {initials || 'TR'}
           </span>
         </div>
         <div className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-200 mb-2">
-          <EyeOff className="w-4 h-4 text-[#FF453A]" />
+          <EyeOff className="w-4 h-4 text-[#FF5864]" />
           <span>Modo Discreto Ativo</span>
         </div>
         <p className="text-xs sm:text-sm text-zinc-400 max-w-xs leading-relaxed">
-          Identidade protegida. Foto original liberada automaticamente após o Match mútuo.
+          Foto protegida até o Match mútuo confirmado.
         </p>
       </div>
     );
   };
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24 md:py-8">
+    <section className="min-h-[calc(100vh-3.25rem)] lg:min-h-screen flex flex-col items-center justify-center px-3 sm:px-6 pt-3 pb-20 lg:py-6">
       {renderQuickFilters()}
+
       {!showingExample && profiles.length <= 3 && !notifyRegionalNew && (
-        <div className="mb-5 p-3.5 rounded-xl bg-[#12141A] border border-[#38BDF8]/25 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <span className="text-zinc-200">
-            Você é um dos primeiros de <strong className="text-white">{regionLabel}</strong> no
-            TRÍA 💜 Quer ser avisado quando entrarem novos perfis verificados da sua região?
+        <div className="w-full max-w-[460px] mb-3 px-3.5 py-2.5 rounded-2xl bg-[#12141A] border border-[#38BDF8]/25 flex items-center justify-between gap-3 text-[11px]">
+          <span className="text-zinc-200 leading-snug">
+            Poucos perfis em <strong className="text-white">{regionLabel}</strong>. Quer aviso
+            discreto quando entrarem novos?
           </span>
           <button
             type="button"
             disabled={alertBusy}
             onClick={() => void handleActivateRegionalAlert()}
-            className="min-h-[34px] px-3 py-1.5 rounded-lg bg-[#38BDF8] hover:bg-[#56CCF8] text-[#090A0D] font-bold whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5"
+            className="min-h-[30px] px-2.5 py-1 rounded-full bg-[#38BDF8] hover:bg-[#56CCF8] text-[#090A0D] font-bold whitespace-nowrap cursor-pointer shrink-0"
           >
-            <Bell className="w-3.5 h-3.5" />
-            <span>{alertBusy ? 'Ativando...' : 'Avisar quando chegar'}</span>
+            {alertBusy ? '...' : 'Ativar'}
           </button>
         </div>
       )}
+
       {showingExample && currentProfile.isExample && (
-        <div className="mb-5 p-3.5 rounded-xl bg-[#161922] border border-amber-400/25 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="w-full max-w-[460px] mb-3 px-3.5 py-2 rounded-2xl bg-[#161922] border border-amber-400/30 flex items-center justify-between gap-3 text-xs">
           <span className="text-zinc-200">
-            Visualizando <strong className="text-amber-300">1 perfil de exemplo</strong> para
-            demonstrar o layout e as avaliações de segurança.
+            Visualizando <strong className="text-amber-300">perfil de exemplo</strong>
           </span>
           <button
             type="button"
             onClick={() => onToggleExample(false)}
-            className="text-zinc-300 hover:text-white underline underline-offset-4 cursor-pointer whitespace-nowrap"
+            className="text-zinc-300 hover:text-white underline underline-offset-2 cursor-pointer whitespace-nowrap"
           >
-            Fechar exemplo
+            Fechar
           </button>
         </div>
       )}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left / Center: Tinder-style Swipe Card + Action Controls */}
-        <div className="lg:col-span-5 flex flex-col items-center">
-          <div className="relative w-full max-w-[420px] h-[500px] sm:h-[540px] select-none touch-none">
-            {/* Next card preview underneath */}
-            {nextProfile && (
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 rounded-3xl overflow-hidden bg-[#12141A] border border-white/[0.06] scale-[0.96] translate-y-2 opacity-60 pointer-events-none"
-              >
-                {renderCardMedia(nextProfile)}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
-              </div>
-            )}
 
-            {/* Active draggable card */}
+      {/* Main Centered Tinder Stage */}
+      <div className="relative w-full max-w-[420px] sm:max-w-[440px]">
+        <div className="relative w-full h-[520px] sm:h-[600px] lg:h-[min(640px,calc(100vh-145px))] select-none touch-none">
+          {/* 3rd card peeking at bottom */}
+          {thirdProfile && (
             <div
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              onPointerCancel={handlePointerUp}
+              aria-hidden="true"
               style={{
-                transform: computedTransform,
-                opacity: computedOpacity,
-                transition: isDragging
-                  ? 'none'
-                  : 'transform 200ms cubic-bezier(0.16, 1, 0.3, 1), opacity 180ms ease-out',
+                transform: `translate3d(0, ${thirdTranslateY}px, 0) scale(${thirdScale})`,
+                transition: isDragging ? 'none' : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
               }}
-              className="absolute inset-0 rounded-3xl overflow-hidden bg-[#12141A] border border-white/10 shadow-2xl cursor-grab active:cursor-grabbing"
+              className="absolute inset-0 rounded-[26px] overflow-hidden bg-[#101218] border border-white/[0.05] opacity-40 pointer-events-none"
+            />
+          )}
+
+          {/* 2nd card preview underneath */}
+          {nextProfile && (
+            <div
+              aria-hidden="true"
+              style={{
+                transform: `translate3d(0, ${nextTranslateY}px, 0) scale(${nextScale})`,
+                transition: isDragging ? 'none' : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
+              }}
+              className="absolute inset-0 rounded-[26px] overflow-hidden bg-[#12141A] border border-white/[0.07] opacity-85 pointer-events-none"
             >
-              {renderCardMedia(currentProfile)}
+              {renderCardMedia(nextProfile)}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent" />
+            </div>
+          )}
 
-              {/* Measured scrim for WCAG AA legibility */}
-              <div className="absolute inset-0 bg-gradient-to-t from-[#090A0D] via-[#090A0D]/35 to-transparent pointer-events-none" />
+          {/* Active Card */}
+          <div
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+            style={{
+              transform: profileExpanded ? 'none' : computedTransform,
+              opacity: exitDirection ? 0 : 1,
+              transition: isDragging
+                ? 'none'
+                : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1), opacity 190ms ease-out',
+            }}
+            className={`absolute inset-0 rounded-[26px] overflow-hidden bg-[#12141A] border border-white/10 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.75)] ${
+              profileExpanded ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
+            }`}
+          >
+            {!profileExpanded ? (
+              <>
+                {renderCardMedia(currentProfile, currentPhotos[safePhotoIndex] ?? currentProfile.imageUrl)}
 
-              {/* Live Drag Stamp: CURTIR */}
-              <div
-                style={{ opacity: likeStampOpacity }}
-                className="absolute top-7 left-6 px-4 py-1.5 rounded-lg border-2 border-emerald-400 text-emerald-400 font-display text-xl font-bold tracking-wider -rotate-12 pointer-events-none bg-black/40 backdrop-blur-xs"
-              >
-                CURTIR
-              </div>
-
-              {/* Live Drag Stamp: PASSAR */}
-              <div
-                style={{ opacity: passStampOpacity }}
-                className="absolute top-7 right-6 px-4 py-1.5 rounded-lg border-2 border-[#FF453A] text-[#FF453A] font-display text-xl font-bold tracking-wider rotate-12 pointer-events-none bg-black/40 backdrop-blur-xs"
-              >
-                PASSAR
-              </div>
-
-              {/* Card Bottom Content (Zero-Pill Metadata) */}
-              <div className="absolute bottom-0 left-0 right-0 p-5 sm:p-6 pointer-events-none space-y-2.5">
-                {currentProfile.isExample && (
-                  <p className="text-[11px] font-semibold text-amber-300">
-                    Perfil de exemplo · apenas demonstração visual
-                  </p>
-                )}
-                <div className="flex items-center justify-between gap-3 text-xs font-medium text-zinc-200">
-                  {currentProfile.verifiedSelfie ? (
-                    <VerifiedBadge
-                      label={currentProfile.isExample ? 'Exemplo verificado' : 'Verificado'}
-                      size="md"
-                    />
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 text-zinc-400">
-                      <ShieldCheck className="w-4 h-4 shrink-0 text-zinc-500" />
-                      <span>
-                        {currentProfile.isExample ? 'Perfil de exemplo' : 'Em verificação'}
-                      </span>
-                    </span>
+                {/* Top gradient + Tinder Story Progress Bars */}
+                <div className="absolute top-0 left-0 right-0 pt-2.5 px-3 pb-10 bg-gradient-to-b from-black/65 via-black/20 to-transparent pointer-events-none">
+                  {currentPhotos.length > 1 && (
+                    <div className="flex items-center gap-1.5">
+                      {currentPhotos.map((_, idx) => (
+                        <div
+                          key={idx}
+                          className={`h-[3.5px] flex-1 rounded-full transition-colors ${
+                            idx === safePhotoIndex ? 'bg-white shadow-sm' : 'bg-white/35'
+                          }`}
+                        />
+                      ))}
+                    </div>
                   )}
-                  <span className="inline-flex items-center gap-1.5 font-mono-num text-white">
-                    <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-                    <span>{currentProfile.safety.overall.toFixed(1)}</span>
-                    <span className="text-zinc-400">
-                      ({currentProfile.safety.totalReviews} aval.)
-                    </span>
-                  </span>
                 </div>
 
-                <div>
-                  <h2 className="font-display text-2xl sm:text-[26px] font-bold text-white leading-tight flex flex-wrap items-center gap-2">
-                    <span>{currentProfile.name}</span>
-                    {currentProfile.verifiedSelfie && (
-                      <VerifiedBadge label="" size="md" />
-                    )}
-                    <span className="font-mono-num font-medium text-zinc-300 text-lg">
-                      {currentProfile.ages}
-                    </span>
-                  </h2>
-                  <p className="text-xs sm:text-sm text-zinc-300 mt-1 flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-[#FF453A] shrink-0" />
-                    <span>
-                      {currentProfile.type} · {currentProfile.city}, {currentProfile.state} (DDD{' '}
-                      {currentProfile.ddd}) · {currentProfile.distanceKm} km
-                    </span>
-                  </p>
-                </div>
-
-                <p className="text-sm text-zinc-200 line-clamp-2 leading-snug">
-                  {currentProfile.headline}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Tactile Action Bar (48px+ touch targets) */}
-          <div className="w-full max-w-[420px] mt-5 flex items-center justify-between gap-3 px-2">
-            <button
-              type="button"
-              onClick={onUndo}
-              disabled={!canUndo}
-              aria-label="Desfazer último swipe"
-              title="Desfazer"
-              className={`min-h-[48px] min-w-[48px] rounded-full border border-white/10 flex items-center justify-center transition-colors ${
-                canUndo
-                  ? 'bg-[#14171F] hover:bg-[#1D212D] text-amber-400 cursor-pointer'
-                  : 'bg-[#101218] text-zinc-600 cursor-not-allowed'
-              }`}
-            >
-              <RotateCcw className="w-5 h-5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => triggerSwipe('left')}
-              aria-label="Passar perfil"
-              title="Passar (Seta esquerda)"
-              className="min-h-[56px] min-w-[56px] rounded-full bg-[#14171F] hover:bg-[#231618] border border-white/10 hover:border-[#FF453A]/60 text-[#FF453A] flex items-center justify-center transition-all active:scale-95 cursor-pointer"
-            >
-              <X className="w-7 h-7" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => triggerSwipe('super')}
-              aria-label="Conexão Prioritária"
-              title="Conexão Prioritária (Espaço)"
-              className="min-h-[48px] min-w-[48px] rounded-full bg-[#14171F] hover:bg-[#1C2333] border border-white/10 hover:border-sky-400/60 text-sky-400 flex items-center justify-center transition-all active:scale-95 cursor-pointer"
-            >
-              <Zap className="w-5 h-5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => triggerSwipe('right')}
-              aria-label="Curtir perfil"
-              title="Curtir (Seta direita)"
-              className="min-h-[56px] min-w-[56px] rounded-full bg-[#FF453A] hover:bg-[#FF5B52] text-white flex items-center justify-center shadow-lg shadow-[#FF453A]/20 transition-all active:scale-95 cursor-pointer"
-            >
-              <Heart className="w-7 h-7 fill-current" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setMobileDetailsOpen((v) => !v)}
-              aria-label="Ver detalhes e avaliações"
-              className="lg:hidden min-h-[48px] min-w-[48px] rounded-full bg-[#14171F] hover:bg-[#1D212D] border border-white/10 text-zinc-200 flex items-center justify-center cursor-pointer"
-            >
-              {mobileDetailsOpen ? (
-                <ChevronUp className="w-5 h-5" />
-              ) : (
-                <ChevronDown className="w-5 h-5" />
-              )}
-            </button>
-          </div>
-
-          <p className="hidden lg:block text-[11px] text-zinc-500 mt-3">
-            Atalhos: ← Passar · → Curtir · Espaço Conexão Prioritária · Arraste o card
-          </p>
-        </div>
-
-        {/* Right Column (Desktop Always Visible, Mobile Toggleable): Profile Depth & Safety Proof */}
-        <div
-          className={`lg:col-span-7 space-y-5 ${
-            mobileDetailsOpen ? 'block' : 'hidden lg:block'
-          }`}
-        >
-          {/* Bio & Desires */}
-          <div className="p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-5">
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/[0.07] pb-4">
-              <div>
-                <p className="text-xs text-zinc-400">
-                  {currentProfile.type} · {currentProfile.city}, {currentProfile.state}
-                </p>
-                <h3 className="font-display text-xl font-bold text-white mt-0.5">
-                  Sobre {currentProfile.name}
-                </h3>
-              </div>
-
-              <div className="flex items-center gap-3 text-xs font-medium">
-                {currentProfile.verifiedSelfie && (
-                  <VerifiedBadge label="Facial aprovada" size="sm" />
+                {/* Desktop Photo Arrows (appear cleanly when profile has 2+ photos) */}
+                {currentPhotos.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        stepPhoto(-1);
+                      }}
+                      aria-label="Foto anterior"
+                      className="hidden sm:flex absolute left-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/35 hover:bg-black/60 text-white items-center justify-center backdrop-blur-xs transition-colors cursor-pointer"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        stepPhoto(1);
+                      }}
+                      aria-label="Próxima foto"
+                      className="hidden sm:flex absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/35 hover:bg-black/60 text-white items-center justify-center backdrop-blur-xs transition-colors cursor-pointer"
+                    >
+                      <ChevronRight className="w-5 h-5" />
+                    </button>
+                  </>
                 )}
-                {currentProfile.verifiedPhone && (
-                  <span className="inline-flex items-center gap-1 text-emerald-400">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    DDD +{currentProfile.ddd}
-                  </span>
-                )}
-              </div>
-            </div>
 
-            <p className="text-sm sm:text-base text-zinc-200 leading-relaxed">
-              {currentProfile.bio}
-            </p>
+                {/* Bottom Measured Scrim */}
+                <div className="absolute inset-x-0 bottom-0 h-[48%] bg-gradient-to-t from-[#07080B] via-[#07080B]/75 to-transparent pointer-events-none" />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-1 text-sm">
-              <div>
-                <p className="text-xs font-medium text-zinc-400 mb-1">Busca conexões com</p>
-                <p className="text-zinc-100">{currentProfile.lookingFor.join(' · ')}</p>
-              </div>
-              <div>
-                <p className="text-xs font-medium text-zinc-400 mb-1">Local & Discrição</p>
-                <p className="text-zinc-100">{currentProfile.hosting}</p>
-              </div>
-              <div>
-                <p className="text-xs font-medium text-zinc-400 mb-1">Dinâmicas abertas</p>
-                <p className="text-zinc-100">{currentProfile.dynamics.join(' · ')}</p>
-              </div>
-              <div>
-                <p className="text-xs font-medium text-zinc-400 mb-1">Limites combinados</p>
-                <p className="text-zinc-100">{currentProfile.boundaries}</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Safety & Credibility Scorecard */}
-          <div className="p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-2.5">
-                <ShieldCheck className="w-5 h-5 text-emerald-400" />
-                <div>
-                  <h3 className="font-display text-base font-bold text-white">
-                    Índice de Segurança e Credibilidade
-                  </h3>
-                  <p className="text-xs text-zinc-400">
-                    Baseado em {currentProfile.safety.totalReviews} avaliações de encontros reais
-                  </p>
-                </div>
-              </div>
-
-              <div className="text-right">
-                <span className="font-mono-num text-2xl font-bold text-white">
-                  {currentProfile.safety.overall.toFixed(1)}
-                </span>
-                <span className="font-mono-num text-xs text-zinc-400"> / 5.0</span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {[
-                { label: 'Consentimento & Limites', val: currentProfile.safety.consent },
-                { label: 'Fidelidade às Fotos', val: currentProfile.safety.photoAccuracy },
-                { label: 'Discrição & Sigilo', val: currentProfile.safety.discretion },
-              ].map((metric) => (
+                {/* Live Drag Stamps */}
                 <div
-                  key={metric.label}
-                  className="p-3.5 rounded-xl bg-[#0B0C10] border border-white/[0.06] space-y-2"
+                  style={{ opacity: likeStampOpacity }}
+                  className="absolute top-11 left-6 px-4 py-1 rounded-lg border-[3px] border-emerald-400 text-emerald-400 font-display text-2xl font-extrabold tracking-widest -rotate-12 pointer-events-none bg-black/30"
                 >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-zinc-400">{metric.label}</span>
-                    <span className="font-mono-num font-semibold text-white">
-                      {metric.val.toFixed(1)}
-                    </span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-                    <div
-                      style={{ width: `${(metric.val / 5) * 100}%` }}
-                      className="h-full bg-emerald-400 rounded-full"
-                    />
-                  </div>
+                  CURTIR
                 </div>
-              ))}
-            </div>
+                <div
+                  style={{ opacity: passStampOpacity }}
+                  className="absolute top-11 right-6 px-4 py-1 rounded-lg border-[3px] border-[#FF453A] text-[#FF453A] font-display text-2xl font-extrabold tracking-widest rotate-12 pointer-events-none bg-black/30"
+                >
+                  PASSAR
+                </div>
+                <div
+                  style={{ opacity: superStampOpacity }}
+                  className="absolute bottom-40 left-1/2 -translate-x-1/2 px-5 py-1.5 rounded-lg border-[3px] border-[#38BDF8] text-[#38BDF8] font-display text-2xl font-extrabold tracking-widest -rotate-6 pointer-events-none bg-black/40 whitespace-nowrap"
+                >
+                  SUPER LIKE
+                </div>
 
-            {/* Verified Reviews Preview */}
-            {profileReviews.length > 0 && (
-              <div className="space-y-3 pt-2 border-t border-white/[0.07]">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-medium text-zinc-400">
-                    Relatos recentes da comunidade
-                  </p>
+                {/* Card Bottom Info */}
+                <div className="absolute bottom-0 left-0 right-0 px-5 pb-12 sm:pb-14 pt-6 flex items-end justify-between gap-3">
+                  <div className="min-w-0 space-y-1.5 pointer-events-none">
+                    {currentProfile.isExample && (
+                      <p className="text-[11px] font-semibold text-amber-300">
+                        Perfil de exemplo
+                      </p>
+                    )}
+
+                    <div className="flex items-center gap-2 min-w-0">
+                      <h2 className="font-display text-[26px] sm:text-3xl font-extrabold text-white leading-none truncate">
+                        {currentProfile.name}
+                      </h2>
+                      <span className="font-mono-num text-xl sm:text-2xl font-normal text-zinc-200 shrink-0">
+                        {currentProfile.ages}
+                      </span>
+                      {currentProfile.verifiedSelfie && (
+                        <VerifiedBadge label="" size="md" className="shrink-0" />
+                      )}
+                    </div>
+
+                    <p className="text-xs sm:text-sm text-zinc-200 flex items-center gap-1.5 truncate">
+                      <MapPin className="w-3.5 h-3.5 text-[#FF5864] shrink-0" />
+                      <span className="truncate">
+                        {currentProfile.type} · {currentProfile.city}, {currentProfile.state} ·{' '}
+                        {currentProfile.distanceKm} km
+                      </span>
+                    </p>
+
+                    <div className="flex items-center gap-2.5 text-xs text-zinc-300">
+                      <span className="inline-flex items-center gap-1 font-mono-num">
+                        <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+                        <span>{currentProfile.safety.overall.toFixed(1)}</span>
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="truncate">{currentProfile.headline || currentProfile.bio}</span>
+                    </div>
+                  </div>
+
+                  {/* Classic Tinder "i" / Expand Profile button */}
                   <button
                     type="button"
-                    onClick={() => onOpenReviewsTab(currentProfile.id)}
-                    className="text-xs font-medium text-[#FF453A] hover:underline cursor-pointer"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setProfileExpanded(true);
+                    }}
+                    aria-label="Abrir perfil completo"
+                    title="Ver perfil completo (↓ ou i)"
+                    className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-sm border border-white/25 text-white flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer"
                   >
-                    Ver painel de avaliações
+                    <Info className="w-5 h-5" />
                   </button>
                 </div>
-                {profileReviews.slice(0, 2).map((rev) => (
-                  <div
-                    key={rev.id}
-                    className="p-4 rounded-xl bg-[#0B0C10] border border-white/[0.06] space-y-2"
-                  >
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-medium text-zinc-200">
-                        {rev.authorName} · {rev.authorType} · {rev.authorCity}
-                      </span>
-                      <span className="font-mono-num text-zinc-400">{rev.createdAt}</span>
+              </>
+            ) : (
+              /* Expanded Full Profile View right inside the card frame */
+              <div className="h-full flex flex-col bg-[#12141A] animate-tria-sheet-up">
+                <div className="relative h-56 shrink-0 bg-[#090A0D]">
+                  {renderCardMedia(currentProfile, currentPhotos[safePhotoIndex] ?? currentProfile.imageUrl)}
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#12141A] via-transparent to-black/35 pointer-events-none" />
+                  {currentPhotos.length > 1 && (
+                    <div className="absolute top-2.5 inset-x-3 flex items-center gap-1.5">
+                      {currentPhotos.map((_, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => setPhotoIndex(idx)}
+                          aria-label={`Ver foto ${idx + 1}`}
+                          className={`h-1 flex-1 rounded-full cursor-pointer ${
+                            idx === safePhotoIndex ? 'bg-white' : 'bg-white/35'
+                          }`}
+                        />
+                      ))}
                     </div>
-                    <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-                      "{rev.comment}"
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setProfileExpanded(false)}
+                    aria-label="Voltar para a foto"
+                    className="absolute bottom-3 right-4 w-11 h-11 rounded-full tria-gradient text-white flex items-center justify-center shadow-xl cursor-pointer"
+                  >
+                    <ChevronDown className="w-6 h-6" />
+                  </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto px-5 pb-16 pt-2 space-y-5">
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2 className="font-display text-2xl font-extrabold text-white">
+                        {currentProfile.name}
+                      </h2>
+                      <span className="font-mono-num text-xl text-zinc-300">
+                        {currentProfile.ages}
+                      </span>
+                      {currentProfile.verifiedSelfie && <VerifiedBadge label="Selo Azul" size="sm" />}
+                    </div>
+                    <p className="text-xs text-zinc-400 mt-1 flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-[#FF5864]" />
+                      <span>
+                        {currentProfile.type} · {currentProfile.city}, {currentProfile.state} (DDD{' '}
+                        {currentProfile.ddd}) · {currentProfile.distanceKm} km
+                      </span>
                     </p>
                   </div>
-                ))}
+
+                  {currentProfile.bio && (
+                    <div className="space-y-1.5 pt-3 border-t border-white/[0.07]">
+                      <p className="text-xs font-semibold text-zinc-400">Sobre</p>
+                      <p className="text-sm text-zinc-200 leading-relaxed">{currentProfile.bio}</p>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 gap-3.5 pt-3 border-t border-white/[0.07] text-xs">
+                    <div>
+                      <p className="text-zinc-400 mb-0.5">Busca conexões com</p>
+                      <p className="text-zinc-100">{currentProfile.lookingFor.join(' · ') || 'Aberto a conversar'}</p>
+                    </div>
+                    <div>
+                      <p className="text-zinc-400 mb-0.5">Dinâmicas abertas</p>
+                      <p className="text-zinc-100">{currentProfile.dynamics.join(' · ') || 'Definir no chat'}</p>
+                    </div>
+                    <div>
+                      <p className="text-zinc-400 mb-0.5">Local & Discrição</p>
+                      <p className="text-zinc-100">{currentProfile.hosting || 'A combinar'}</p>
+                    </div>
+                    <div>
+                      <p className="text-zinc-400 mb-0.5">Limites combinados</p>
+                      <p className="text-zinc-100">{currentProfile.boundaries || 'Respeito e consentimento'}</p>
+                    </div>
+                  </div>
+
+                  {/* Safety Scorecard */}
+                  <div className="p-4 rounded-2xl bg-[#0B0C10] border border-white/[0.07] space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white">
+                        <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                        <span>Confiança TRÍA</span>
+                      </span>
+                      <span className="font-mono-num text-sm font-bold text-white">
+                        {currentProfile.safety.overall.toFixed(1)} / 5.0
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      {[
+                        { label: 'Consent.', val: currentProfile.safety.consent },
+                        { label: 'Fotos', val: currentProfile.safety.photoAccuracy },
+                        { label: 'Sigilo', val: currentProfile.safety.discretion },
+                      ].map((m) => (
+                        <div key={m.label} className="p-2 rounded-xl bg-[#14171F]">
+                          <p className="font-mono-num text-sm font-bold text-emerald-400">
+                            {m.val.toFixed(1)}
+                          </p>
+                          <p className="text-[10px] text-zinc-400">{m.label}</p>
+                        </div>
+                      ))}
+                    </div>
+                    {profileReviews.length > 0 && (
+                      <div className="space-y-2 pt-2 border-t border-white/[0.06]">
+                        {profileReviews.slice(0, 2).map((rev) => (
+                          <p key={rev.id} className="text-xs text-zinc-300 leading-relaxed">
+                            "{rev.comment}" — <span className="text-zinc-500">{rev.authorName}</span>
+                          </p>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => onOpenReviewsTab(currentProfile.id)}
+                          className="text-xs font-semibold text-[#FF5864] hover:underline cursor-pointer"
+                        >
+                          Ver avaliações
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Report & Block */}
+                  <div className="space-y-2.5 pt-2 border-t border-white/[0.07]">
+                    {blockConfirmId === currentProfile.id ? (
+                      <div className="p-3 rounded-xl bg-[#1C1216] border border-[#FF453A]/35 space-y-2 text-xs">
+                        <p className="text-zinc-200">
+                          Bloquear <strong>{currentProfile.name}</strong>? Não aparecerá mais para você.
+                        </p>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setBlockConfirmId(null)}
+                            className="flex-1 min-h-[36px] rounded-lg bg-[#1A1E27] text-zinc-300 cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onBlockProfile(currentProfile.id);
+                              setBlockConfirmId(null);
+                            }}
+                            className="flex-1 min-h-[36px] rounded-lg bg-[#FF453A] text-white font-semibold cursor-pointer"
+                          >
+                            Confirmar
+                          </button>
+                        </div>
+                      </div>
+                    ) : reportOpenId === currentProfile.id ? (
+                      <div className="p-3 rounded-xl bg-[#1C1216] border border-[#FF453A]/35 space-y-2 text-xs">
+                        <select
+                          aria-label="Motivo da denúncia"
+                          value={reportReason}
+                          onChange={(e) => setReportReason(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg bg-[#090A0D] border border-white/10 text-zinc-100 text-xs"
+                        >
+                          {REPORT_REASONS.map((r) => (
+                            <option key={r} value={r} className="bg-[#12141A]">
+                              {r}
+                            </option>
+                          ))}
+                        </select>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setReportOpenId(null)}
+                            className="flex-1 min-h-[36px] rounded-lg bg-[#1A1E27] text-zinc-300 cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onBlockProfile(currentProfile.id, `Denúncia: ${reportReason}`);
+                              setReportOpenId(null);
+                            }}
+                            className="flex-1 min-h-[36px] rounded-lg bg-[#FF453A] text-white font-semibold cursor-pointer"
+                          >
+                            Denunciar e bloquear
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBlockConfirmId(null);
+                            setReportOpenId(currentProfile.id);
+                          }}
+                          className="min-h-[40px] rounded-xl bg-[#191C24] hover:bg-[#2A171A] border border-white/10 text-xs font-medium text-zinc-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Flag className="w-3.5 h-3.5 text-[#FF5864]" />
+                          <span>Denunciar</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReportOpenId(null);
+                            setBlockConfirmId(currentProfile.id);
+                          }}
+                          className="min-h-[40px] rounded-xl bg-[#191C24] hover:bg-[#2A171A] border border-white/10 text-xs font-medium text-zinc-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Ban className="w-3.5 h-3.5 text-[#FF5864]" />
+                          <span>Bloquear</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
             )}
-
-            {/* Block / Report Action */}
-            <div className="pt-3 flex flex-col gap-3 border-t border-white/[0.07]">
-              {blockConfirmId === currentProfile.id ? (
-                <div className="w-full flex flex-wrap items-center justify-between gap-3 text-xs p-3 rounded-xl bg-[#0B0C10] border border-[#FF453A]/30">
-                  <span className="text-zinc-200">
-                    Bloquear <strong className="text-white">{currentProfile.name}</strong>? Essa
-                    pessoa some da descoberta, dos matches e não pode mandar mensagem.
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setBlockConfirmId(null)}
-                      className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#1A1E27] text-zinc-300 cursor-pointer"
-                    >
-                      Cancelar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onBlockProfile(currentProfile.id);
-                        setBlockConfirmId(null);
-                      }}
-                      className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#FF453A] text-white font-semibold cursor-pointer"
-                    >
-                      Confirmar bloqueio
-                    </button>
-                  </div>
-                </div>
-              ) : reportOpenId === currentProfile.id ? (
-                <div className="w-full space-y-2.5 p-3.5 rounded-xl bg-[#0B0C10] border border-[#FF453A]/30 text-xs">
-                  <p className="text-zinc-200 font-medium">
-                    Denunciar e bloquear <strong className="text-white">{currentProfile.name}</strong>
-                  </p>
-                  <select
-                    aria-label="Motivo da denúncia"
-                    value={reportReason}
-                    onChange={(e) => setReportReason(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-[#12141A] border border-white/10 text-zinc-100 text-xs focus:border-[#FF453A] focus:outline-none"
-                  >
-                    {REPORT_REASONS.map((reason) => (
-                      <option key={reason} value={reason} className="bg-[#12141A]">
-                        {reason}
-                      </option>
-                    ))}
-                  </select>
-                  <div className="flex items-center justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setReportOpenId(null)}
-                      className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#1A1E27] text-zinc-300 cursor-pointer"
-                    >
-                      Cancelar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onBlockProfile(currentProfile.id, `Denúncia: ${reportReason}`);
-                        setReportOpenId(null);
-                      }}
-                      className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#FF453A] text-white font-semibold cursor-pointer"
-                    >
-                      Enviar denúncia e bloquear
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <span className="text-xs text-zinc-500">
-                    Viu algo suspeito ou falta de respeito?
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBlockConfirmId(null);
-                        setReportReason(REPORT_REASONS[0]);
-                        setReportOpenId(currentProfile.id);
-                      }}
-                      className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#191C24] hover:bg-[#2A171A] border border-white/10 hover:border-[#FF453A]/40 inline-flex items-center gap-1.5 text-xs font-medium text-zinc-200 hover:text-[#FF6961] transition-colors cursor-pointer"
-                    >
-                      <Flag className="w-3.5 h-3.5" />
-                      <span>Denunciar</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setReportOpenId(null);
-                        setBlockConfirmId(currentProfile.id);
-                      }}
-                      className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#191C24] hover:bg-[#2A171A] border border-white/10 hover:border-[#FF453A]/40 inline-flex items-center gap-1.5 text-xs font-medium text-zinc-200 hover:text-[#FF6961] transition-colors cursor-pointer"
-                    >
-                      <Ban className="w-3.5 h-3.5" />
-                      <span>Bloquear</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
           </div>
+        </div>
+
+        {/* Iconic 5-Button Floating Tinder Action Bar */}
+        <div className="relative z-10 -mt-8 px-4 flex items-center justify-between max-w-[390px] mx-auto">
+          <button
+            type="button"
+            onClick={onUndo}
+            disabled={!canUndo}
+            aria-label="Voltar último perfil"
+            title="Voltar"
+            className={`w-12 h-12 rounded-full border shadow-xl flex items-center justify-center transition-all active:scale-90 ${
+              canUndo
+                ? 'bg-[#12141A] hover:bg-[#1D212D] border-amber-400/50 text-amber-400 cursor-pointer'
+                : 'bg-[#101218] border-white/10 text-zinc-600 cursor-not-allowed'
+            }`}
+          >
+            <RotateCcw className="w-5 h-5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => triggerSwipe('left')}
+            aria-label="Passar"
+            title="Passar (←)"
+            className="w-[60px] h-[60px] rounded-full bg-[#12141A] hover:bg-[#261418] border border-[#FF453A]/60 text-[#FF453A] shadow-xl flex items-center justify-center transition-all hover:scale-105 active:scale-90 cursor-pointer"
+          >
+            <X className="w-8 h-8 stroke-[2.5]" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => triggerSwipe('super')}
+            aria-label="Super Like"
+            title="Super Like (↑)"
+            className="w-12 h-12 rounded-full bg-[#12141A] hover:bg-[#142333] border border-[#38BDF8]/60 text-[#38BDF8] shadow-xl flex items-center justify-center transition-all hover:scale-105 active:scale-90 cursor-pointer"
+          >
+            <Star className="w-5 h-5 fill-[#38BDF8]" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => triggerSwipe('right')}
+            aria-label="Curtir"
+            title="Curtir (→)"
+            className="w-[60px] h-[60px] rounded-full bg-[#12141A] hover:bg-[#10261F] border border-emerald-400/65 text-emerald-400 shadow-xl flex items-center justify-center transition-all hover:scale-105 active:scale-90 cursor-pointer"
+          >
+            <Heart className="w-8 h-8 fill-emerald-400" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onBoostClick?.()}
+            aria-label="Boost"
+            title="Boost (em breve no pós-Beta)"
+            className="w-12 h-12 rounded-full bg-[#12141A] hover:bg-[#211531] border border-purple-400/55 text-purple-400 shadow-xl flex items-center justify-center transition-all hover:scale-105 active:scale-90 cursor-pointer"
+          >
+            <Zap className="w-5 h-5 fill-purple-400" />
+          </button>
+        </div>
+
+        {/* Classic Tinder Web Keyboard Shortcuts Legend */}
+        <div className="hidden lg:flex items-center justify-center gap-3.5 text-[11px] text-zinc-500 mt-4">
+          <span>
+            <kbd className="px-1.5 py-0.5 rounded border border-white/15 bg-white/[0.04] text-zinc-300 font-mono-num">
+              ←
+            </kbd>{' '}
+            Passar
+          </span>
+          <span>
+            <kbd className="px-1.5 py-0.5 rounded border border-white/15 bg-white/[0.04] text-zinc-300 font-mono-num">
+              →
+            </kbd>{' '}
+            Curtir
+          </span>
+          <span>
+            <kbd className="px-1.5 py-0.5 rounded border border-white/15 bg-white/[0.04] text-zinc-300 font-mono-num">
+              ↑
+            </kbd>{' '}
+            Super
+          </span>
+          <span>
+            <kbd className="px-1.5 py-0.5 rounded border border-white/15 bg-white/[0.04] text-zinc-300 font-mono-num">
+              ↓
+            </kbd>{' '}
+            Perfil
+          </span>
+          <span>
+            <kbd className="px-1.5 py-0.5 rounded border border-white/15 bg-white/[0.04] text-zinc-300 font-mono-num">
+              Espaço
+            </kbd>{' '}
+            Foto
+          </span>
         </div>
       </div>
     </section>

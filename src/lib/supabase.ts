@@ -127,6 +127,16 @@ export async function fetchMyProfileByAuthUserId(
       state: String(data.state),
       ddd: String(data.ddd),
       imageUrl: sanitizeImageUrl(data.image_url),
+      photos: (() => {
+        const rawList = Array.isArray(data.photos)
+          ? data.photos
+              .map((item: unknown) => sanitizeImageUrl(item))
+              .filter((u: string | null): u is string => Boolean(u))
+          : [];
+        if (rawList.length > 0) return rawList.slice(0, 6);
+        const single = sanitizeImageUrl(data.image_url);
+        return single ? [single] : [];
+      })(),
       bio: String(data.bio ?? ''),
       lookingFor: Array.isArray(data.looking_for) ? data.looking_for : [],
       dynamics: Array.isArray(data.dynamics) ? data.dynamics : [],
@@ -222,16 +232,29 @@ export async function upsertProfileToSupabase(
 export async function fetchProfilesFromSupabase(): Promise<Profile[] | null> {
   if (!supabase) return null;
   try {
-    const [{ data, error }, { data: scoresData }] = await Promise.all([
+    const baseSelect =
+      'id, name, ages, type, city, state, ddd, distance_km, image_url, discreet_mode, verified_phone, verified_selfie, verified_age_18, headline, bio, looking_for, dynamics, boundaries, hosting, likes_you, created_at';
+    const [profilesRes, { data: scoresData }] = await Promise.all([
       supabase
         .from('profiles')
-        .select(
-          'id, name, ages, type, city, state, ddd, distance_km, image_url, discreet_mode, verified_phone, verified_selfie, verified_age_18, headline, bio, looking_for, dynamics, boundaries, hosting, likes_you, created_at'
-        )
+        .select(`${baseSelect}, photos`)
         .order('created_at', { ascending: false })
         .limit(50),
       supabase.from('profile_safety_scores').select('*'),
     ]);
+
+    let data = profilesRes.data as Array<Record<string, unknown>> | null;
+    let error = profilesRes.error;
+    if (error) {
+      // Graceful fallback if Aba 18 (`photos`) hasn't been executed yet
+      const fallbackRes = await supabase
+        .from('profiles')
+        .select(baseSelect)
+        .order('created_at', { ascending: false })
+        .limit(50);
+      data = fallbackRes.data as Array<Record<string, unknown>> | null;
+      error = fallbackRes.error;
+    }
 
     if (error || !data) return null;
     if (data.length === 0) return [];
@@ -265,20 +288,30 @@ export async function fetchProfilesFromSupabase(): Promise<Profile[] | null> {
         id,
         name: String(row.name),
         ages: String(row.ages),
-        type: row.type,
+        type: row.type as Profile['type'],
         city: String(row.city),
         state: String(row.state),
         ddd: String(row.ddd),
         distanceKm: Number(row.distance_km ?? 8),
         imageUrl: sanitizeImageUrl(row.image_url),
+        photos: (() => {
+          const rawList = Array.isArray(row.photos)
+            ? row.photos
+                .map((item: unknown) => sanitizeImageUrl(item))
+                .filter((u: string | null): u is string => Boolean(u))
+            : [];
+          if (rawList.length > 0) return rawList.slice(0, 6);
+          const single = sanitizeImageUrl(row.image_url);
+          return single ? [single] : [];
+        })(),
         discreetMode: Boolean(row.discreet_mode),
         verifiedPhone: Boolean(row.verified_phone),
         verifiedSelfie: Boolean(row.verified_selfie),
         verifiedAge18: Boolean(row.verified_age_18),
         headline: String(row.headline ?? ''),
         bio: String(row.bio ?? ''),
-        lookingFor: Array.isArray(row.looking_for) ? row.looking_for : [],
-        dynamics: Array.isArray(row.dynamics) ? row.dynamics : [],
+        lookingFor: Array.isArray(row.looking_for) ? row.looking_for.map(String) : [],
+        dynamics: Array.isArray(row.dynamics) ? row.dynamics.map(String) : [],
         boundaries: String(row.boundaries ?? ''),
         hosting: String(row.hosting ?? ''),
         safety,
@@ -449,12 +482,25 @@ export async function fetchMatchesAndMessagesFromSupabase(
     if (matchRows.length === 0) return [];
 
     const matchIds = matchRows.map((m) => String(m.id));
-    const { data: msgRows } = await supabase
+    let msgRows: Array<Record<string, unknown>> | null = null;
+    const extMsgs = await supabase
       .from('messages')
-      .select('id, match_id, sender_id, content, created_at')
+      .select('id, match_id, sender_id, content, created_at, liked, read_at')
       .in('match_id', matchIds)
       .order('created_at', { ascending: true })
       .limit(1000);
+
+    if (!extMsgs.error && extMsgs.data) {
+      msgRows = extMsgs.data as Array<Record<string, unknown>>;
+    } else {
+      const baseMsgs = await supabase
+        .from('messages')
+        .select('id, match_id, sender_id, content, created_at')
+        .in('match_id', matchIds)
+        .order('created_at', { ascending: true })
+        .limit(1000);
+      msgRows = baseMsgs.data as Array<Record<string, unknown>> | null;
+    }
 
     const msgsByMatch = new Map<string, ChatMessage[]>();
     if (Array.isArray(msgRows)) {
@@ -474,6 +520,8 @@ export async function fetchMatchesAndMessagesFromSupabase(
           sender: senderId === 'system' ? 'system' : senderId === myProfileId ? 'me' : 'them',
           text: String(row.content),
           timestamp: timeStr,
+          liked: Boolean(row.liked),
+          readAt: row.read_at ? String(row.read_at) : null,
         });
         msgsByMatch.set(mId, list);
       }
@@ -533,17 +581,68 @@ export async function sendMessageInSupabase(
   userId: string,
   targetProfileId: string,
   content: string
+): Promise<string | null> {
+  if (!supabase) return null;
+  try {
+    const matchId = [userId, targetProfileId].sort().join('__');
+    const { data, error } = await supabase
+      .from('messages')
+      .insert({
+        match_id: matchId,
+        sender_id: userId,
+        content,
+      })
+      .select('id')
+      .maybeSingle();
+    if (error || !data) return null;
+    return String(data.id);
+  } catch {
+    return null;
+  }
+}
+
+export async function toggleMessageLikeInSupabase(
+  messageId: string,
+  liked: boolean
+): Promise<void> {
+  if (!supabase || messageId.startsWith('me_') || messageId.startsWith('them_') || messageId.startsWith('sys_')) {
+    return;
+  }
+  try {
+    await supabase.from('messages').update({ liked }).eq('id', messageId);
+  } catch {
+    // Graceful fallback if Aba 18 SQL hasn't been executed yet
+  }
+}
+
+export async function markMatchMessagesReadInSupabase(
+  userId: string,
+  targetProfileId: string
 ): Promise<void> {
   if (!supabase) return;
   try {
     const matchId = [userId, targetProfileId].sort().join('__');
-    await supabase.from('messages').insert({
-      match_id: matchId,
-      sender_id: userId,
-      content,
-    });
+    await supabase
+      .from('messages')
+      .update({ read_at: new Date().toISOString() })
+      .eq('match_id', matchId)
+      .neq('sender_id', userId)
+      .is('read_at', null);
   } catch {
-    // Graceful fallback
+    // Graceful fallback if Aba 18 SQL hasn't been executed yet
+  }
+}
+
+export async function unmatchInSupabase(
+  userId: string,
+  targetProfileId: string
+): Promise<void> {
+  if (!supabase) return;
+  try {
+    const matchId = [userId, targetProfileId].sort().join('__');
+    await supabase.from('matches').delete().eq('id', matchId);
+  } catch {
+    // Graceful fallback if Aba 18 SQL hasn't been executed yet
   }
 }
 

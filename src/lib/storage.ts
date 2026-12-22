@@ -102,6 +102,110 @@ export async function uploadProfilePhoto(
   }
 }
 
+export async function uploadProfileGalleryPhoto(
+  file: File,
+  profileId: string,
+  slotIndex: number,
+  currentPhotos: string[]
+): Promise<{ publicUrl: string | null; photos: string[]; error: string | null }> {
+  if (!supabase) {
+    return { publicUrl: null, photos: currentPhotos, error: 'Banco indisponível.' };
+  }
+
+  try {
+    const { data: userRes } = await supabase.auth.getUser();
+    const uid = userRes.user?.id;
+    if (!uid) {
+      return {
+        publicUrl: null,
+        photos: currentPhotos,
+        error: 'Entre com Google primeiro para enviar suas fotos.',
+      };
+    }
+
+    const safeSlot = Math.max(0, Math.min(5, Math.floor(slotIndex)));
+    const jpegBlob = await compressImageToJpeg(file, 1080, 0.84);
+    const filePath = safeSlot === 0 ? `${uid}/avatar.jpg` : `${uid}/gallery_${safeSlot}.jpg`;
+
+    const { error: uploadErr } = await supabase.storage
+      .from('profile-photos')
+      .upload(filePath, jpegBlob, {
+        contentType: 'image/jpeg',
+        upsert: true,
+        cacheControl: '3600',
+      });
+
+    if (uploadErr) {
+      return {
+        publicUrl: null,
+        photos: currentPhotos,
+        error: 'Execute a Aba 11 no SQL Editor do Supabase para liberar o envio de fotos.',
+      };
+    }
+
+    const { data: publicData } = supabase.storage
+      .from('profile-photos')
+      .getPublicUrl(filePath);
+
+    const cacheBustedUrl = `${publicData.publicUrl}?t=${Date.now()}`;
+    const nextPhotos = [...currentPhotos];
+    while (nextPhotos.length < safeSlot) {
+      nextPhotos.push('');
+    }
+    if (safeSlot < nextPhotos.length) {
+      nextPhotos[safeSlot] = cacheBustedUrl;
+    } else {
+      nextPhotos.push(cacheBustedUrl);
+    }
+    const cleanPhotos = nextPhotos.filter(Boolean).slice(0, 6);
+
+    await saveProfilePhotosArray(profileId, cleanPhotos);
+    return { publicUrl: cacheBustedUrl, photos: cleanPhotos, error: null };
+  } catch (err) {
+    return {
+      publicUrl: null,
+      photos: currentPhotos,
+      error: err instanceof Error ? err.message : 'Erro ao enviar foto.',
+    };
+  }
+}
+
+export async function saveProfilePhotosArray(
+  profileId: string,
+  photos: string[]
+): Promise<{ ok: boolean }> {
+  if (!supabase) return { ok: false };
+  const cleanPhotos = photos.filter(Boolean).slice(0, 6);
+  const coverUrl = cleanPhotos[0] ?? null;
+  const nowIso = new Date().toISOString();
+
+  try {
+    const { error } = await supabase
+      .from('profiles')
+      .update({
+        image_url: coverUrl,
+        photos: cleanPhotos,
+        updated_at: nowIso,
+      })
+      .eq('id', profileId);
+
+    if (!error) return { ok: true };
+
+    // Fallback gracefully if Aba 18 SQL (`photos` column) hasn't been executed yet
+    const { error: fallbackErr } = await supabase
+      .from('profiles')
+      .update({
+        image_url: coverUrl,
+        updated_at: nowIso,
+      })
+      .eq('id', profileId);
+
+    return { ok: !fallbackErr };
+  } catch {
+    return { ok: false };
+  }
+}
+
 export const AUTO_APPROVE_MIN_SCORE = 80;
 
 export interface SelfieUploadMeta {

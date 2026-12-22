@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Clock, ShieldCheck } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
 import { AuthEntry, PendingGoogleAuth } from './components/AuthEntry';
+import { ExploreHub } from './components/ExploreHub';
 import { FaceVerificationModal } from './components/FaceVerificationModal';
 import { FilterModal } from './components/FilterModal';
 import { Header } from './components/Header';
+import { LikesYouView } from './components/LikesYouView';
 import { MatchesChat } from './components/MatchesChat';
 import { MatchModal } from './components/MatchModal';
 import { MyProfile } from './components/MyProfile';
@@ -45,12 +47,15 @@ import {
   insertAgentAuditLog,
   isFounderEmail,
   isSupabaseConfigured,
+  markMatchMessagesReadInSupabase,
   recordBlockInSupabase,
   recordSwipeInSupabase,
   saveRegionalAlertPrefInSupabase,
   sendMessageInSupabase,
   signOutSupabase,
   supabase,
+  toggleMessageLikeInSupabase,
+  unmatchInSupabase,
   updateMatchPhotoUnlockedInSupabase,
   upsertProfileToSupabase,
 } from './lib/supabase';
@@ -88,6 +93,7 @@ const DEFAULT_FILTERS: DiscoveryFilters = {
   profileTypes: [],
   maxDistanceKm: 200,
   onlyVerified: false,
+  discreetOnly: false,
   minRating: 0,
 };
 
@@ -496,6 +502,7 @@ export default function App() {
       }
       if (p.distanceKm > filters.maxDistanceKm) return false;
       if (filters.onlyVerified && !p.verifiedSelfie) return false;
+      if (filters.discreetOnly && !p.discreetMode) return false;
       if (p.safety.overall < filters.minRating) return false;
       return true;
     });
@@ -693,15 +700,19 @@ export default function App() {
     };
   }, [session?.id, syncSocialStateFromSupabase]);
 
+  const pendingIncomingLikesCount = useMemo(
+    () =>
+      incomingLikes.filter(
+        (l) =>
+          !blockedIds.includes(l.profileId) &&
+          !matches.some((m) => m.profileId === l.profileId)
+      ).length,
+    [incomingLikes, blockedIds, matches]
+  );
+
   const unreadMatchesCount = useMemo(() => {
-    const unreadMsgs = matches.reduce((sum, m) => sum + m.unreadCount, 0);
-    const pendingLikes = incomingLikes.filter(
-      (l) =>
-        !blockedIds.includes(l.profileId) &&
-        !matches.some((m) => m.profileId === l.profileId)
-    ).length;
-    return unreadMsgs + pendingLikes;
-  }, [matches, incomingLikes, blockedIds]);
+    return matches.reduce((sum, m) => sum + m.unreadCount, 0);
+  }, [matches]);
 
   const handleCompleteLogin = (nextSession: UserSession, authUserId?: string) => {
     setSession(nextSession);
@@ -886,7 +897,40 @@ export default function App() {
           m.profileId === profileId ? { ...m, unreadCount: 0 } : m
         )
       );
+      if (isSupabaseConfigured && session) {
+        void markMatchMessagesReadInSupabase(session.id, profileId);
+      }
     }
+  };
+
+  const handleToggleMessageLike = (profileId: string, messageId: string) => {
+    let nextLiked = false;
+    setMatches((prev) =>
+      prev.map((m) => {
+        if (m.profileId !== profileId) return m;
+        return {
+          ...m,
+          messages: m.messages.map((msg) => {
+            if (msg.id !== messageId) return msg;
+            nextLiked = !msg.liked;
+            return { ...msg, liked: nextLiked };
+          }),
+        };
+      })
+    );
+    if (isSupabaseConfigured) {
+      void toggleMessageLikeInSupabase(messageId, nextLiked);
+    }
+  };
+
+  const handleUnmatchProfile = (profileId: string) => {
+    setMatches((prev) => prev.filter((m) => m.profileId !== profileId));
+    setSelectedChatId((prev) => (prev === profileId ? null : prev));
+    if (isSupabaseConfigured && session) {
+      void unmatchInSupabase(session.id, profileId);
+    }
+    setExampleNotice('Match desfeito. A conversa foi removida.');
+    window.setTimeout(() => setExampleNotice(null), 3500);
   };
 
   const handleSendMessage = (profileId: string, text: string) => {
@@ -915,7 +959,21 @@ export default function App() {
       )
     );
     if (isSupabaseConfigured && session) {
-      void sendMessageInSupabase(session.id, profileId, text);
+      void sendMessageInSupabase(session.id, profileId, text).then((realId) => {
+        if (!realId) return;
+        setMatches((prev) =>
+          prev.map((m) =>
+            m.profileId === profileId
+              ? {
+                  ...m,
+                  messages: m.messages.map((msg) =>
+                    msg.id === userMsgId ? { ...msg, id: realId } : msg
+                  ),
+                }
+              : m
+          )
+        );
+      });
     }
 
     // Rule-based audit flag for contact sharing (non-blocking, raw number never stored)
@@ -1032,6 +1090,7 @@ export default function App() {
     setPendingGoogleAuth(null);
     setIsFounder(false);
     setAuthEmail(null);
+    setIncomingLikes([]);
     setActiveTab('discover');
     void signOutSupabase();
   };
@@ -1083,6 +1142,7 @@ export default function App() {
           document.getElementById('entrar')?.scrollIntoView({ behavior: 'smooth' });
         }}
         unreadMatchesCount={unreadMatchesCount}
+        incomingLikesCount={pendingIncomingLikesCount}
       />
 
       {!session ? (
@@ -1093,11 +1153,15 @@ export default function App() {
         />
       ) : (
         <main>
-          {(activeTab === 'discover' || activeTab === 'matches') && (
-            <div className="lg:flex lg:min-h-[calc(100vh-4rem)]">
+          {(activeTab === 'discover' ||
+            activeTab === 'explore' ||
+            activeTab === 'likes' ||
+            activeTab === 'matches') && (
+            <div className="lg:flex lg:min-h-screen">
               <TinderSidebar
                 session={session}
                 activeTab={activeTab}
+                isFounder={isFounder}
                 matches={matches}
                 profiles={enrichedProfiles}
                 incomingLikes={incomingLikes}
@@ -1105,6 +1169,10 @@ export default function App() {
                 selectedChatId={selectedChatId}
                 onOpenProfile={() => setActiveTab('profile')}
                 onOpenDiscover={() => setActiveTab('discover')}
+                onOpenExplore={() => setActiveTab('explore')}
+                onOpenLikes={() => setActiveTab('likes')}
+                onOpenReviews={() => setActiveTab('reviews')}
+                onOpenAdmin={() => setActiveTab('admin')}
                 onOpenFilters={() => setFilterModalOpen(true)}
                 onSelectMatch={(profileId) => {
                   handleSelectMatch(profileId);
@@ -1218,6 +1286,27 @@ export default function App() {
                       )}
                     </div>
                   </section>
+                ) : activeTab === 'explore' ? (
+                  <ExploreHub
+                    profiles={enrichedProfiles}
+                    blockedIds={blockedIds}
+                    myProfileId={session.id}
+                    userState={session.state}
+                    onSelectCategory={(nextFilters) => {
+                      setFilters(nextFilters);
+                      setActiveTab('discover');
+                    }}
+                  />
+                ) : activeTab === 'likes' ? (
+                  <LikesYouView
+                    incomingLikes={incomingLikes}
+                    matches={matches}
+                    profiles={enrichedProfiles}
+                    blockedIds={blockedIds}
+                    onLikeBack={(prof) => handleSwipe(prof, 'right')}
+                    onPassLike={(prof) => handleSwipe(prof, 'left')}
+                    onGoToDiscover={() => setActiveTab('discover')}
+                  />
                 ) : activeTab === 'discover' ? (
                   <SwipeDeck
                     profiles={activeDeckProfiles}
@@ -1225,6 +1314,8 @@ export default function App() {
                     hasRealProfiles={hasRealProfiles}
                     showingExample={deckProfiles.length === 0 && showExamplePreview}
                     filters={filters}
+                    userName={session.name}
+                    userPhotoUrl={(Array.isArray(session.photos) && session.photos[0]) || session.imageUrl}
                     userCity={session.city}
                     userState={session.state}
                     notifyRegionalNew={Boolean(session.notifyRegionalNew)}
@@ -1237,6 +1328,12 @@ export default function App() {
                     onSwipe={handleSwipe}
                     onUndo={handleUndo}
                     onResetDeck={handleResetDeck}
+                    onBoostClick={() => {
+                      setExampleNotice(
+                        'No Beta Gratuito todos os perfis já recebem alcance máximo. Boost de destaque chega após o Beta!'
+                      );
+                      window.setTimeout(() => setExampleNotice(null), 4200);
+                    }}
                     onBlockProfile={handleBlockProfile}
                     onOpenReviewsTab={(profileId) => {
                       setReviewTargetId(profileId);
@@ -1255,7 +1352,9 @@ export default function App() {
                     onLikeBack={(prof) => handleSwipe(prof, 'right')}
                     onPassLike={(prof) => handleSwipe(prof, 'left')}
                     onSendMessage={handleSendMessage}
+                    onToggleMessageLike={handleToggleMessageLike}
                     onTogglePhotoUnlock={handleTogglePhotoUnlock}
+                    onUnmatchProfile={handleUnmatchProfile}
                     onBlockProfile={handleBlockProfile}
                     onOpenReviewForProfile={(profileId) => {
                       setReviewTargetId(profileId);
@@ -1301,6 +1400,7 @@ export default function App() {
                 }
               }}
               onOpenPlans={() => setActiveTab('plans')}
+              onOpenReviews={() => setActiveTab('reviews')}
               onOpenAdmin={() => setActiveTab('admin')}
               onLogout={handleLogout}
               onResetApp={handleResetApp}
@@ -1338,7 +1438,15 @@ export default function App() {
 
       <MatchModal
         profile={justMatchedProfile}
+        myName={session?.name}
+        myPhotoUrl={(session && Array.isArray(session.photos) && session.photos[0]) || session?.imageUrl}
         onStartChat={(profileId) => {
+          setJustMatchedProfile(null);
+          handleSelectMatch(profileId);
+          setActiveTab('matches');
+        }}
+        onSendFirstMessage={(profileId, text) => {
+          handleSendMessage(profileId, text);
           setJustMatchedProfile(null);
           handleSelectMatch(profileId);
           setActiveTab('matches');

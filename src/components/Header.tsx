@@ -1,5 +1,13 @@
 import React from 'react';
-import { Crown, Flame, LayoutDashboard, MessageCircle, ShieldCheck, SlidersHorizontal, User } from 'lucide-react';
+import {
+  Compass,
+  Flame,
+  LayoutDashboard,
+  MessageCircle,
+  SlidersHorizontal,
+  Sparkles,
+  User,
+} from 'lucide-react';
 import { BETA_FREE_MODE } from '../config';
 import { AppTab, UserSession } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -12,6 +20,7 @@ interface HeaderProps {
   onOpenFilters: () => void;
   onScrollToEntry: () => void;
   unreadMatchesCount: number;
+  incomingLikesCount?: number;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -22,6 +31,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenFilters,
   onScrollToEntry,
   unreadMatchesCount,
+  incomingLikesCount = 0,
 }) => {
   if (!session) {
     return (
@@ -66,7 +76,7 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={onScrollToEntry}
-              className="min-h-[40px] px-3.5 sm:px-4 py-2 rounded-lg bg-[#FF453A] hover:bg-[#FF5B52] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[40px] px-3.5 sm:px-4 py-2 rounded-lg tria-gradient text-white text-xs sm:text-sm font-semibold hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
             >
               Começar agora
             </button>
@@ -76,78 +86,100 @@ export const Header: React.FC<HeaderProps> = ({
     );
   }
 
-  const navItems: {
+  // On desktop (lg+), the Tinder-style full-screen sidebar owns navigation for core tabs
+  const isFullscreenTinderTab =
+    activeTab === 'discover' ||
+    activeTab === 'explore' ||
+    activeTab === 'likes' ||
+    activeTab === 'matches';
+
+  const desktopNavItems: {
     id: AppTab;
     label: string;
-    mobileLabel: string;
-    icon: React.ReactNode;
+    count?: number;
+  }[] = [
+    { id: 'discover', label: 'Descobrir' },
+    { id: 'explore', label: 'Explorar' },
+    { id: 'likes', label: 'Curtidas', count: incomingLikesCount },
+    { id: 'matches', label: 'Matches', count: unreadMatchesCount },
+    { id: 'reviews', label: 'Avaliações' },
+    { id: 'plans', label: BETA_FREE_MODE ? 'Beta' : 'Planos' },
+    { id: 'profile', label: 'Perfil' },
+  ];
+
+  // Authentic Tinder-style 5-icon Mobile Bottom Bar
+  const mobileNavItems: {
+    id: AppTab;
+    label: string;
+    icon: (active: boolean) => React.ReactNode;
     count?: number;
   }[] = [
     {
       id: 'discover',
       label: 'Descobrir',
-      mobileLabel: 'Descobrir',
-      icon: <Flame className="w-5 h-5" />,
+      icon: (active) => <Flame className={`w-6 h-6 ${active ? 'fill-current' : ''}`} />,
+    },
+    {
+      id: 'explore',
+      label: 'Explorar',
+      icon: () => <Compass className="w-6 h-6" />,
+    },
+    {
+      id: 'likes',
+      label: 'Curtidas',
+      icon: (active) => <Sparkles className={`w-6 h-6 ${active ? 'fill-current' : ''}`} />,
+      count: incomingLikesCount,
     },
     {
       id: 'matches',
-      label: 'Matches',
-      mobileLabel: 'Matches',
-      icon: <MessageCircle className="w-5 h-5" />,
+      label: 'Chat',
+      icon: (active) => <MessageCircle className={`w-6 h-6 ${active ? 'fill-current' : ''}`} />,
       count: unreadMatchesCount,
     },
     {
-      id: 'reviews',
-      label: 'Avaliações',
-      mobileLabel: 'Aval.',
-      icon: <ShieldCheck className="w-5 h-5" />,
-    },
-    {
-      id: 'plans',
-      label: BETA_FREE_MODE ? 'Beta' : 'Planos',
-      mobileLabel: BETA_FREE_MODE ? 'Beta' : 'Planos',
-      icon: <Crown className="w-5 h-5" />,
-    },
-    {
       id: 'profile',
-      label: 'Meu Perfil',
-      mobileLabel: 'Perfil',
-      icon: <User className="w-5 h-5" />,
+      label: 'Perfil',
+      icon: (active) => <User className={`w-6 h-6 ${active ? 'fill-current' : ''}`} />,
     },
   ];
 
   return (
     <>
-      <header className="sticky top-0 z-40 h-[52px] md:h-16 bg-[#090A0D]/90 backdrop-blur-md border-b border-white/[0.08]">
-        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-8">
+      <header
+        className={`sticky top-0 z-40 h-[52px] md:h-16 bg-[#090A0D]/92 backdrop-blur-md border-b border-white/[0.08] ${
+          isFullscreenTinderTab ? 'lg:hidden' : ''
+        }`}
+      >
+        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-6">
           <button
             type="button"
             onClick={() => onSelectTab('discover')}
-            className="font-display text-xl font-bold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer"
+            className="font-display text-xl font-extrabold tracking-tight tria-gradient-text whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5"
           >
-            TRÍA
+            <Flame className="w-5 h-5 text-[#FD297B] fill-[#FD297B]" />
+            <span>TRÍA</span>
           </button>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium">
-            {navItems.map((item) => {
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
+            {desktopNavItems.map((item) => {
               const isActive = activeTab === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => onSelectTab(item.id)}
-                  className={`relative py-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-2 ${
+                  className={`relative py-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 ${
                     isActive ? 'text-white' : 'text-zinc-400 hover:text-zinc-100'
                   }`}
                 >
                   <span>{item.label}</span>
                   {typeof item.count === 'number' && item.count > 0 && (
-                    <span className="font-mono-num text-xs font-semibold text-[#FF453A]">
+                    <span className="font-mono-num text-xs font-semibold text-[#FF5864]">
                       {item.count}
                     </span>
                   )}
                   {isActive && (
-                    <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#FF453A]" />
+                    <span className="absolute bottom-0 left-0 right-0 h-[2px] tria-gradient" />
                   )}
                 </button>
               );
@@ -160,9 +192,9 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 onClick={() => onSelectTab('admin')}
-                className={`min-h-[40px] px-3 sm:px-4 py-2 rounded-lg border text-xs sm:text-sm font-semibold transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                   activeTab === 'admin'
-                    ? 'bg-[#FF453A] border-[#FF453A] text-white'
+                    ? 'tria-gradient border-transparent text-white'
                     : 'bg-[#FF453A]/15 hover:bg-[#FF453A]/25 border-[#FF453A]/50 text-white'
                 }`}
               >
@@ -173,47 +205,57 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={onOpenFilters}
-              className="min-h-[40px] px-3 sm:px-4 py-2 rounded-lg bg-[#161920] hover:bg-[#1E222B] border border-white/10 text-zinc-100 text-xs sm:text-sm font-medium transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+              aria-label="Abrir filtros"
+              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#161920] hover:bg-[#1E222B] border border-white/10 text-zinc-100 text-xs font-medium transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <SlidersHorizontal className="w-4 h-4 text-[#FF453A]" />
+              <SlidersHorizontal className="w-4 h-4 text-[#FF5864]" />
               <span className="hidden sm:inline">Filtros</span>
             </button>
           </div>
         </div>
       </header>
 
+      {/* Secondary quick links only when on profile tab? No, Reviews/Plans are already accessible inside MyProfile & desktop bar! */}
       <nav
         aria-label="Navegação principal"
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-[#0B0C10]/95 backdrop-blur-md border-t border-white/[0.08]"
       >
         <div className="grid grid-cols-5 h-full">
-          {navItems.map((item) => {
+          {mobileNavItems.map((item) => {
             const isActive = activeTab === item.id;
+            const activeColor =
+              item.id === 'likes' && isActive ? 'text-amber-400' : isActive ? 'text-[#FF5864]' : 'text-zinc-500 hover:text-zinc-300';
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => onSelectTab(item.id)}
-                className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-                  isActive ? 'text-[#FF453A]' : 'text-zinc-400 hover:text-zinc-200'
-                }`}
+                className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${activeColor}`}
               >
                 <div className="relative">
-                  {item.icon}
+                  {item.icon(isActive)}
                   {typeof item.count === 'number' && item.count > 0 && (
-                    <span className="absolute -top-1 -right-2 font-mono-num text-[10px] font-bold text-white bg-[#FF453A] px-1 rounded">
+                    <span
+                      className={`absolute -top-1 -right-2 font-mono-num text-[10px] font-extrabold px-1 rounded-full leading-tight ${
+                        item.id === 'likes'
+                          ? 'bg-amber-400 text-[#090A0D]'
+                          : 'tria-gradient text-white'
+                      }`}
+                    >
                       {item.count}
                     </span>
                   )}
                 </div>
-                <span className="text-[11px] font-medium tracking-tight whitespace-nowrap">
-                  {item.mobileLabel}
+                <span className="text-[10px] font-medium tracking-tight whitespace-nowrap">
+                  {item.label}
                 </span>
               </button>
             );
           })}
         </div>
       </nav>
+
+      {/* Ensure ShieldCheck & Crown stay available if needed? Wait — remove unused imports! */}
     </>
   );
 };

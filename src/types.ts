@@ -9,7 +9,15 @@ export type ProfileType =
 
 export type AuthMethod = 'google' | 'phone';
 
-export type AppTab = 'discover' | 'matches' | 'reviews' | 'plans' | 'profile' | 'admin';
+export type AppTab =
+  | 'discover'
+  | 'explore'
+  | 'likes'
+  | 'matches'
+  | 'reviews'
+  | 'plans'
+  | 'profile'
+  | 'admin';
 
 export type UserRole = 'member' | 'founder';
 
@@ -85,6 +93,7 @@ export interface Profile {
   ddd: string;
   distanceKm: number;
   imageUrl: string | null;
+  photos?: string[];
   discreetMode: boolean;
   verifiedPhone: boolean;
   verifiedSelfie: boolean;
@@ -114,6 +123,7 @@ export interface UserSession {
   state: string;
   ddd: string;
   imageUrl?: string | null;
+  photos?: string[];
   bio: string;
   lookingFor: string[];
   dynamics: string[];
@@ -142,6 +152,8 @@ export interface ChatMessage {
   sender: 'me' | 'them' | 'system';
   text: string;
   timestamp: string;
+  liked?: boolean;
+  readAt?: string | null;
 }
 
 export interface MatchRecord {
@@ -164,6 +176,7 @@ export interface DiscoveryFilters {
   profileTypes: ProfileType[];
   maxDistanceKm: number;
   onlyVerified: boolean;
+  discreetOnly?: boolean;
   minRating: number;
 }
 
