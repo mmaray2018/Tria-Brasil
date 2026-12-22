@@ -12,14 +12,17 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { computeProfileStrength, getReciprocalPresenceBadge } from '../lib/presence';
 import {
   AppTab,
   IncomingLikeRecord,
   MatchRecord,
   OutgoingLikeRecord,
+  PresenceMode,
   Profile,
   UserSession,
 } from '../types';
+import { DailyNotesStrip } from './DailyNotesStrip';
 import { PendingLikesBubbles } from './PendingLikesBubbles';
 
 interface TinderSidebarProps {
@@ -42,6 +45,8 @@ interface TinderSidebarProps {
   onSelectMatch: (profileId: string) => void;
   onLikeBack: (profile: Profile) => void;
   onPassLike: (profile: Profile) => void;
+  onUpdateDailyNote?: (note: string | null) => void;
+  onUpdatePresenceMode?: (mode: PresenceMode) => void;
 }
 
 export const TinderSidebar: React.FC<TinderSidebarProps> = ({
@@ -64,10 +69,13 @@ export const TinderSidebar: React.FC<TinderSidebarProps> = ({
   onSelectMatch,
   onLikeBack,
   onPassLike,
+  onUpdateDailyNote,
+  onUpdatePresenceMode,
 }) => {
   const [sidebarTab, setSidebarTab] = useState<'matches' | 'messages'>('matches');
   const [searchQuery, setSearchQuery] = useState('');
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const profileStrength = useMemo(() => computeProfileStrength(session), [session]);
 
   const visibleMatches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -282,10 +290,25 @@ export const TinderSidebar: React.FC<TinderSidebarProps> = ({
       <div className="flex-1 overflow-y-auto p-3">
         {sidebarTab === 'matches' ? (
           <div className="space-y-3">
+            {!searchQuery && onUpdateDailyNote && onUpdatePresenceMode && (
+              <div className="pb-2 border-b border-white/[0.07]">
+                <DailyNotesStrip
+                  session={session}
+                  matches={visibleMatches}
+                  profiles={profiles}
+                  blockedIds={blockedIds}
+                  compact
+                  onUpdateDailyNote={onUpdateDailyNote}
+                  onUpdatePresenceMode={onUpdatePresenceMode}
+                  onSelectMatch={onSelectMatch}
+                />
+              </div>
+            )}
+
             {visibleIncomingLikes.length === 0 &&
             visibleOutgoingLikes.length === 0 &&
             visibleMatches.length === 0 ? (
-              <div className="py-12 px-4 text-center space-y-2.5">
+              <div className="py-10 px-4 text-center space-y-2.5">
                 <div className="w-12 h-12 mx-auto rounded-2xl bg-[#161922] border border-white/[0.08] flex items-center justify-center text-[#FF5864]">
                   <Heart className="w-6 h-6" />
                 </div>
@@ -323,6 +346,7 @@ export const TinderSidebar: React.FC<TinderSidebarProps> = ({
                       if (!prof) return null;
                       const isSelected = activeTab === 'matches' && selectedChatId === prof.id;
                       const isHidden = prof.discreetMode && !match.photoUnlocked;
+                      const presence = getReciprocalPresenceBadge(session.presenceMode, prof);
                       return (
                         <button
                           key={prof.id}
@@ -354,7 +378,16 @@ export const TinderSidebar: React.FC<TinderSidebarProps> = ({
                             </div>
                           )}
                           <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent flex flex-col justify-between p-1.5">
-                            <div className="flex justify-end">
+                            <div className="flex items-center justify-between">
+                              {presence ? (
+                                <span
+                                  className={`w-2 h-2 rounded-full ring-2 ring-black/60 ${
+                                    presence.tone === 'emerald' ? 'bg-emerald-400' : 'bg-[#38BDF8]'
+                                  }`}
+                                />
+                              ) : (
+                                <span />
+                              )}
                               {match.unreadCount > 0 && (
                                 <span className="w-2.5 h-2.5 rounded-full bg-[#FF5864] ring-2 ring-[#0D0F15]" />
                               )}
@@ -446,6 +479,28 @@ export const TinderSidebar: React.FC<TinderSidebarProps> = ({
           </div>
         )}
       </div>
+
+      {/* Subtle Profile Strength Nudge (only while below 100%) */}
+      {profileStrength.percent < 100 && (
+        <button
+          type="button"
+          onClick={onOpenProfile}
+          className="px-3 py-2 border-t border-white/[0.06] bg-[#0F121A] hover:bg-[#151924] transition-colors text-left space-y-1 cursor-pointer"
+        >
+          <div className="flex items-center justify-between text-[10px]">
+            <span className="font-semibold text-zinc-200 truncate">
+              Perfil {profileStrength.percent}% completo
+            </span>
+            <span className="text-[#FF655B] font-semibold shrink-0">Completar</span>
+          </div>
+          <div className="h-1 w-full rounded-full bg-white/10 overflow-hidden">
+            <div
+              className="h-full tria-gradient rounded-full transition-all"
+              style={{ width: `${profileStrength.percent}%` }}
+            />
+          </div>
+        </button>
+      )}
 
       {/* Compact Sidebar Footer (Safety Reviews + Founder Panel only) */}
       <div className="p-2.5 border-t border-white/[0.08] bg-[#0B0D12] flex items-center gap-2">

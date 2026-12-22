@@ -22,8 +22,9 @@ import {
 } from 'lucide-react';
 import { BETA_FREE_MODE } from '../config';
 import { BRAZIL_CITIES, DYNAMIC_OPTIONS } from '../data/brazilData';
+import { computeProfileStrength, PRESENCE_OPTIONS } from '../lib/presence';
 import { saveProfilePhotosArray, uploadProfileGalleryPhoto } from '../lib/storage';
-import { ProfileType, UserSession } from '../types';
+import { PresenceMode, ProfileType, UserSession } from '../types';
 import { FaceVerificationModal } from './FaceVerificationModal';
 import { LegalModal, LegalTab } from './LegalModal';
 import { NotificationSettingsCard } from './NotificationSettingsCard';
@@ -93,6 +94,9 @@ export const MyProfile: React.FC<MyProfileProps> = ({
   const [requireVerifiedChat, setRequireVerifiedChat] = useState(
     session.requireVerifiedChat
   );
+  const [presenceMode, setPresenceMode] = useState<PresenceMode>(
+    session.presenceMode ?? 'active_today'
+  );
   const [photos, setPhotos] = useState<string[]>(() => getInitialPhotos(session));
   const [busySlot, setBusySlot] = useState<number | null>(null);
   const [savedFeedback, setSavedFeedback] = useState(false);
@@ -107,6 +111,19 @@ export const MyProfile: React.FC<MyProfileProps> = ({
   const previewCity = useMemo(
     () => BRAZIL_CITIES[cityIndex] || BRAZIL_CITIES[0],
     [cityIndex]
+  );
+
+  const profileStrength = useMemo(
+    () =>
+      computeProfileStrength({
+        ...session,
+        photos,
+        imageUrl: photos[0] ?? session.imageUrl ?? null,
+        bio,
+        dynamics,
+        boundaries,
+      }),
+    [session, photos, bio, dynamics, boundaries]
   );
 
   const handleGalleryUpload = async (
@@ -231,6 +248,7 @@ export const MyProfile: React.FC<MyProfileProps> = ({
       discreetMode,
       onlySameState,
       requireVerifiedChat,
+      presenceMode,
     });
     setSavedFeedback(true);
     window.setTimeout(() => setSavedFeedback(false), 2500);
@@ -374,6 +392,46 @@ export const MyProfile: React.FC<MyProfileProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left: 6-Photo Tinder Grid + Verification & Account */}
           <div className="lg:col-span-5 space-y-5">
+            {/* Subtle Profile Completeness & Weekly Highlight */}
+            <div className="p-5 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-sm font-bold text-white">
+                    Força do perfil · {profileStrength.level}
+                  </h2>
+                  <p className="text-[11px] text-zinc-400">
+                    {profileStrength.nextHint
+                      ? `Próximo passo: ${profileStrength.nextHint}`
+                      : 'Destaque da semana liberado: seu perfil transmite máxima confiança.'}
+                  </p>
+                </div>
+                <span className="font-mono-num text-sm font-extrabold tria-gradient-text shrink-0">
+                  {profileStrength.percent}%
+                </span>
+              </div>
+              <div className="h-2 w-full rounded-full bg-white/[0.08] overflow-hidden">
+                <div
+                  className="h-full tria-gradient rounded-full transition-all duration-300"
+                  style={{ width: `${profileStrength.percent}%` }}
+                />
+              </div>
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {profileStrength.items.map((item) => (
+                  <span
+                    key={item.id}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-medium border ${
+                      item.done
+                        ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-300'
+                        : 'bg-[#090A0D] border-white/[0.08] text-zinc-500'
+                    }`}
+                  >
+                    {item.done ? '✓ ' : ''}
+                    {item.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+
             <div className="p-5 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-base font-bold text-white">
@@ -883,6 +941,38 @@ export const MyProfile: React.FC<MyProfileProps> = ({
                   className="w-5 h-5 accent-[#FF5864]"
                 />
               </label>
+
+              <div className="p-3.5 rounded-xl bg-[#090A0D] border border-white/10 space-y-2.5">
+                <div>
+                  <p className="text-sm font-medium text-white">Status de presença (recíproco)</p>
+                  <p className="text-xs text-zinc-400">
+                    Quem deixa oculto não mostra o próprio status e também não vê o dos outros.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {PRESENCE_OPTIONS.map((opt) => {
+                    const active = presenceMode === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setPresenceMode(opt.value)}
+                        className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                          active
+                            ? opt.value === 'open_now'
+                              ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300'
+                              : opt.value === 'active_today'
+                                ? 'bg-[#38BDF8]/15 border-[#38BDF8]/60 text-[#38BDF8]'
+                                : 'bg-white/10 border-white/30 text-white'
+                            : 'bg-[#12141A] border-white/10 text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-4 pt-2">

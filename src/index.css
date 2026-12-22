@@ -102,6 +102,21 @@
   .animate-tria-float-heart {
     animation: tria-float-heart 3.2s ease-out infinite;
   }
+
+  @keyframes tria-typing-dot {
+    0%, 60%, 100% {
+      transform: translateY(0);
+      opacity: 0.45;
+    }
+    30% {
+      transform: translateY(-4px);
+      opacity: 1;
+    }
+  }
+
+  .animate-tria-typing-dot {
+    animation: tria-typing-dot 1.2s ease-in-out infinite;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

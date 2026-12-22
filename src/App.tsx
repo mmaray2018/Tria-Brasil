@@ -51,6 +51,7 @@ import {
   markMatchMessagesReadInSupabase,
   recordBlockInSupabase,
   recordSwipeInSupabase,
+  savePresenceAndNoteInSupabase,
   saveRegionalAlertPrefInSupabase,
   sendMessageInSupabase,
   signOutSupabase,
@@ -75,6 +76,7 @@ import {
   MatchRecord,
   OrderRecord,
   OutgoingLikeRecord,
+  PresenceMode,
   Profile,
   SafetyReview,
   UserSession,
@@ -164,6 +166,7 @@ export default function App() {
   const [outgoingLikes, setOutgoingLikes] = useState<OutgoingLikeRecord[]>(() =>
     readStorage<OutgoingLikeRecord[]>(STORAGE_KEYS.outgoingLikes, [])
   );
+  const [partnerTypingIds, setPartnerTypingIds] = useState<string[]>([]);
 
   const seenRemoteMatchesRef = useRef<Set<string> | null>(null);
   const seenRemoteLikesRef = useRef<Set<string> | null>(null);
@@ -983,6 +986,41 @@ export default function App() {
     window.setTimeout(() => setExampleNotice(null), 3500);
   };
 
+  const handleUpdateDailyNote = (note: string | null) => {
+    if (!session) return;
+    const clean = note?.trim() ? note.trim().slice(0, 60) : null;
+    const nextAt = clean ? new Date().toISOString() : null;
+    setSession((prev) =>
+      prev ? { ...prev, dailyNote: clean, dailyNoteAt: nextAt } : prev
+    );
+    if (isSupabaseConfigured) {
+      void savePresenceAndNoteInSupabase(session.id, {
+        dailyNote: clean,
+        dailyNoteAt: nextAt,
+      });
+    }
+    setExampleNotice(
+      clean ? 'Nota publicada! Ela fica visível por 24 horas.' : 'Nota removida.'
+    );
+    window.setTimeout(() => setExampleNotice(null), 3200);
+  };
+
+  const handleUpdatePresenceMode = (mode: PresenceMode) => {
+    if (!session) return;
+    setSession((prev) => (prev ? { ...prev, presenceMode: mode } : prev));
+    if (isSupabaseConfigured) {
+      void savePresenceAndNoteInSupabase(session.id, { presenceMode: mode });
+    }
+    setExampleNotice(
+      mode === 'hidden'
+        ? 'Status ocultado (modo recíproco ativo).'
+        : mode === 'open_now'
+          ? 'Status atualizado: Aberto a conversar.'
+          : 'Status atualizado: Ativo hoje.'
+    );
+    window.setTimeout(() => setExampleNotice(null), 3000);
+  };
+
   const handleSendMessage = (profileId: string, text: string) => {
     if (blockedIdsRef.current.includes(profileId)) return;
     const profile = enrichedProfiles.find((p) => p.id === profileId);
@@ -1051,7 +1089,9 @@ export default function App() {
       return;
     }
 
+    setPartnerTypingIds((prev) => (prev.includes(profileId) ? prev : [...prev, profileId]));
     window.setTimeout(() => {
+      setPartnerTypingIds((prev) => prev.filter((id) => id !== profileId));
       if (blockedIdsRef.current.includes(profileId)) return;
       const replyTime = new Date().toLocaleTimeString('pt-BR', {
         hour: '2-digit',
@@ -1087,7 +1127,7 @@ export default function App() {
           setActiveTab('matches');
         },
       });
-    }, 650);
+    }, 1250);
   };
 
   const handleTogglePhotoUnlock = (profileId: string) => {
@@ -1234,6 +1274,8 @@ export default function App() {
                 }}
                 onLikeBack={(prof) => handleSwipe(prof, 'right')}
                 onPassLike={(prof) => handleSwipe(prof, 'left')}
+                onUpdateDailyNote={handleUpdateDailyNote}
+                onUpdatePresenceMode={handleUpdatePresenceMode}
               />
 
               <div className="flex-1 min-w-0">
@@ -1373,6 +1415,7 @@ export default function App() {
                     userCity={session.city}
                     userState={session.state}
                     notifyRegionalNew={Boolean(session.notifyRegionalNew)}
+                    viewerPresenceMode={session.presenceMode ?? 'active_today'}
                     onChangeStateFilter={(stateCode) =>
                       setFilters((prev) => ({ ...prev, state: stateCode }))
                     }
@@ -1397,11 +1440,13 @@ export default function App() {
                   />
                 ) : (
                   <MatchesChat
+                    session={session}
                     matches={matches}
                     profiles={enrichedProfiles}
                     incomingLikes={incomingLikes}
                     outgoingLikes={outgoingLikes}
                     blockedIds={blockedIds}
+                    partnerTypingIds={partnerTypingIds}
                     selectedProfileId={selectedChatId}
                     onSelectMatch={handleSelectMatch}
                     onLikeBack={(prof) => handleSwipe(prof, 'right')}
@@ -1415,6 +1460,8 @@ export default function App() {
                       setReviewTargetId(profileId);
                       setActiveTab('reviews');
                     }}
+                    onUpdateDailyNote={handleUpdateDailyNote}
+                    onUpdatePresenceMode={handleUpdatePresenceMode}
                     onGoToDiscover={() => setActiveTab('discover')}
                     compactDesktopSidebar
                   />
@@ -1452,6 +1499,11 @@ export default function App() {
                 setSession(nextSession);
                 if (isSupabaseConfigured) {
                   void upsertProfileToSupabase(nextSession);
+                  if (nextSession.presenceMode !== undefined) {
+                    void savePresenceAndNoteInSupabase(nextSession.id, {
+                      presenceMode: nextSession.presenceMode,
+                    });
+                  }
                 }
               }}
               onOpenPlans={() => setActiveTab('plans')}

@@ -19,6 +19,7 @@ import {
   OrderStatus,
   OutgoingLikeRecord,
   PlanTier,
+  PresenceMode,
   Profile,
   SafetyReview,
   SubscriptionOrder,
@@ -161,6 +162,14 @@ export async function fetchMyProfileByAuthUserId(
       priorityCredits: Number(data.priority_credits ?? 0),
       boostCredits: Number(data.boost_credits ?? 0),
       role: resolvedRole,
+      presenceMode:
+        data.presence_mode === 'hidden' ||
+        data.presence_mode === 'active_today' ||
+        data.presence_mode === 'open_now'
+          ? (data.presence_mode as PresenceMode)
+          : 'active_today',
+      dailyNote: data.daily_note ? String(data.daily_note) : null,
+      dailyNoteAt: data.daily_note_at ? String(data.daily_note_at) : null,
       createdAt: String(data.created_at ?? new Date().toISOString()),
     };
   } catch {
@@ -230,15 +239,50 @@ export async function upsertProfileToSupabase(
   }
 }
 
+export async function savePresenceAndNoteInSupabase(
+  profileId: string,
+  payload: {
+    presenceMode?: PresenceMode;
+    dailyNote?: string | null;
+    dailyNoteAt?: string | null;
+  }
+): Promise<void> {
+  if (!supabase) return;
+  try {
+    const updateBody: Record<string, unknown> = {
+      updated_at: new Date().toISOString(),
+    };
+    if (payload.presenceMode !== undefined) {
+      updateBody.presence_mode = payload.presenceMode;
+    }
+    if (payload.dailyNote !== undefined) {
+      updateBody.daily_note = payload.dailyNote;
+    }
+    if (payload.dailyNoteAt !== undefined) {
+      updateBody.daily_note_at = payload.dailyNoteAt;
+    }
+    const { error } = await supabase.from('profiles').update(updateBody).eq('id', profileId);
+    if (error) {
+      // Touch updated_at gracefully if optional Aba 19 columns don't exist yet
+      await supabase
+        .from('profiles')
+        .update({ updated_at: new Date().toISOString() })
+        .eq('id', profileId);
+    }
+  } catch {
+    // Graceful non-blocking fallback
+  }
+}
+
 export async function fetchProfilesFromSupabase(): Promise<Profile[] | null> {
   if (!supabase) return null;
   try {
     const baseSelect =
-      'id, name, ages, type, city, state, ddd, distance_km, image_url, discreet_mode, verified_phone, verified_selfie, verified_age_18, headline, bio, looking_for, dynamics, boundaries, hosting, likes_you, created_at';
+      'id, name, ages, type, city, state, ddd, distance_km, image_url, discreet_mode, verified_phone, verified_selfie, verified_age_18, headline, bio, looking_for, dynamics, boundaries, hosting, likes_you, created_at, updated_at';
     const [profilesRes, { data: scoresData }] = await Promise.all([
       supabase
         .from('profiles')
-        .select(`${baseSelect}, photos`)
+        .select(`${baseSelect}, photos, presence_mode, daily_note, daily_note_at`)
         .order('created_at', { ascending: false })
         .limit(50),
       supabase.from('profile_safety_scores').select('*'),
@@ -246,6 +290,16 @@ export async function fetchProfilesFromSupabase(): Promise<Profile[] | null> {
 
     let data = profilesRes.data as Array<Record<string, unknown>> | null;
     let error = profilesRes.error;
+    if (error) {
+      // Fallback if Aba 19 (`presence_mode`/`daily_note`) isn't executed yet
+      const withPhotosRes = await supabase
+        .from('profiles')
+        .select(`${baseSelect}, photos`)
+        .order('created_at', { ascending: false })
+        .limit(50);
+      data = withPhotosRes.data as Array<Record<string, unknown>> | null;
+      error = withPhotosRes.error;
+    }
     if (error) {
       // Graceful fallback if Aba 18 (`photos`) hasn't been executed yet
       const fallbackRes = await supabase
@@ -317,6 +371,19 @@ export async function fetchProfilesFromSupabase(): Promise<Profile[] | null> {
         hosting: String(row.hosting ?? ''),
         safety,
         likesYou: Boolean(row.likes_you),
+        lastActiveAt: row.updated_at
+          ? String(row.updated_at)
+          : row.created_at
+            ? String(row.created_at)
+            : null,
+        presenceMode:
+          row.presence_mode === 'hidden' ||
+          row.presence_mode === 'active_today' ||
+          row.presence_mode === 'open_now'
+            ? (row.presence_mode as PresenceMode)
+            : 'active_today',
+        dailyNote: row.daily_note ? String(row.daily_note) : null,
+        dailyNoteAt: row.daily_note_at ? String(row.daily_note_at) : null,
       };
     });
   } catch {

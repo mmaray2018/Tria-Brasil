@@ -20,7 +20,21 @@ import {
   UserX,
   X,
 } from 'lucide-react';
-import { IncomingLikeRecord, MatchRecord, OutgoingLikeRecord, Profile } from '../types';
+import {
+  formatNoteRemaining,
+  getReciprocalPresenceBadge,
+  isNoteActive,
+} from '../lib/presence';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  IncomingLikeRecord,
+  MatchRecord,
+  OutgoingLikeRecord,
+  PresenceMode,
+  Profile,
+  UserSession,
+} from '../types';
+import { DailyNotesStrip } from './DailyNotesStrip';
 import { PendingLikesBubbles } from './PendingLikesBubbles';
 import { VerifiedBadge } from './VerifiedBadge';
 
@@ -48,11 +62,13 @@ function getProfilePhotos(profile: Profile | null): string[] {
 }
 
 interface MatchesChatProps {
+  session?: UserSession;
   matches: MatchRecord[];
   profiles: Profile[];
   incomingLikes?: IncomingLikeRecord[];
   outgoingLikes?: OutgoingLikeRecord[];
   blockedIds?: string[];
+  partnerTypingIds?: string[];
   selectedProfileId: string | null;
   onSelectMatch: (profileId: string) => void;
   onLikeBack?: (profile: Profile) => void;
@@ -63,16 +79,20 @@ interface MatchesChatProps {
   onUnmatchProfile?: (profileId: string) => void;
   onBlockProfile: (profileId: string, reason?: string) => void;
   onOpenReviewForProfile: (profileId: string) => void;
+  onUpdateDailyNote?: (note: string | null) => void;
+  onUpdatePresenceMode?: (mode: PresenceMode) => void;
   onGoToDiscover: () => void;
   compactDesktopSidebar?: boolean;
 }
 
 export const MatchesChat: React.FC<MatchesChatProps> = ({
+  session,
   matches,
   profiles,
   incomingLikes = [],
   outgoingLikes = [],
   blockedIds = [],
+  partnerTypingIds = [],
   selectedProfileId,
   onSelectMatch,
   onLikeBack,
@@ -83,6 +103,8 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
   onUnmatchProfile,
   onBlockProfile,
   onOpenReviewForProfile,
+  onUpdateDailyNote,
+  onUpdatePresenceMode,
   onGoToDiscover,
   compactDesktopSidebar = false,
 }) => {
@@ -93,7 +115,11 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
   const [reportReason, setReportReason] = useState<string>(CHAT_REPORT_REASONS[0]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [panelPhotoIdx, setPanelPhotoIdx] = useState(0);
+  const [remoteTypingActive, setRemoteTypingActive] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const typingChannelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
+  const typingHideTimerRef = useRef<number | null>(null);
+  const lastTypingSentAtRef = useRef<number>(0);
 
   const visibleMatches = matches.filter((m) => !blockedIds.includes(m.profileId));
   const visibleIncomingLikes = incomingLikes.filter(
@@ -113,6 +139,16 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
     ? profiles.find((p) => p.id === activeMatch.profileId) || null
     : null;
 
+  const isPartnerTyping = Boolean(
+    activeProfile && (remoteTypingActive || partnerTypingIds.includes(activeProfile.id))
+  );
+  const activePresenceBadge = activeProfile
+    ? getReciprocalPresenceBadge(session?.presenceMode, activeProfile)
+    : null;
+  const activeNoteVisible = activeProfile
+    ? isNoteActive(activeProfile.dailyNote, activeProfile.dailyNoteAt)
+    : false;
+
   const activePhotos = useMemo(() => getProfilePhotos(activeProfile), [activeProfile]);
   const safePanelPhotoIdx =
     activePhotos.length > 0 ? Math.min(panelPhotoIdx, activePhotos.length - 1) : 0;
@@ -122,11 +158,69 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
     setPanelPhotoIdx(0);
     setDrawerOpen(false);
     setEmojiOpen(false);
+    setRemoteTypingActive(false);
   }, [activeMatch?.profileId]);
+
+  // Ephemeral Supabase Realtime Broadcast typing channel (zero SQL required)
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !session?.id || !activeProfile?.id) {
+      typingChannelRef.current = null;
+      return;
+    }
+    const matchId = [session.id, activeProfile.id].sort().join('__');
+    const channel = supabase.channel(`tria-typing-${matchId}`, {
+      config: { broadcast: { self: false } },
+    });
+    channel
+      .on('broadcast', { event: 'typing' }, (msg) => {
+        const senderId =
+          msg && typeof msg.payload === 'object' && msg.payload !== null
+            ? String((msg.payload as { profileId?: string }).profileId ?? '')
+            : '';
+        if (senderId && senderId === activeProfile.id) {
+          setRemoteTypingActive(true);
+          if (typingHideTimerRef.current) {
+            window.clearTimeout(typingHideTimerRef.current);
+          }
+          typingHideTimerRef.current = window.setTimeout(() => {
+            setRemoteTypingActive(false);
+          }, 3200);
+        }
+      })
+      .subscribe();
+    typingChannelRef.current = channel;
+
+    return () => {
+      if (typingHideTimerRef.current) {
+        window.clearTimeout(typingHideTimerRef.current);
+      }
+      if (supabase) {
+        void supabase.removeChannel(channel);
+      }
+      typingChannelRef.current = null;
+    };
+  }, [session?.id, activeProfile?.id]);
+
+  // Hide typing bubble as soon as a new message arrives
+  useEffect(() => {
+    setRemoteTypingActive(false);
+  }, [activeMatch?.messages.length]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [activeMatch?.messages.length, activeMatch?.profileId]);
+  }, [activeMatch?.messages.length, activeMatch?.profileId, isPartnerTyping]);
+
+  const emitTypingSignal = () => {
+    if (!session?.id || !typingChannelRef.current) return;
+    const now = Date.now();
+    if (now - lastTypingSentAtRef.current < 1600) return;
+    lastTypingSentAtRef.current = now;
+    void typingChannelRef.current.send({
+      type: 'broadcast',
+      event: 'typing',
+      payload: { profileId: session.id },
+    });
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -261,7 +355,26 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
                 {activeProfile.distanceKm} km
               </span>
             </p>
+            {activePresenceBadge && (
+              <p className="text-[11px] font-medium flex items-center gap-1.5 pt-0.5 text-zinc-300">
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    activePresenceBadge.tone === 'emerald' ? 'bg-emerald-400' : 'bg-[#38BDF8]'
+                  }`}
+                />
+                <span>{activePresenceBadge.label}</span>
+              </p>
+            )}
           </div>
+
+          {activeNoteVisible && activeProfile.dailyNote && (
+            <div className="p-3 rounded-xl bg-[#161A26] border border-[#FF5864]/25 space-y-0.5">
+              <p className="text-[10px] font-semibold text-[#FF8A84]">
+                Nota 24h · {formatNoteRemaining(activeProfile.dailyNoteAt)}
+              </p>
+              <p className="text-xs text-zinc-100 leading-snug">“{activeProfile.dailyNote}”</p>
+            </div>
+          )}
 
           {activeProfile.bio && (
             <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed pt-3 border-t border-white/[0.07]">
@@ -437,6 +550,21 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
           <span className="text-xs text-zinc-400">Brasil · 18+</span>
         </div>
 
+        {session && onUpdateDailyNote && onUpdatePresenceMode && (
+          <div className="px-4 py-2.5 border-b border-white/[0.08] bg-[#0F1118]">
+            <DailyNotesStrip
+              session={session}
+              matches={visibleMatches}
+              profiles={profiles}
+              blockedIds={blockedIds}
+              compact
+              onUpdateDailyNote={onUpdateDailyNote}
+              onUpdatePresenceMode={onUpdatePresenceMode}
+              onSelectMatch={onSelectMatch}
+            />
+          </div>
+        )}
+
         {(visibleIncomingLikes.length > 0 || visibleOutgoingLikes.length > 0) && (
           <div className="px-4 py-3 border-b border-white/[0.08] bg-[#101218]">
             <PendingLikesBubbles
@@ -529,9 +657,27 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
                     </h3>
                     {activeProfile.verifiedSelfie && <VerifiedBadge label="" size="sm" />}
                   </div>
-                  <p className="text-[11px] text-zinc-400 truncate">
-                    Você deu match com {activeProfile.name.split(' ')[0]} · {activeProfile.city},{' '}
-                    {activeProfile.state}
+                  <p className="text-[11px] text-zinc-400 truncate flex items-center gap-1.5">
+                    {isPartnerTyping ? (
+                      <span className="text-emerald-400 font-medium">digitando...</span>
+                    ) : (
+                      <>
+                        {activePresenceBadge && (
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                              activePresenceBadge.tone === 'emerald'
+                                ? 'bg-emerald-400'
+                                : 'bg-[#38BDF8]'
+                            }`}
+                          />
+                        )}
+                        <span className="truncate">
+                          {activePresenceBadge
+                            ? `${activePresenceBadge.label} · ${activeProfile.city}, ${activeProfile.state}`
+                            : `Você deu match com ${activeProfile.name.split(' ')[0]} · ${activeProfile.city}, ${activeProfile.state}`}
+                        </span>
+                      </>
+                    )}
                   </p>
                 </div>
               </div>
@@ -721,6 +867,25 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
                   </div>
                 );
               })}
+              {isPartnerTyping && (
+                <div className="flex items-end gap-2 justify-start">
+                  {renderAvatar(activeProfile, 'w-7 h-7')}
+                  <div
+                    className="px-4 py-3 rounded-2xl rounded-bl-sm bg-[#191C26] border border-white/[0.07] inline-flex items-center gap-1.5"
+                    aria-label={`${activeProfile.name} está digitando`}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-zinc-300 animate-tria-typing-dot" />
+                    <span
+                      className="w-1.5 h-1.5 rounded-full bg-zinc-300 animate-tria-typing-dot"
+                      style={{ animationDelay: '160ms' }}
+                    />
+                    <span
+                      className="w-1.5 h-1.5 rounded-full bg-zinc-300 animate-tria-typing-dot"
+                      style={{ animationDelay: '320ms' }}
+                    />
+                  </div>
+                </div>
+              )}
               <div ref={messagesEndRef} />
             </div>
 
@@ -775,7 +940,10 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
               <input
                 type="text"
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  if (e.target.value.trim()) emitTypingSignal();
+                }}
                 placeholder={`Escrever para ${activeProfile.name}...`}
                 className="flex-1 min-h-[44px] px-4 py-2.5 rounded-full bg-[#151822] border border-white/10 focus:border-[#FF5864] text-white placeholder-zinc-500 text-sm focus:outline-none"
               />

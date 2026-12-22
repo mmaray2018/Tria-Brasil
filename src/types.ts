@@ -83,6 +83,8 @@ export interface SafetyReview {
   verifiedInteraction: boolean;
 }
 
+export type PresenceMode = 'hidden' | 'active_today' | 'open_now';
+
 export interface Profile {
   id: string;
   name: string;
@@ -107,6 +109,10 @@ export interface Profile {
   safety: SafetyMetrics;
   likesYou: boolean;
   isExample?: boolean;
+  lastActiveAt?: string | null;
+  presenceMode?: PresenceMode;
+  dailyNote?: string | null;
+  dailyNoteAt?: string | null;
 }
 
 export type SelfieStatus = 'none' | 'pending' | 'approved' | 'rejected';
@@ -144,6 +150,9 @@ export interface UserSession {
   priorityCredits?: number;
   boostCredits?: number;
   role?: UserRole;
+  presenceMode?: PresenceMode;
+  dailyNote?: string | null;
+  dailyNoteAt?: string | null;
   createdAt: string;
 }
 

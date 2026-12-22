@@ -18,7 +18,8 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { DiscoveryFilters, Profile, SafetyReview } from '../types';
+import { getReciprocalPresenceBadge, isNoteActive } from '../lib/presence';
+import { DiscoveryFilters, PresenceMode, Profile, SafetyReview } from '../types';
 import { VerifiedBadge } from './VerifiedBadge';
 
 const STATE_NAMES: Record<string, string> = {
@@ -77,6 +78,7 @@ interface SwipeDeckProps {
   userCity: string;
   userState: string;
   notifyRegionalNew: boolean;
+  viewerPresenceMode?: PresenceMode;
   onChangeStateFilter: (stateCode: string) => void;
   onEnableRegionalAlerts: () => Promise<void> | void;
   onToggleExample: (show: boolean) => void;
@@ -101,6 +103,7 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
   userCity,
   userState,
   notifyRegionalNew,
+  viewerPresenceMode = 'active_today',
   onChangeStateFilter,
   onEnableRegionalAlerts,
   onToggleExample,
@@ -704,13 +707,37 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                       </span>
                     </p>
 
-                    <div className="flex items-center gap-2.5 text-xs text-zinc-300">
+                    <div className="flex items-center gap-2.5 text-xs text-zinc-300 flex-wrap">
                       <span className="inline-flex items-center gap-1 font-mono-num">
                         <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
                         <span>{currentProfile.safety.overall.toFixed(1)}</span>
                       </span>
+                      {(() => {
+                        const presence = getReciprocalPresenceBadge(
+                          viewerPresenceMode,
+                          currentProfile
+                        );
+                        if (!presence) return null;
+                        return (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="inline-flex items-center gap-1 font-medium text-zinc-200">
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  presence.tone === 'emerald' ? 'bg-emerald-400' : 'bg-[#38BDF8]'
+                                }`}
+                              />
+                              <span>{presence.label}</span>
+                            </span>
+                          </>
+                        );
+                      })()}
                       <span aria-hidden="true">·</span>
-                      <span className="truncate">{currentProfile.headline || currentProfile.bio}</span>
+                      <span className="truncate">
+                        {isNoteActive(currentProfile.dailyNote, currentProfile.dailyNoteAt)
+                          ? `“${currentProfile.dailyNote}”`
+                          : currentProfile.headline || currentProfile.bio}
+                      </span>
                     </div>
                   </div>
 
