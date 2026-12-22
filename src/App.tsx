@@ -1386,6 +1386,7 @@ export default function App() {
                   <ExploreHub
                     profiles={enrichedProfiles}
                     blockedIds={blockedIds}
+                    swipedIds={swipedIds}
                     myProfileId={session.id}
                     userState={session.state}
                     onSelectCategory={(nextFilters) => {
