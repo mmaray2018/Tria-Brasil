@@ -299,7 +299,7 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({
               ) : (
                 <div className="w-full h-full bg-gradient-to-br from-[#161922] via-[#101218] to-[#090A0D] flex items-center justify-center p-8">
                   <div className="text-center space-y-2">
-                    <p className="font-display text-2xl font-bold text-white">TRÍA Brasil</p>
+                    <p className="font-display text-2xl font-bold text-white">Trisal Brasil</p>
                     <p className="text-sm text-zinc-400">
                       Privacidade, consentimento e liberdade em todo o território nacional.
                     </p>
@@ -328,7 +328,7 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({
                 <div className="flex items-center justify-between gap-4 mb-6">
                   <div>
                     <h2 className="font-display text-2xl font-bold text-white tracking-tight">
-                      {step === 'profile' ? 'Finalize seu perfil' : 'Entrar no TRÍA'}
+                      {step === 'profile' ? 'Finalize seu perfil' : 'Entrar no Trisal Brasil'}
                     </h2>
                     <p className="text-sm text-zinc-400 mt-1">
                       {step === 'credentials' &&
@@ -366,7 +366,7 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({
                         Cria sua conta automaticamente ou entra no seu perfil em segundos.
                       </p>
                       <div className="p-3 rounded-xl bg-[#090A0D] border border-white/[0.08] text-[11px] text-zinc-300 leading-relaxed">
-                        <strong className="text-white">Regra de conduta TRÍA:</strong> respeito,
+                        <strong className="text-white">Regra de conduta Trisal Brasil:</strong> respeito,
                         consentimento, não é não. É proibido vazar foto ou print de outro membro.
                       </div>
                     </div>
@@ -769,7 +769,7 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <span className="font-display text-sm font-bold text-white">TRÍA Brasil</span>
+            <span className="font-display text-sm font-bold text-white">Trisal Brasil</span>
             <span aria-hidden="true">·</span>
             <span className="inline-flex items-center gap-1.5 text-zinc-400">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />

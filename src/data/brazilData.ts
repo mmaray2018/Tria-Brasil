@@ -61,7 +61,7 @@ export const EXAMPLE_PROFILE: Profile = {
   verifiedSelfie: true,
   verifiedAge18: true,
   headline: 'Pinheiros · Química real, drinks antes e liberdade total',
-  bio: 'Este é apenas um perfil ilustrativo para mostrar como cada casal, single ou trisal aparece com bio direta, limites claros e índice de segurança real no TRÍA Brasil.',
+  bio: 'Este é apenas um perfil ilustrativo para mostrar como cada casal, single ou trisal aparece com bio direta, limites claros e índice de segurança real no Trisal Brasil.',
   lookingFor: ['Mulher Single', 'Pessoa Não-Binária'],
   dynamics: ['Menage Feminino (H+M+M)', 'Encontros Casuais Diretos', 'Trisal Contínuo'],
   boundaries: 'Somente com preservativo, zero fotos no encontro e comunicação franca antes.',

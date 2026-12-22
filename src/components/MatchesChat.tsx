@@ -396,7 +396,7 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
             <div className="flex items-center justify-between pt-2">
               <span className="inline-flex items-center gap-1.5 text-zinc-300">
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                <span>Nota TRÍA</span>
+                <span>Nota Trisal</span>
               </span>
               <span className="font-mono-num font-bold text-white">
                 {activeProfile.safety.overall.toFixed(1)} / 5.0
@@ -798,7 +798,7 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
             {/* Message Thread */}
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3 bg-[#090A0D]">
               <div className="max-w-lg mx-auto p-3.5 rounded-2xl bg-[#11131B] border border-white/[0.06] text-xs text-zinc-400 text-center leading-relaxed">
-                <strong className="text-zinc-200">Acordo TRÍA:</strong> respeito, consentimento,
+                <strong className="text-zinc-200">Acordo Trisal:</strong> respeito, consentimento,
                 não é não e proibido vazar foto ou print.
               </div>
 

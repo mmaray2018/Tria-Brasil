@@ -375,7 +375,7 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
           <div className="p-6 sm:p-7 rounded-3xl bg-[#12141A] border border-white/[0.08] space-y-4">
             <div className="space-y-2">
               <h2 className="font-display text-xl font-bold text-white leading-snug">
-                Você é um dos primeiros de {regionLabel} no TRÍA
+                Você é um dos primeiros de {regionLabel} no Trisal Brasil
               </h2>
               <p className="text-sm text-zinc-300 leading-relaxed">
                 Quer ser avisado quando entrarem novos perfis verificados da sua região?
@@ -838,7 +838,7 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                     <div className="flex items-center justify-between">
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white">
                         <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                        <span>Confiança TRÍA</span>
+                        <span>Confiança Trisal</span>
                       </span>
                       <span className="font-mono-num text-sm font-bold text-white">
                         {currentProfile.safety.overall.toFixed(1)} / 5.0

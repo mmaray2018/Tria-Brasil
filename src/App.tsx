@@ -268,13 +268,13 @@ export default function App() {
           setExampleNotice(
             alreadyWelcomed
               ? 'Verificação aprovada! Seu selo azul está ativo.'
-              : `Bem-vindo(a) ao TRÍA com Selo Azul! Dica: use o filtro rápido "Só SP" ou Filtros para escolher seu estado, cidade e raio.`
+              : `Bem-vindo(a) ao Trisal Brasil com Selo Azul! Dica: use o filtro rápido "Só SP" ou Filtros para escolher seu estado, cidade e raio.`
           );
           window.setTimeout(() => setExampleNotice(null), 5500);
           void showSystemNotification({
-            title: 'TRÍA · Selo azul aprovado!',
+            title: 'Trisal · Selo azul aprovado!',
             body: 'Dica: use o filtro por estado ou cidade na Descoberta para ver perfis verificados da sua região.',
-            discreetTitle: 'TRÍA',
+            discreetTitle: 'Trisal',
             discreetBody: 'Sua conta recebeu uma atualização importante.',
             tag: 'tria-verified',
             onClick: () => setActiveTab('discover'),
@@ -325,9 +325,9 @@ export default function App() {
         if (prev) {
           if (pendingSelfies > prev.selfies) {
             void showSystemNotification({
-              title: 'TRÍA Painel · Nova selfie para revisar',
+              title: 'Trisal Painel · Nova selfie para revisar',
               body: `Há ${pendingSelfies} verificação(ões) aguardando aprovação humana.`,
-              discreetTitle: 'TRÍA Painel',
+              discreetTitle: 'Trisal Painel',
               discreetBody: 'Nova verificação pendente no painel.',
               tag: 'tria-admin-selfie',
               onClick: () => setActiveTab('admin'),
@@ -335,9 +335,9 @@ export default function App() {
           }
           if (openSecurity > prev.security) {
             void showSystemNotification({
-              title: 'TRÍA Painel · Alerta de segurança',
+              title: 'Trisal Painel · Alerta de segurança',
               body: `Novo evento registrado (${openSecurity} em aberto).`,
-              discreetTitle: 'TRÍA Painel',
+              discreetTitle: 'Trisal Painel',
               discreetBody: 'Novo alerta no painel de segurança.',
               tag: 'tria-admin-sec',
               onClick: () => setActiveTab('admin'),
@@ -552,13 +552,13 @@ export default function App() {
         ? '1 perfil verificado'
         : `${regionalVerifiedCount} perfis verificados`;
     setExampleNotice(
-      `Há ${noun} em ${session.state} no TRÍA. Toque em Só ${session.state} na Descoberta para conferir.`
+      `Há ${noun} em ${session.state} no Trisal Brasil. Toque em Só ${session.state} na Descoberta para conferir.`
     );
     window.setTimeout(() => setExampleNotice(null), 5000);
     void showSystemNotification({
-      title: `TRÍA · Novos perfis em ${session.state}`,
+      title: `Trisal · Novos perfis em ${session.state}`,
       body: `Há ${noun} disponíveis na sua região.`,
-      discreetTitle: 'TRÍA',
+      discreetTitle: 'Trisal',
       discreetBody: 'Há novidades discretas na sua região.',
       tag: 'tria-regional-daily',
       onClick: () => {
@@ -609,12 +609,12 @@ export default function App() {
         if (brandNew.length > 0) {
           void refreshPublicData();
           void showSystemNotification({
-            title: 'TRÍA · Alguém curtiu você!',
+            title: 'Trisal · Alguém curtiu você!',
             body:
               brandNew.length === 1
                 ? 'Abra Matches para ver a curtida borrada e curtir de volta.'
                 : `${brandNew.length} pessoas curtiram você. Abra Matches para conferir.`,
-            discreetTitle: 'TRÍA',
+            discreetTitle: 'Trisal',
             discreetBody: 'Você recebeu uma nova interação discreta.',
             tag: 'tria-incoming-like',
             onClick: () => setActiveTab('matches'),
@@ -638,9 +638,9 @@ export default function App() {
           setExampleNotice('Deu match mútuo! Abra a aba Matches para conversar.');
           window.setTimeout(() => setExampleNotice(null), 5000);
           void showSystemNotification({
-            title: 'TRÍA · Deu Match mútuo!',
+            title: 'Trisal · Deu Match mútuo!',
             body: 'Você tem um novo match confirmado. Abra o chat para conversar.',
-            discreetTitle: 'TRÍA',
+            discreetTitle: 'Trisal',
             discreetBody: 'Você tem uma nova atualização no app.',
             tag: `tria-match-${latest.profileId}`,
             onClick: () => {
@@ -829,9 +829,9 @@ export default function App() {
       seenRemoteMatchesRef.current?.add(profile.id);
       setJustMatchedProfile(profile);
       void showSystemNotification({
-        title: `TRÍA · Deu Match com ${profile.name}!`,
+        title: `Trisal · Deu Match com ${profile.name}!`,
         body: `Vocês se curtiram em ${profile.city}, ${profile.state}.`,
-        discreetTitle: 'TRÍA',
+        discreetTitle: 'Trisal',
         discreetBody: 'Você tem uma nova atualização no app.',
         tag: `tria-match-${profile.id}`,
         onClick: () => {
@@ -1117,9 +1117,9 @@ export default function App() {
         )
       );
       void showSystemNotification({
-        title: `TRÍA · Nova mensagem de ${profile.name}`,
+        title: `Trisal · Nova mensagem de ${profile.name}`,
         body: replyText.slice(0, 90),
-        discreetTitle: 'TRÍA',
+        discreetTitle: 'Trisal',
         discreetBody: 'Você tem uma nova mensagem.',
         tag: `tria-msg-${profile.id}`,
         onClick: () => {
@@ -1359,7 +1359,7 @@ export default function App() {
                             <p className="text-sm text-zinc-400 leading-relaxed">
                               {session.selfieStatus === 'rejected'
                                 ? 'Não conseguimos confirmar sua identidade na tentativa anterior. Tire uma nova selfie em local bem iluminado para liberar seu acesso e o selo azul.'
-                                : 'Seu período inicial de 10 minutos terminou. Para manter o TRÍA livre de perfis falsos, faça a verificação facial ao vivo (leva menos de 1 minuto).'}
+                                : 'Seu período inicial de 10 minutos terminou. Para manter o Trisal Brasil livre de perfis falsos, faça a verificação facial ao vivo (leva menos de 1 minuto).'}
                             </p>
                           </div>
                           <div className="flex flex-col sm:flex-row gap-2.5 pt-2 justify-center">
@@ -1596,9 +1596,9 @@ export default function App() {
                 }
               }
               void showSystemNotification({
-                title: 'TRÍA · Selo azul ativado!',
+                title: 'Trisal · Selo azul ativado!',
                 body: 'Identidade confirmada automaticamente. Use o filtro por cidade ou estado para começar.',
-                discreetTitle: 'TRÍA',
+                discreetTitle: 'Trisal',
                 discreetBody: 'Sua verificação foi concluída.',
                 tag: 'tria-verified',
                 onClick: () => setActiveTab('discover'),

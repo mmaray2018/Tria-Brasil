@@ -114,7 +114,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
       kind: 'subscription',
       planTier: tier,
       billingCycle: cycle,
-      label: `${tier === 'plus' ? 'TRÍA Plus' : 'TRÍA Black'} · ${CYCLE_META[cycle].label}`,
+      label: `${tier === 'plus' ? 'Trisal Plus' : 'Trisal Black'} · ${CYCLE_META[cycle].label}`,
       amountBrl: total,
     });
   };
@@ -186,7 +186,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
             <span>Acesso antecipado no Brasil</span>
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-bold text-white tracking-tight">
-            TRÍA Brasil em modo Beta Gratuito
+            Trisal Brasil em modo Beta Gratuito
           </h1>
           <p className="text-sm sm:text-base text-zinc-400 leading-relaxed">
             Todos os recursos estão liberados sem custo para quem entrar nesta fase inicial. Sem
@@ -243,7 +243,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
             Segurança, denúncias e avaliações continuam sempre gratuitos
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-bold text-white tracking-tight text-balance">
-            Planos TRÍA e recursos avulsos via Pix
+            Planos Trisal e recursos avulsos via Pix
           </h1>
           <p className="text-sm sm:text-base text-zinc-400">
             Escolha recorrência com desconto ou compre créditos avulsos sem assinatura.
@@ -307,12 +307,12 @@ export const PlansView: React.FC<PlansViewProps> = ({
           </div>
         </article>
 
-        {/* TRÍA Plus */}
+        {/* Trisal Plus */}
         <article className="p-6 rounded-2xl bg-[#151821] border border-[#FF453A]/60 flex flex-col justify-between gap-6">
           <div className="space-y-5">
             <div>
               <p className="text-xs font-semibold text-[#FF453A]">Mais escolhido</p>
-              <h2 className="font-display text-xl font-bold text-white mt-0.5">TRÍA Plus</h2>
+              <h2 className="font-display text-xl font-bold text-white mt-0.5">Trisal Plus</h2>
               <p className="text-xs text-zinc-400 mt-1">
                 Mais controle, sigilo total e quem curtiu você.
               </p>
@@ -354,15 +354,15 @@ export const PlansView: React.FC<PlansViewProps> = ({
             onClick={() => openSubscriptionCheckout('plus')}
             className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] text-white text-sm font-semibold transition-colors cursor-pointer"
           >
-            Assinar TRÍA Plus
+            Assinar Trisal Plus
           </button>
         </article>
 
-        {/* TRÍA Black */}
+        {/* Trisal Black */}
         <article className="p-6 rounded-2xl bg-[#12141A] border border-white/10 flex flex-col justify-between gap-6">
           <div className="space-y-5">
             <div>
-              <h2 className="font-display text-lg font-bold text-white">TRÍA Black</h2>
+              <h2 className="font-display text-lg font-bold text-white">Trisal Black</h2>
               <p className="text-xs text-zinc-400 mt-1">
                 Prioridade máxima em capitais e eventos privados.
               </p>
@@ -386,7 +386,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
             <ul className="space-y-2.5 text-sm text-zinc-300">
               {[
-                'Tudo incluído no TRÍA Plus',
+                'Tudo incluído no Trisal Plus',
                 '5 Conexões Prioritárias todos os meses',
                 '2 Destaques Locais de 24h por mês',
                 'Verificação prioritária e convites fechados',
@@ -404,7 +404,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
             onClick={() => openSubscriptionCheckout('black')}
             className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-[#090A0D] text-sm font-semibold transition-colors cursor-pointer"
           >
-            Assinar TRÍA Black
+            Assinar Trisal Black
           </button>
         </article>
       </div>

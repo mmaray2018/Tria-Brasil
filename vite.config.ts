@@ -15,8 +15,8 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'TRÍA Brasil',
-          short_name: 'TRÍA',
+          name: 'Trisal Brasil',
+          short_name: 'Trisal',
           description: 'Conexões consensuais para casais, singles e trisais no Brasil com verificação, discrição e avaliações reais de segurança.',
           theme_color: '#090A0D',
           background_color: '#090A0D',

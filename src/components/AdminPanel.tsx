@@ -89,7 +89,7 @@ interface AdminPanelProps {
 
 const APP_PUBLIC_URL = 'https://www.trisalbrasil.com/';
 const APP_SP_URL = 'https://www.trisalbrasil.com/?estado=SP';
-const APP_INVITE_TEXT = `Conheça o TRÍA Brasil (18+ · Beta Gratuito): conexões consensuais com Selo Azul ao vivo (sem RG/CNH), Modo Discreto e foco em respeito. Acesse direto: ${APP_PUBLIC_URL}`;
+const APP_INVITE_TEXT = `Conheça o Trisal Brasil (18+ · Beta Gratuito): conexões consensuais com Selo Azul ao vivo (sem RG/CNH), Modo Discreto e foco em respeito. Acesse direto: ${APP_PUBLIC_URL}`;
 
 function formatBRL(value: number): string {
   return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -115,8 +115,8 @@ const DIRECTION_LABEL: Record<'left' | 'right' | 'super', string> = {
 
 const PLAN_LABEL: Record<PlanTier, string> = {
   free: 'Essencial',
-  plus: 'TRÍA Plus',
-  black: 'TRÍA Black',
+  plus: 'Trisal Plus',
+  black: 'Trisal Black',
 };
 
 const SEVERITY_LABEL: Record<SecurityEventSeverity, string> = {
@@ -208,7 +208,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     if (typeof nav.share === 'function') {
       try {
         await nav.share({
-          title: 'TRÍA Brasil (18+ · Beta Gratuito)',
+          title: 'Trisal Brasil (18+ · Beta Gratuito)',
           text: APP_INVITE_TEXT,
           url: APP_PUBLIC_URL,
         });
@@ -652,7 +652,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         </div>
         <h1 className="font-display text-2xl font-bold text-white">Acesso restrito</h1>
         <p className="text-sm text-zinc-400">
-          Este painel é exclusivo do Criador e Fundador do TRÍA Brasil e exige login
+          Este painel é exclusivo do Criador e Fundador do Trisal Brasil e exige login
           autenticado com a conta Google autorizada.
         </p>
       </section>
@@ -1349,8 +1349,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             className="min-h-[38px] px-2.5 py-1 rounded-lg bg-[#090A0D] border border-white/10 text-xs text-white focus:outline-none focus:border-[#FF453A]"
                           >
                             <option value="free">Essencial</option>
-                            <option value="plus">TRÍA Plus</option>
-                            <option value="black">TRÍA Black</option>
+                            <option value="plus">Trisal Plus</option>
+                            <option value="black">Trisal Black</option>
                           </select>
 
                           {p.selfiePath ? (
@@ -1802,7 +1802,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               {/* Active Protections Summary */}
               <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] p-5 space-y-3">
                 <h2 className="font-display text-sm font-bold text-white">
-                  Proteções verificadas no TRÍA Brasil
+                  Proteções verificadas no Trisal Brasil
                 </h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-zinc-300">
                   <div className="flex items-start gap-2.5">

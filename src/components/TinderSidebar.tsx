@@ -158,7 +158,7 @@ export const TinderSidebar: React.FC<TinderSidebarProps> = ({
             <p className="font-display text-sm font-bold text-white truncate leading-tight group-hover:underline">
               {session.name.split(' ')[0]}
             </p>
-            <p className="text-[11px] text-white/80 truncate leading-tight">TRÍA Brasil</p>
+            <p className="text-[11px] text-white/80 truncate leading-tight">Trisal Brasil</p>
           </div>
         </button>
 

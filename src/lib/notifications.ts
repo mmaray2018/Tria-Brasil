@@ -80,7 +80,7 @@ export async function showSystemNotification(
   if (!payload.force && !prefs.enabled) return false;
 
   const useDiscreet = prefs.discreetCopy;
-  const title = useDiscreet ? payload.discreetTitle || 'TRÍA' : payload.title;
+  const title = useDiscreet ? payload.discreetTitle || 'Trisal' : payload.title;
   const body = useDiscreet
     ? payload.discreetBody || 'Você tem uma nova atualização no app.'
     : payload.body;

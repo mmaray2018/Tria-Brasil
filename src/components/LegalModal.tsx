@@ -76,7 +76,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
             <>
               <div className="space-y-1">
                 <h2 className="font-display text-xl font-bold text-white">
-                  Política de Privacidade — TRÍA Brasil
+                  Política de Privacidade — Trisal Brasil
                 </h2>
                 <p className="text-xs text-zinc-500">
                   Adequada à Lei Geral de Proteção de Dados (Lei nº 13.709/2018 — LGPD) · Brasil
@@ -143,7 +143,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
             <>
               <div className="space-y-1">
                 <h2 className="font-display text-xl font-bold text-white">
-                  Termos de Uso — TRÍA Brasil
+                  Termos de Uso — Trisal Brasil
                 </h2>
                 <p className="text-xs text-zinc-500">
                   Comunidade adulta consensual · Exclusivo para maiores de 18 anos no Brasil
@@ -153,7 +153,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               <section className="space-y-1.5">
                 <h3 className="font-semibold text-white">1. Maioridade obrigatória (18+)</h3>
                 <p>
-                  O uso do TRÍA Brasil é estritamente proibido para menores de 18 anos. Ao criar um
+                  O uso do Trisal Brasil é estritamente proibido para menores de 18 anos. Ao criar um
                   perfil, você declara ter capacidade civil plena e ser maior de idade segundo a
                   legislação brasileira.
                 </p>

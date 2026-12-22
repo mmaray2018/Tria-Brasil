@@ -63,7 +63,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               <div className="flex items-center gap-2.5">
                 <Smartphone className="w-5 h-5 text-[#FF453A]" />
                 <h3 id="pwa-guide-title" className="font-display text-base font-bold text-white">
-                  Instalar TRÍA no seu dispositivo
+                  Instalar Trisal Brasil no seu dispositivo
                 </h3>
               </div>
               <button
@@ -98,7 +98,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               ) : (
                 <div className="space-y-3">
                   <p>
-                    Use o TRÍA em tela cheia, sem barra do navegador e com acesso rápido direto
+                    Use o Trisal Brasil em tela cheia, sem barra do navegador e com acesso rápido direto
                     da tela inicial:
                   </p>
                   <ul className="space-y-2 text-xs sm:text-sm text-zinc-300">

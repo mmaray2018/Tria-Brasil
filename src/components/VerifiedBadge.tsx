@@ -17,7 +17,7 @@ export const VerifiedBadge: React.FC<VerifiedBadgeProps> = ({
 
   return (
     <span
-      title="Identidade verificada por reconhecimento facial e aprovação humana TRÍA"
+      title="Identidade verificada por reconhecimento facial e aprovação humana Trisal Brasil"
       className={`inline-flex items-center gap-1 font-semibold text-[#38BDF8] whitespace-nowrap ${textSize} ${className}`}
     >
       <BadgeCheck className={`${iconSize} shrink-0 text-[#38BDF8]`} />

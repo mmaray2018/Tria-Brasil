@@ -875,7 +875,7 @@ export async function fetchMyOrdersFromSupabase(
       kind: 'subscription',
       planTier: row.plan_tier,
       billingCycle: row.billing_cycle,
-      label: `${row.plan_tier === 'black' ? 'TRÍA Black' : 'TRÍA Plus'} · ${
+      label: `${row.plan_tier === 'black' ? 'Trisal Black' : 'Trisal Plus'} · ${
         CYCLE_LABEL[String(row.billing_cycle)] ?? String(row.billing_cycle)
       }`,
       amountBrl: Number(row.amount_brl),
@@ -1077,7 +1077,7 @@ export async function fetchFounderDashboardData(): Promise<{
           kind: 'subscription',
           planTier: row.plan_tier,
           billingCycle: row.billing_cycle,
-          label: `${row.plan_tier === 'black' ? 'TRÍA Black' : 'TRÍA Plus'} · ${
+          label: `${row.plan_tier === 'black' ? 'Trisal Black' : 'Trisal Plus'} · ${
             CYCLE_LABEL[String(row.billing_cycle)] ?? String(row.billing_cycle)
           }`,
           amountBrl: Number(row.amount_brl),

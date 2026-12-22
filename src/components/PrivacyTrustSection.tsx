@@ -18,7 +18,7 @@ const PRIVACY_PILLARS = [
     icon: KeyRound,
     title: 'Acesso discreto sem senha própria',
     description:
-      'Entrada em 1 clique via Google ou celular +55. O TRÍA não cria nem armazena senhas em texto para o seu perfil.',
+      'Entrada em 1 clique via Google ou celular +55. O Trisal Brasil não cria nem armazena senhas em texto para o seu perfil.',
   },
   {
     icon: EyeOff,
@@ -114,7 +114,7 @@ export const PrivacyTrustSection: React.FC<PrivacyTrustSectionProps> = ({
               Discrição real. Pessoas reais. Zero exposição.
             </h2>
             <p className="text-sm sm:text-base text-zinc-400 leading-relaxed">
-              Privacidade não é recurso pago: é a regra do TRÍA Brasil. Sem promessas exageradas —
+              Privacidade não é recurso pago: é a regra do Trisal Brasil. Sem promessas exageradas —
               mostramos exatamente o que protege sua identidade e o que você controla desde o
               primeiro acesso.
             </p>

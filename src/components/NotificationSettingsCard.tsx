@@ -77,11 +77,11 @@ export const NotificationSettingsCard: React.FC<NotificationSettingsCardProps> =
 
   const handleTestNotification = async () => {
     const sent = await showSystemNotification({
-      title: isFounder ? 'TRÍA Painel · Teste ativo' : 'TRÍA · Novo Match!',
+      title: isFounder ? 'Trisal Painel · Teste ativo' : 'Trisal · Novo Match!',
       body: isFounder
         ? 'Alertas de novas selfies e segurança estão funcionando neste aparelho.'
         : 'Você recebeu uma nova conexão. Toque para abrir.',
-      discreetTitle: 'TRÍA',
+      discreetTitle: 'Trisal',
       discreetBody: 'Você tem uma nova atualização no app.',
       tag: 'tria-test',
       force: true,
@@ -139,7 +139,7 @@ export const NotificationSettingsCard: React.FC<NotificationSettingsCardProps> =
             Texto discreto na tela bloqueada
           </strong>
           <br />
-          Mostra apenas <span className="text-zinc-200">"TRÍA · Você tem uma nova atualização"</span>{' '}
+          Mostra apenas <span className="text-zinc-200">"Trisal · Você tem uma nova atualização"</span>{' '}
           para proteger sua privacidade.
         </span>
       </label>

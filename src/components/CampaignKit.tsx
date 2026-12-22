@@ -40,7 +40,7 @@ const PLATFORM_COPY = [
     format: 'Imagem 1:1 (v2)',
     text: `Verificação facial ao vivo. Selo azul automático ou revisão humana. Zero exposição.
 
-No TRÍA Brasil, o selo azul Verificado funciona de forma rápida e sigilosa:
+No Trisal Brasil, o selo azul Verificado funciona de forma rápida e sigilosa:
 · Câmera ao vivo com prova de vida no próprio aparelho
 · Alta compatibilidade libera o selo azul na hora — e sua selfie nem fica salva
 · Casos duvidosos seguem para revisão humana privada
@@ -49,7 +49,7 @@ Você ainda tem 10 minutos livres para conhecer o app, pode instalar direto no c
 
 Beta 100% gratuito · Exclusivo 18+ Brasil: ${SITE_URL}
 
-#TRIABrasil #PerfilVerificado #DiscriçãoReal #Privacidade #18Mais #CasaisBrasil #ConexõesReais`,
+#TrisalBrasil #PerfilVerificado #DiscriçãoReal #Privacidade #18Mais #CasaisBrasil #ConexõesReais`,
   },
   {
     id: 'stories_reels_tiktok',
@@ -62,13 +62,13 @@ CENA 4 (2s): Beta grátis · Baixe no celular -> ${SITE_URL}
 
 Legenda:
 Menos fake. Mais sigilo e verificação real entre adultos consensuais no Brasil (+18). Instale direto pelo site no link da bio.
-#TRIABrasil #SeloAzul #Discrição #Privacidade #ConexõesReais`,
+#TrisalBrasil #SeloAzul #Discrição #Privacidade #ConexõesReais`,
   },
   {
     id: 'x_twitter',
     platform: 'X (Twitter)',
     format: 'Banner 16:9 ou Feed 1:1 (v2)',
-    text: `No TRÍA Brasil, a verificação facial é híbrida e discreta: alta compatibilidade + prova de vida liberam o selo azul na hora sem salvar sua selfie; casos duvidosos passam por revisão humana privada.
+    text: `No Trisal Brasil, a verificação facial é híbrida e discreta: alta compatibilidade + prova de vida liberam o selo azul na hora sem salvar sua selfie; casos duvidosos passam por revisão humana privada.
 
 · Beta 100% gratuito · 10 min livres para testar
 · App instalável direto no celular
@@ -80,7 +80,7 @@ Exclusivo 18+ Brasil: ${SITE_URL}`,
     id: 'whatsapp_telegram',
     platform: 'WhatsApp & Telegram',
     format: 'Imagem 1:1 (v2) + texto',
-    text: `*TRÍA Brasil · Verificação facial híbrida e sigilosa (18+)*
+    text: `*Trisal Brasil · Verificação facial híbrida e sigilosa (18+)*
 
 Comunidade brasileira (Beta gratuito) para casais, singles e trisais:
 - Selo azul automático para alta compatibilidade + prova de vida (sem guardar sua selfie!)
@@ -96,7 +96,7 @@ Acesse agora: ${SITE_URL}`,
     platform: 'Google Ads / Anúncio Pago',
     format: 'Banner 16:9 (v2) + títulos curtos',
     text: `Títulos (até 30 caracteres):
-- TRÍA Brasil | Beta Gratuito
+- Trisal Brasil | Beta Gratuito
 - Verificação Facial e Sigilo
 - Baixe o App no Seu Celular
 
@@ -136,7 +136,7 @@ export const CampaignKit: React.FC = () => {
         <div className="relative h-48 sm:h-64 lg:h-72 w-full">
           <img
             src={bannerImage}
-            alt="Banner oficial atualizado TRÍA Brasil — Verificação facial e discrição real"
+            alt="Banner oficial atualizado Trisal Brasil — Verificação facial e discrição real"
             className="w-full h-full object-cover object-right opacity-90"
           />
           <div className="absolute inset-0 bg-gradient-to-t sm:bg-gradient-to-r from-[#090A0D] via-[#090A0D]/75 to-transparent" />
@@ -199,7 +199,7 @@ export const CampaignKit: React.FC = () => {
               <div className="bg-[#090A0D] p-3">
                 <img
                   src={asset.src}
-                  alt={`Arte de campanha TRÍA Brasil v2 - ${asset.title}`}
+                  alt={`Arte de campanha Trisal Brasil v2 - ${asset.title}`}
                   className={`w-full ${asset.aspectClass} object-cover rounded-xl`}
                 />
               </div>

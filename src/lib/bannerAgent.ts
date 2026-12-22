@@ -112,7 +112,7 @@ export const BANNER_TEMPLATES: BannerTemplate[] = [
 Qual desses pesa mais pra você? Comenta 1, 2, 3 ou 4 aqui embaixo!
 Segue a página para acompanhar os avisos de SP e a chegada de novos perfis verificados.
 
-O link clicável do TRÍA Brasil (Beta Gratuito · 18+) está na bio.`,
+O link clicável do Trisal Brasil (Beta Gratuito · 18+) está na bio.`,
   },
   {
     templateNumber: 2,
@@ -126,7 +126,7 @@ O link clicável do TRÍA Brasil (Beta Gratuito · 18+) está na bio.`,
     caption: `Pergunta sincera para quem busca conexão adulta com segurança:
 
 Você dá match com quem ainda não verificou o rosto ou prefere só perfil com Selo Azul?
-No TRÍA Brasil a verificação facial é ao vivo com prova de vida, sem pedir RG/CNH.
+No Trisal Brasil a verificação facial é ao vivo com prova de vida, sem pedir RG/CNH.
 
 Comenta SIM ou NÃO e segue a página! Link clicável na bio.`,
   },
@@ -135,11 +135,11 @@ Comenta SIM ou NÃO e segue a página! Link clicável na bio.`,
     themeKey: 'casal_solteiro',
     artKey: 'throuple',
     topicTag: 'solteiros',
-    headline: 'QUAL É A SUA VIBE HOJE NO TRÍA BRASIL?',
+    headline: 'QUAL É A SUA VIBE HOJE NO TRISAL BRASIL?',
     options: ['A · Casal', 'B · Mulher solteira', 'C · Homem solteiro', 'D · Trisal'],
     promptCta: 'COMENTA A, B, C OU D + SUA CIDADE',
     includeBlueBadge: false,
-    caption: `Queremos saber quem já está acompanhando o TRÍA Brasil!
+    caption: `Queremos saber quem já está acompanhando o Trisal Brasil!
 
 Comenta A, B, C ou D e a sua cidade (sem colocar telefone nem dados pessoais).
 Aqui todos os gêneros e formatos têm espaço com respeito e discrição.
@@ -159,7 +159,7 @@ Acesso Beta Gratuito (18+) no link clicável da bio.`,
     ],
     promptCta: 'COMENTA A, B OU C',
     includeBlueBadge: true,
-    caption: `O TRÍA Brasil nasceu ouvindo quem cansou da bagunça em outros apps.
+    caption: `O Trisal Brasil nasceu ouvindo quem cansou da bagunça em outros apps.
 
 Qual desses te faz desistir primeiro? Comenta A, B ou C!
 Segue a página para acompanhar o crescimento com consentimento e foco em segurança.
@@ -198,7 +198,7 @@ Link clicável do Beta Gratuito (18+) está na bio.`,
     caption: `No universo adulto consensual, respeito vem sempre antes de qualquer encontro.
 
 Pra você, qual regra é inegociável? Comenta 1, 2 ou 3 aqui embaixo!
-No TRÍA Brasil, consentimento e privacidade são regras desde a entrada.
+No Trisal Brasil, consentimento e privacidade são regras desde a entrada.
 
 Link clicável na bio (18+ · Beta Gratuito).`,
   },
@@ -236,7 +236,7 @@ Beta Gratuito (18+) no link clicável da bio.`,
 Seja em casal, trisal ou conexão a três, alinhar expectativas e respeitar um "não" é o básico.
 Qual erro você mais vê acontecer? Comenta A, B ou C!
 
-Link clicável do TRÍA Brasil (18+) na bio.`,
+Link clicável do Trisal Brasil (18+) na bio.`,
   },
   {
     templateNumber: 9,
@@ -272,7 +272,7 @@ Beta Gratuito (18+) no link clicável da bio.`,
 Você acha que relacionamento aberto precisa de regras bem escritas desde o início?
 Comenta SIM ou DEPENDE e conta sua visão com respeito!
 
-TRÍA Brasil (18+ · Beta Gratuito) no link da bio.`,
+Trisal Brasil (18+ · Beta Gratuito) no link da bio.`,
   },
   {
     templateNumber: 11,
@@ -288,7 +288,7 @@ TRÍA Brasil (18+ · Beta Gratuito) no link da bio.`,
 Você sente que consegue falar abertamente quando algo incomoda?
 Comenta 1, 2 ou 3 e salva esse post para conversar sem pressa!
 
-O link clicável do TRÍA Brasil (18+) está na bio.`,
+O link clicável do Trisal Brasil (18+) está na bio.`,
   },
   {
     templateNumber: 12,
@@ -301,7 +301,7 @@ O link clicável do TRÍA Brasil (18+) está na bio.`,
     includeBlueBadge: true,
     caption: `Ninguém gosta de enviar foto de documento pessoal para aplicativo.
 
-No TRÍA Brasil, o Selo Azul usa verificação facial ao vivo com prova de vida no aparelho — sem pedir RG/CNH e sem guardar sua selfie após a aprovação.
+No Trisal Brasil, o Selo Azul usa verificação facial ao vivo com prova de vida no aparelho — sem pedir RG/CNH e sem guardar sua selfie após a aprovação.
 
 Fez sentido pra você? Comenta SIM ou NÃO! Link na bio.`,
   },
@@ -323,7 +323,7 @@ Fez sentido pra você? Comenta SIM ou NÃO! Link na bio.`,
 Como vocês costumam combinar o ritmo antes de conhecer alguém novo?
 Comenta A, B ou C e compartilha esse lembrete com quem importa!
 
-TRÍA Brasil (18+ · Beta Gratuito) no link da bio.`,
+Trisal Brasil (18+ · Beta Gratuito) no link da bio.`,
   },
   {
     templateNumber: 14,
@@ -334,7 +334,7 @@ TRÍA Brasil (18+ · Beta Gratuito) no link da bio.`,
     options: ['1 · Sou casal bi', '2 · Curto conversar sem rótulo', '3 · Quero conhecer com calma'],
     promptCta: 'COMENTA 1, 2 OU 3',
     includeBlueBadge: false,
-    caption: `Diversidade real faz parte do TRÍA Brasil desde o primeiro dia.
+    caption: `Diversidade real faz parte do Trisal Brasil desde o primeiro dia.
 
 Aqui casais H+M, M+M, H+H, solteiros, pessoas não-binárias e trisais convivem com respeito mútuo.
 Qual opção combina mais com você hoje? Comenta 1, 2 ou 3!
@@ -355,7 +355,7 @@ Link clicável na bio (Beta Gratuito · 18+).`,
 Para casais de mulheres e mulheres solteiras, qual filtro é prioridade absoluta?
 Comenta A, B ou C aqui embaixo!
 
-TRÍA Brasil (18+ · Beta Gratuito) no link clicável da bio.`,
+Trisal Brasil (18+ · Beta Gratuito) no link clicável da bio.`,
   },
   {
     templateNumber: 16,
@@ -368,7 +368,7 @@ TRÍA Brasil (18+ · Beta Gratuito) no link clicável da bio.`,
     includeBlueBadge: true,
     caption: `Encontrar gente real perto de você sem exposição desnecessária economiza tempo.
 
-Qual recurso do TRÍA Brasil você usaria primeiro? Comenta 1, 2 ou 3!
+Qual recurso do Trisal Brasil você usaria primeiro? Comenta 1, 2 ou 3!
 Segue a página para acompanhar os avisos regionais.
 
 Link clicável na bio (Beta Gratuito · 18+).`,
@@ -382,7 +382,7 @@ Link clicável na bio (Beta Gratuito · 18+).`,
     options: ['SIM · Ambiente inclusivo importa', 'COM CERTEZA · Quero fazer parte'],
     promptCta: 'COMENTA QUAL CIDADE VOCÊ É',
     includeBlueBadge: true,
-    caption: `O TRÍA Brasil foi feito para adultos 18+ de todos os gêneros, incluindo pessoas não-binárias.
+    caption: `O Trisal Brasil foi feito para adultos 18+ de todos os gêneros, incluindo pessoas não-binárias.
 
 Sem julgamento, sem exposição de telefone ou e-mail e com regras claras de consentimento.
 Comenta só a sua cidade para sabermos onde movimentar primeiro!
@@ -403,7 +403,7 @@ Link clicável na bio (Beta Gratuito).`,
 Na sua experiência, como lidar com ciúme de forma leve e saudável?
 Comenta 1, 2 ou 3 e salva esse post!
 
-TRÍA Brasil (18+ · Beta Gratuito) no link da bio.`,
+Trisal Brasil (18+ · Beta Gratuito) no link da bio.`,
   },
   {
     templateNumber: 19,
@@ -419,7 +419,7 @@ TRÍA Brasil (18+ · Beta Gratuito) no link da bio.`,
     ],
     promptCta: 'COMENTA 1, 2, 3 OU 4',
     includeBlueBadge: true,
-    caption: `São Paulo está se reunindo aos poucos no TRÍA Brasil com foco em perfis reais.
+    caption: `São Paulo está se reunindo aos poucos no Trisal Brasil com foco em perfis reais.
 
 De onde você acompanha a página? Comenta 1, 2, 3 ou 4 (ou sua cidade se for de outro estado)!
 No app já tem o filtro rápido "Só SP" e aviso discreto por região.
@@ -441,7 +441,7 @@ Link clicável na bio (Beta Gratuito · 18+).`,
     includeBlueBadge: true,
     caption: `Quem entra pela primeira vez num app adulto quer clareza, sigilo e gente de verdade.
 
-No TRÍA Brasil você navega por estado, ativa Modo Discreto e avalia só depois de match real.
+No Trisal Brasil você navega por estado, ativa Modo Discreto e avalia só depois de match real.
 O que você olha primeiro? Comenta A, B ou C!
 
 Beta Gratuito (18+) no link clicável da bio.`,
@@ -567,7 +567,7 @@ export function pickNextTemplateIndex(existing: AgentBannerRecord[], dateKey: st
 }
 
 /**
- * Creates an original TRÍA banner draft straight from the founder's Trend Radar tab
+ * Creates an original Trisal banner draft straight from the founder's Trend Radar tab
  * (zero scraping, zero paid AI, strictly sent to 01's approval queue).
  */
 export function buildCustomBannerFromTopic(
@@ -597,13 +597,13 @@ export function buildCustomBannerFromTopic(
       ];
   const promptCta = matchingTemplate?.promptCta ?? 'COMENTA 1, 2 OU 3 + SUA CIDADE';
   const caption = matchingTemplate
-    ? `Tema escolhido hoje pelo Radar TRÍA: ${cleanTopic}.\n\n${matchingTemplate.caption}`
+    ? `Tema escolhido hoje pelo Radar Trisal: ${cleanTopic}.\n\n${matchingTemplate.caption}`
     : `Tema em alta na comunidade hoje: ${cleanTopic}.
 
 Qual ponto mais pesa para você buscar conexão com tranquilidade?
 Comenta 1, 2 ou 3 aqui embaixo (sem deixar telefone nem dados pessoais).
 
-No TRÍA Brasil (18+ · Beta Gratuito), o Selo Azul dispensa RG/CNH e seu contato fica sempre oculto.
+No Trisal Brasil (18+ · Beta Gratuito), o Selo Azul dispensa RG/CNH e seu contato fica sempre oculto.
 Link clicável na bio.`;
 
   return {
@@ -761,8 +761,8 @@ export async function renderBannerToJpgBlob(record: AgentBannerRecord): Promise<
   ctx.fillStyle = '#FFFFFF';
   ctx.font = '800 44px "Plus Jakarta Sans", "DM Sans", sans-serif';
   ctx.textBaseline = 'top';
-  ctx.fillText('TRÍA', 72, 68);
-  const triaWidth = ctx.measureText('TRÍA ').width;
+  ctx.fillText('TRISAL', 72, 68);
+  const triaWidth = ctx.measureText('TRISAL ').width;
   ctx.fillStyle = '#FF453A';
   ctx.font = '700 30px "DM Sans", sans-serif';
   ctx.fillText('BRASIL · 18+', 72 + triaWidth, 79);

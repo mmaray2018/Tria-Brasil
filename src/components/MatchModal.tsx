@@ -126,7 +126,7 @@ export const MatchModal: React.FC<MatchModalProps> = ({
       <div className="relative z-10 w-full max-w-sm sm:max-w-md my-auto py-8 text-center space-y-5 sm:space-y-6 animate-tria-match-pop">
         <div className="space-y-1.5 sm:space-y-2">
           <p className="font-display text-[11px] sm:text-xs font-semibold tracking-[0.2em] uppercase text-[#FF825C]">
-            Conexão mútua no TRÍA
+            Conexão mútua no Trisal Brasil
           </p>
           <h2
             id="match-modal-title"

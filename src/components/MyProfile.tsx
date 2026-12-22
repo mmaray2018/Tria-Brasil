@@ -591,9 +591,9 @@ export const MyProfile: React.FC<MyProfileProps> = ({
                     {BETA_FREE_MODE
                       ? 'Beta Gratuito'
                       : session.planTier === 'black'
-                        ? 'TRÍA Black'
+                        ? 'Trisal Black'
                         : session.planTier === 'plus'
-                          ? 'TRÍA Plus'
+                          ? 'Trisal Plus'
                           : 'Essencial (Grátis)'}
                   </span>
                 </div>

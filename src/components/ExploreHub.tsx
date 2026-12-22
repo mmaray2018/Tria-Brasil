@@ -174,7 +174,7 @@ export const ExploreHub: React.FC<ExploreHubProps> = ({
             Escolha quem você quer conhecer hoje
           </h1>
           <p className="text-sm text-zinc-400">
-            Toque em qualquer bloco para abrir os cards já filtrados no TRÍA.
+            Toque em qualquer bloco para abrir os cards já filtrados no Trisal Brasil.
           </p>
         </div>
 

@@ -488,7 +488,7 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
         try {
           await nav.share({
             files: [file],
-            title: `TRÍA Brasil · ${record.themeLabel}`,
+            title: `Trisal Brasil · ${record.themeLabel}`,
             text: record.caption,
           });
           flash('Legenda copiada! No Instagram, toque em Colar e publique.');
@@ -537,7 +537,7 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
             <div className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl overflow-hidden bg-[#090A0D] border border-[#38BDF8]/40 shrink-0">
               <img
                 src={mascot01Img}
-                alt="01 — Agente exclusivo do Painel do Fundador TRÍA Brasil"
+                alt="01 — Agente exclusivo do Painel do Fundador Trisal Brasil"
                 className="w-full h-full object-cover"
               />
             </div>
