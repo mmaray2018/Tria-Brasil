@@ -7,6 +7,7 @@ import { FaceVerificationModal } from './components/FaceVerificationModal';
 import { FilterModal } from './components/FilterModal';
 import { Header } from './components/Header';
 import { LikesYouView } from './components/LikesYouView';
+import { LocationGate } from './components/LocationGate';
 import { MatchesChat } from './components/MatchesChat';
 import { MatchModal } from './components/MatchModal';
 import { MyProfile } from './components/MyProfile';
@@ -24,6 +25,13 @@ import {
   INITIAL_REVIEWS,
 } from './data/brazilData';
 import { recordSiteVisit } from './lib/analytics';
+import {
+  isGpsRecordFresh,
+  loadLocalGpsRecord,
+  LocalGpsRecord,
+  requestBrowserGpsLocation,
+  saveLocalGpsRecord,
+} from './lib/geo';
 import {
   getNotificationPrefs,
   requestNotificationPermission,
@@ -51,6 +59,7 @@ import {
   markMatchMessagesReadInSupabase,
   recordBlockInSupabase,
   recordSwipeInSupabase,
+  saveApproxLocationInSupabase,
   savePresenceAndNoteInSupabase,
   saveRegionalAlertPrefInSupabase,
   sendMessageInSupabase,
@@ -130,6 +139,7 @@ export default function App() {
     readStorage<SafetyReview[]>(STORAGE_KEYS.reviews, INITIAL_REVIEWS)
   );
   const [remoteProfiles, setRemoteProfiles] = useState<Profile[] | null>(null);
+  const [gpsRecord, setGpsRecord] = useState<LocalGpsRecord | null>(null);
   const [filters, setFilters] = useState<DiscoveryFilters>(() => {
     const saved = readStorage<DiscoveryFilters>(STORAGE_KEYS.filters, DEFAULT_FILTERS);
     try {
@@ -367,6 +377,51 @@ export default function App() {
     void refreshPublicData();
     void recordSiteVisit();
   }, [refreshPublicData]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    if (session?.id || activeTab === 'explore') {
+      void refreshPublicData();
+    }
+  }, [session?.id, activeTab, refreshPublicData]);
+
+  useEffect(() => {
+    if (!session?.id) {
+      setGpsRecord(null);
+      return;
+    }
+    setGpsRecord(loadLocalGpsRecord(session.id));
+  }, [session?.id]);
+
+  const handleRequestGps = useCallback(async () => {
+    const res = await requestBrowserGpsLocation();
+    if (res.ok && res.record && session?.id) {
+      setGpsRecord(res.record);
+      saveLocalGpsRecord(session.id, res.record);
+      setSession((prev) =>
+        prev
+          ? {
+              ...prev,
+              gpsVerified: res.record!.verified,
+              gpsInBrazil: res.record!.inBrazil,
+              gpsState: res.record!.detectedState,
+              gpsCity: res.record!.detectedCity,
+              gpsApproxLat: res.record!.approxLat,
+              gpsApproxLng: res.record!.approxLng,
+              gpsUpdatedAt: res.record!.updatedAt,
+            }
+          : prev
+      );
+      if (isSupabaseConfigured) {
+        void saveApproxLocationInSupabase(session.id, res.record);
+      }
+    }
+    return {
+      ok: res.ok,
+      errorKind: res.errorKind,
+      errorMessage: res.errorMessage,
+    };
+  }, [session?.id]);
 
   // Resolve real Supabase Google OAuth callbacks and existing sessions
   useEffect(() => {
@@ -1306,7 +1361,18 @@ export default function App() {
                     </div>
                   )}
 
-                {isVerificationLocked ? (
+                {!isFounder && (!gpsRecord || !isGpsRecordFresh(gpsRecord) || !gpsRecord.inBrazil) ? (
+                  <LocationGate
+                    mode={
+                      gpsRecord && isGpsRecordFresh(gpsRecord) && !gpsRecord.inBrazil
+                        ? 'outside_brazil'
+                        : 'required'
+                    }
+                    currentRecord={gpsRecord}
+                    onRequestLocation={handleRequestGps}
+                    onLogout={handleLogout}
+                  />
+                ) : isVerificationLocked ? (
                   <section className="max-w-xl mx-auto px-4 py-16 sm:py-24">
                     <div className="p-7 rounded-2xl bg-[#12141A] border border-white/10 text-center space-y-5 shadow-2xl">
                       <div className="w-14 h-14 mx-auto rounded-2xl bg-[#38BDF8]/10 border border-[#38BDF8]/30 flex items-center justify-center">
@@ -1389,6 +1455,8 @@ export default function App() {
                     swipedIds={swipedIds}
                     myProfileId={session.id}
                     userState={session.state}
+                    isLoadingProfiles={isSupabaseConfigured && remoteProfiles === null}
+                    onRetryLoad={() => void refreshPublicData()}
                     onSelectCategory={(nextFilters) => {
                       setFilters(nextFilters);
                       setActiveTab('discover');
@@ -1471,17 +1539,29 @@ export default function App() {
             </div>
           )}
 
-          {activeTab === 'reviews' && (
-            <SafetyReviews
-              profiles={enrichedProfiles}
-              matches={matches}
-              blockedIds={blockedIds}
-              reviews={reviews}
-              session={session}
-              initialTargetProfileId={reviewTargetId}
-              onAddReview={handleAddReview}
-            />
-          )}
+          {activeTab === 'reviews' &&
+            (!isFounder && (!gpsRecord || !isGpsRecordFresh(gpsRecord) || !gpsRecord.inBrazil) ? (
+              <LocationGate
+                mode={
+                  gpsRecord && isGpsRecordFresh(gpsRecord) && !gpsRecord.inBrazil
+                    ? 'outside_brazil'
+                    : 'required'
+                }
+                currentRecord={gpsRecord}
+                onRequestLocation={handleRequestGps}
+                onLogout={handleLogout}
+              />
+            ) : (
+              <SafetyReviews
+                profiles={enrichedProfiles}
+                matches={matches}
+                blockedIds={blockedIds}
+                reviews={reviews}
+                session={session}
+                initialTargetProfileId={reviewTargetId}
+                onAddReview={handleAddReview}
+              />
+            ))}
 
           {activeTab === 'plans' && (
             <PlansView
@@ -1496,6 +1576,8 @@ export default function App() {
               session={session}
               isFounder={isFounder}
               authEmail={authEmail}
+              gpsRecord={gpsRecord}
+              onRequestGps={handleRequestGps}
               onUpdateSession={(nextSession) => {
                 setSession(nextSession);
                 if (isSupabaseConfigured) {

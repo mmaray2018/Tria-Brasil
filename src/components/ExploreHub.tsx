@@ -27,6 +27,8 @@ interface ExploreHubProps {
   swipedIds?: string[];
   myProfileId?: string;
   userState?: string;
+  isLoadingProfiles?: boolean;
+  onRetryLoad?: () => void;
   onSelectCategory: (filters: DiscoveryFilters) => void;
 }
 
@@ -57,9 +59,15 @@ export const ExploreHub: React.FC<ExploreHubProps> = ({
   blockedIds,
   swipedIds = [],
   myProfileId,
+  isLoadingProfiles = false,
+  onRetryLoad,
   onSelectCategory,
 }) => {
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+
+  const hiddenByBlockCount = profiles.filter(
+    (p) => (!myProfileId || p.id !== myProfileId) && blockedIds.includes(p.id)
+  ).length;
 
   const pool = profiles.filter(
     (p) => (!myProfileId || p.id !== myProfileId) && !blockedIds.includes(p.id)
@@ -214,10 +222,14 @@ export const ExploreHub: React.FC<ExploreHubProps> = ({
             {cat.icon}
           </div>
           <span
-            title={`${cat.count} ${cat.count === 1 ? 'perfil nesta categoria' : 'perfis nesta categoria'}`}
+            title={
+              isLoadingProfiles
+                ? 'Carregando perfis…'
+                : `${cat.count} ${cat.count === 1 ? 'perfil nesta categoria' : 'perfis nesta categoria'}`
+            }
             className="font-mono-num text-xs font-bold text-white px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md border border-white/25 shadow-sm"
           >
-            {cat.count}
+            {isLoadingProfiles ? '…' : cat.count}
           </span>
         </div>
 
@@ -259,10 +271,34 @@ export const ExploreHub: React.FC<ExploreHubProps> = ({
         >
           <span>Ver todo o Brasil</span>
           <span className="font-mono-num px-2 py-0.5 rounded-full bg-white/10 text-white">
-            {pool.length}
+            {isLoadingProfiles ? '…' : pool.length}
           </span>
         </button>
       </div>
+
+      {isLoadingProfiles && (
+        <div className="px-4 py-2.5 rounded-xl bg-[#12141A] border border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-300">
+          <span>Sincronizando as quantidades reais de perfis…</span>
+          {onRetryLoad && (
+            <button
+              type="button"
+              onClick={onRetryLoad}
+              className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold cursor-pointer"
+            >
+              Atualizar agora
+            </button>
+          )}
+        </div>
+      )}
+
+      {!isLoadingProfiles && hiddenByBlockCount > 0 && (
+        <div className="px-4 py-2.5 rounded-xl bg-[#12141A] border border-amber-500/25 text-xs text-amber-200/90">
+          {hiddenByBlockCount}{' '}
+          {hiddenByBlockCount === 1
+            ? 'perfil está oculto pela sua lista de bloqueios neste aparelho.'
+            : 'perfis estão ocultos pela sua lista de bloqueios neste aparelho.'}
+        </div>
+      )}
 
       {/* Regional spotlight — strictly São Paulo during launch phase */}
       <button
@@ -289,10 +325,14 @@ export const ExploreHub: React.FC<ExploreHubProps> = ({
             <span>Destaque atual · São Paulo</span>
           </div>
           <span
-            title={`${spStats.count} ${spStats.count === 1 ? 'perfil em São Paulo' : 'perfis em São Paulo'}`}
+            title={
+              isLoadingProfiles
+                ? 'Carregando perfis…'
+                : `${spStats.count} ${spStats.count === 1 ? 'perfil em São Paulo' : 'perfis em São Paulo'}`
+            }
             className="font-mono-num text-xs font-bold text-white px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/25 shadow-sm"
           >
-            {spStats.count}
+            {isLoadingProfiles ? '…' : spStats.count}
           </span>
         </div>
 

@@ -153,6 +153,13 @@ export interface UserSession {
   presenceMode?: PresenceMode;
   dailyNote?: string | null;
   dailyNoteAt?: string | null;
+  gpsVerified?: boolean;
+  gpsInBrazil?: boolean;
+  gpsState?: string | null;
+  gpsCity?: string | null;
+  gpsApproxLat?: number | null;
+  gpsApproxLng?: number | null;
+  gpsUpdatedAt?: string | null;
   createdAt: string;
 }
 

@@ -1526,5 +1526,36 @@ export async function insertAgentAuditLog(
   }
 }
 
+export async function saveApproxLocationInSupabase(
+  profileId: string,
+  gps: {
+    verified: boolean;
+    inBrazil: boolean;
+    approxLat: number;
+    approxLng: number;
+    detectedState: string | null;
+    detectedCity: string | null;
+    updatedAt: string;
+  }
+): Promise<void> {
+  if (!supabase || !profileId) return;
+  try {
+    await supabase
+      .from('profiles')
+      .update({
+        gps_verified: gps.verified,
+        gps_in_brazil: gps.inBrazil,
+        gps_state: gps.detectedState,
+        gps_city: gps.detectedCity,
+        gps_approx_lat: gps.approxLat,
+        gps_approx_lng: gps.approxLng,
+        gps_updated_at: gps.updatedAt,
+      })
+      .eq('id', profileId);
+  } catch {
+    // Graceful non-blocking fallback if Aba 20 SQL hasn't been executed yet
+  }
+}
+
 
 

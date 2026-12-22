@@ -23,6 +23,12 @@ import {
 import { BETA_FREE_MODE } from '../config';
 import { BRAZIL_CITIES, DYNAMIC_OPTIONS } from '../data/brazilData';
 import { computeProfileStrength, PRESENCE_OPTIONS } from '../lib/presence';
+import {
+  GpsErrorKind,
+  isDeclaredStateLikelyDifferent,
+  isGpsRecordFresh,
+  LocalGpsRecord,
+} from '../lib/geo';
 import { saveProfilePhotosArray, uploadProfileGalleryPhoto } from '../lib/storage';
 import { PresenceMode, ProfileType, UserSession } from '../types';
 import { FaceVerificationModal } from './FaceVerificationModal';
@@ -36,6 +42,12 @@ interface MyProfileProps {
   session: UserSession;
   isFounder?: boolean;
   authEmail?: string | null;
+  gpsRecord?: LocalGpsRecord | null;
+  onRequestGps?: () => Promise<{
+    ok: boolean;
+    errorKind: GpsErrorKind;
+    errorMessage?: string;
+  }>;
   onUpdateSession: (next: UserSession) => void;
   onOpenPlans: () => void;
   onOpenReviews?: () => void;
@@ -65,6 +77,8 @@ export const MyProfile: React.FC<MyProfileProps> = ({
   session,
   isFounder = false,
   authEmail = null,
+  gpsRecord = null,
+  onRequestGps,
   onUpdateSession,
   onOpenPlans,
   onOpenReviews,
@@ -628,6 +642,69 @@ export const MyProfile: React.FC<MyProfileProps> = ({
               </div>
             </div>
 
+            <div className="p-5 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-display text-sm font-bold text-white flex items-center gap-2">
+                  <MapPin className="w-4 h-4 text-[#FF655B]" />
+                  <span>Localização (GPS)</span>
+                </h3>
+                <span
+                  className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+                    gpsRecord && isGpsRecordFresh(gpsRecord) && gpsRecord.inBrazil
+                      ? 'bg-[#10B981]/15 text-[#34D399]'
+                      : isFounder
+                        ? 'bg-[#38BDF8]/15 text-[#38BDF8]'
+                        : 'bg-amber-500/15 text-amber-300'
+                  }`}
+                >
+                  {gpsRecord && isGpsRecordFresh(gpsRecord)
+                    ? gpsRecord.inBrazil
+                      ? `Ativo · ${gpsRecord.detectedState ?? 'BR'}`
+                      : 'Fora do Brasil'
+                    : isFounder
+                      ? 'Fundador liberado'
+                      : 'Pendente'}
+                </span>
+              </div>
+
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                {gpsRecord && isGpsRecordFresh(gpsRecord) && gpsRecord.inBrazil
+                  ? `Região aproximada confirmada (${gpsRecord.detectedCity ?? 'Brasil'}, ${gpsRecord.detectedState ?? 'BR'}). Seu endereço exato nunca é exibido.`
+                  : isFounder
+                    ? 'Como Criador e Fundador, seu acesso permanece liberado mesmo fora do Brasil (ex.: Espanha). Membros comuns precisam ativar o GPS dentro do Brasil.'
+                    : 'Ative a localização do celular ou PC para confirmar sua região aproximada (~5 km) e aumentar a segurança da comunidade.'}
+              </p>
+
+              {isDeclaredStateLikelyDifferent(session.state, gpsRecord) &&
+                gpsRecord?.detectedState &&
+                gpsRecord?.detectedCity && (
+                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2 text-xs text-amber-100">
+                    <p>
+                      Seu perfil está como <strong>{session.state}</strong>, mas seu GPS indica
+                      proximidade de <strong>{gpsRecord.detectedState}</strong>.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateSession({
+                          ...session,
+                          state: gpsRecord.detectedState!,
+                          city: gpsRecord.detectedCity!,
+                          ddd: gpsRecord.detectedDdd ?? session.ddd,
+                        })
+                      }
+                      className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#090A0D] font-bold cursor-pointer"
+                    >
+                      Atualizar meu estado para {gpsRecord.detectedState}
+                    </button>
+                  </div>
+                )}
+
+              {onRequestGps && (
+                <GpsRefreshButton onRequestGps={onRequestGps} />
+              )}
+            </div>
+
             <NotificationSettingsCard isFounder={isFounder} />
             <PrivacyTrustSection variant="compact" />
 
@@ -1013,3 +1090,56 @@ export const MyProfile: React.FC<MyProfileProps> = ({
     </section>
   );
 };
+
+const GpsRefreshButton: React.FC<{
+  onRequestGps: () => Promise<{
+    ok: boolean;
+    errorKind: GpsErrorKind;
+    errorMessage?: string;
+  }>;
+}> = ({ onRequestGps }) => {
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const handleClick = async () => {
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await onRequestGps();
+      setFeedback(
+        res.ok
+          ? 'Localização atualizada com sucesso.'
+          : res.errorMessage ?? 'Não foi possível atualizar a localização.'
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => void handleClick()}
+        className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#181B23] hover:bg-[#222634] border border-white/10 text-zinc-100 text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+      >
+        {busy ? (
+          <>
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            <span>Verificando GPS…</span>
+          </>
+        ) : (
+          <>
+            <MapPin className="w-3.5 h-3.5 text-[#FF655B]" />
+            <span>Atualizar localização</span>
+          </>
+        )}
+      </button>
+      {feedback && (
+        <p className="text-[11px] text-zinc-400 text-center">{feedback}</p>
+      )}
+    </div>
+  );
+};
+
