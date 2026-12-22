@@ -37,6 +37,7 @@ interface MatchesChatProps {
   onBlockProfile: (profileId: string, reason?: string) => void;
   onOpenReviewForProfile: (profileId: string) => void;
   onGoToDiscover: () => void;
+  compactDesktopSidebar?: boolean;
 }
 
 const QUICK_STARTERS = [
@@ -59,6 +60,7 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
   onBlockProfile,
   onOpenReviewForProfile,
   onGoToDiscover,
+  compactDesktopSidebar = false,
 }) => {
   const [draft, setDraft] = useState('');
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
@@ -274,13 +276,27 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
   };
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-20 md:py-8">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-[calc(100vh-148px)] min-h-[540px]">
-        {/* Match List */}
+    <section
+      className={
+        compactDesktopSidebar
+          ? 'max-w-5xl mx-auto px-4 sm:px-6 pt-4 pb-20 lg:py-5'
+          : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-20 md:py-8'
+      }
+    >
+      <div
+        className={`grid grid-cols-1 lg:grid-cols-12 gap-6 ${
+          compactDesktopSidebar
+            ? 'h-[calc(100vh-148px)] lg:h-[calc(100vh-104px)] min-h-[540px]'
+            : 'h-[calc(100vh-148px)] min-h-[540px]'
+        }`}
+      >
+        {/* Match List (hidden on lg+ when TinderSidebar is already shown beside it) */}
         <aside
-          className={`lg:col-span-4 bg-[#12141A] border border-white/[0.08] rounded-2xl overflow-hidden flex flex-col ${
-            selectedProfileId ? 'hidden lg:flex' : 'flex'
-          }`}
+          className={`${
+            compactDesktopSidebar ? 'lg:hidden ' : 'lg:col-span-4 '
+          }bg-[#12141A] border border-white/[0.08] rounded-2xl overflow-hidden flex flex-col ${
+            selectedProfileId ? 'hidden' : 'flex'
+          } ${compactDesktopSidebar ? '' : selectedProfileId ? 'lg:flex' : ''}`}
         >
           <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
             <h2 className="font-display text-base font-bold text-white">
@@ -334,7 +350,9 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
 
         {/* Chat Room */}
         <div
-          className={`lg:col-span-8 bg-[#12141A] border border-white/[0.08] rounded-2xl overflow-hidden flex flex-col ${
+          className={`${
+            compactDesktopSidebar ? 'lg:col-span-12 ' : 'lg:col-span-8 '
+          }bg-[#12141A] border border-white/[0.08] rounded-2xl overflow-hidden flex flex-col ${
             selectedProfileId ? 'flex' : 'hidden lg:flex'
           }`}
         >
@@ -351,6 +369,18 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
                   >
                     <ArrowLeft className="w-5 h-5" />
                   </button>
+                  {compactDesktopSidebar && (
+                    <button
+                      type="button"
+                      onClick={onGoToDiscover}
+                      aria-label="Voltar para os cards"
+                      title="Voltar para Descobrir"
+                      className="hidden lg:inline-flex min-h-[36px] px-2.5 py-1 rounded-lg bg-[#1D212B] hover:bg-[#252B38] border border-white/10 text-xs font-medium text-zinc-200 items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Cards</span>
+                    </button>
+                  )}
                   {renderAvatar(activeProfile, 'w-10 h-10')}
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">

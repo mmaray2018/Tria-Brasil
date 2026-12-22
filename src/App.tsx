@@ -12,6 +12,7 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { PlansView } from './components/PlansView';
 import { SafetyReviews, isMatchEligibleForReview } from './components/SafetyReviews';
 import { SwipeDeck } from './components/SwipeDeck';
+import { TinderSidebar } from './components/TinderSidebar';
 import { VerifiedBadge } from './components/VerifiedBadge';
 import {
   EXAMPLE_PROFILE,
@@ -1059,6 +1060,7 @@ export default function App() {
     setSwipedIds([]);
     setBlockedIds([]);
     setMatches([]);
+    setIncomingLikes([]);
     setOrders([]);
     setFilters(DEFAULT_FILTERS);
     setActiveTab('discover');
@@ -1091,161 +1093,180 @@ export default function App() {
         />
       ) : (
         <main>
-          {!isFounder &&
-            !session.verifiedSelfie &&
-            !isVerificationLocked &&
-            session.selfieStatus !== 'pending' &&
-            (activeTab === 'discover' || activeTab === 'matches') && (
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3">
-                <div className="px-4 py-2.5 rounded-xl bg-[#12141A] border border-[#38BDF8]/30 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="inline-flex items-center gap-2 text-zinc-200">
-                    <Clock className="w-4 h-4 text-[#38BDF8] shrink-0" />
-                    <span>
-                      Acesso inicial liberado por{' '}
-                      <strong className="font-mono-num text-[#38BDF8]">
-                        {formatCountdown(verificationRemainingMs)}
-                      </strong>{' '}
-                      — faça sua verificação facial para continuar usando e receber o selo azul.
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setGraceFaceModalOpen(true)}
-                    className="px-3 py-1.5 rounded-lg bg-[#38BDF8] hover:bg-[#56CCF8] text-[#090A0D] font-bold whitespace-nowrap cursor-pointer"
-                  >
-                    Verificar agora
-                  </button>
-                </div>
-              </div>
-            )}
+          {(activeTab === 'discover' || activeTab === 'matches') && (
+            <div className="lg:flex lg:min-h-[calc(100vh-4rem)]">
+              <TinderSidebar
+                session={session}
+                activeTab={activeTab}
+                matches={matches}
+                profiles={enrichedProfiles}
+                incomingLikes={incomingLikes}
+                blockedIds={blockedIds}
+                selectedChatId={selectedChatId}
+                onOpenProfile={() => setActiveTab('profile')}
+                onOpenDiscover={() => setActiveTab('discover')}
+                onOpenFilters={() => setFilterModalOpen(true)}
+                onSelectMatch={(profileId) => {
+                  handleSelectMatch(profileId);
+                  setActiveTab('matches');
+                }}
+                onLikeBack={(prof) => handleSwipe(prof, 'right')}
+                onPassLike={(prof) => handleSwipe(prof, 'left')}
+              />
 
-          {isVerificationLocked && (activeTab === 'discover' || activeTab === 'matches') ? (
-            <section className="max-w-xl mx-auto px-4 py-16 sm:py-24">
-              <div className="p-7 rounded-2xl bg-[#12141A] border border-white/10 text-center space-y-5 shadow-2xl">
-                <div className="w-14 h-14 mx-auto rounded-2xl bg-[#38BDF8]/10 border border-[#38BDF8]/30 flex items-center justify-center">
-                  <ShieldCheck className="w-7 h-7 text-[#38BDF8]" />
-                </div>
+              <div className="flex-1 min-w-0">
+                {!isFounder &&
+                  !session.verifiedSelfie &&
+                  !isVerificationLocked &&
+                  session.selfieStatus !== 'pending' && (
+                    <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-3">
+                      <div className="px-4 py-2.5 rounded-xl bg-[#12141A] border border-[#38BDF8]/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="inline-flex items-center gap-2 text-zinc-200">
+                          <Clock className="w-4 h-4 text-[#38BDF8] shrink-0" />
+                          <span>
+                            Acesso inicial liberado por{' '}
+                            <strong className="font-mono-num text-[#38BDF8]">
+                              {formatCountdown(verificationRemainingMs)}
+                            </strong>{' '}
+                            — faça sua verificação facial para continuar usando e receber o selo azul.
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setGraceFaceModalOpen(true)}
+                          className="px-3 py-1.5 rounded-lg bg-[#38BDF8] hover:bg-[#56CCF8] text-[#090A0D] font-bold whitespace-nowrap cursor-pointer"
+                        >
+                          Verificar agora
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
-                {session.selfieStatus === 'pending' ? (
-                  <>
-                    <div className="space-y-2">
-                      <h1 className="font-display text-2xl font-bold text-white">
-                        Verificação em análise humana
-                      </h1>
-                      <p className="text-sm text-zinc-400 leading-relaxed">
-                        Recebemos sua selfie privada. Assim que nossa equipe confirmar que o rosto
-                        corresponde à foto de perfil, seu acesso e o selo azul{' '}
-                        <VerifiedBadge label="Verificado" size="sm" className="align-middle" />{' '}
-                        serão liberados automaticamente.
-                      </p>
-                      {typeof session.faceMatchScore === 'number' && (
-                        <p className="font-mono-num text-xs text-[#38BDF8] font-semibold pt-1">
-                          Compatibilidade facial registrada: {session.faceMatchScore}%
-                        </p>
+                {isVerificationLocked ? (
+                  <section className="max-w-xl mx-auto px-4 py-16 sm:py-24">
+                    <div className="p-7 rounded-2xl bg-[#12141A] border border-white/10 text-center space-y-5 shadow-2xl">
+                      <div className="w-14 h-14 mx-auto rounded-2xl bg-[#38BDF8]/10 border border-[#38BDF8]/30 flex items-center justify-center">
+                        <ShieldCheck className="w-7 h-7 text-[#38BDF8]" />
+                      </div>
+
+                      {session.selfieStatus === 'pending' ? (
+                        <>
+                          <div className="space-y-2">
+                            <h1 className="font-display text-2xl font-bold text-white">
+                              Verificação em análise humana
+                            </h1>
+                            <p className="text-sm text-zinc-400 leading-relaxed">
+                              Recebemos sua selfie privada. Assim que nossa equipe confirmar que o rosto
+                              corresponde à foto de perfil, seu acesso e o selo azul{' '}
+                              <VerifiedBadge label="Verificado" size="sm" className="align-middle" />{' '}
+                              serão liberados automaticamente.
+                            </p>
+                            {typeof session.faceMatchScore === 'number' && (
+                              <p className="font-mono-num text-xs text-[#38BDF8] font-semibold pt-1">
+                                Compatibilidade facial registrada: {session.faceMatchScore}%
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex flex-col sm:flex-row gap-2.5 pt-2 justify-center">
+                            <button
+                              type="button"
+                              onClick={() => void refreshMySession()}
+                              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#181B23] hover:bg-[#222634] border border-white/10 text-zinc-100 text-xs font-semibold cursor-pointer"
+                            >
+                              Atualizar status
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab('profile')}
+                              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] text-white text-xs font-semibold cursor-pointer"
+                            >
+                              Ver meu perfil
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="space-y-2">
+                            <h1 className="font-display text-2xl font-bold text-white">
+                              {session.selfieStatus === 'rejected'
+                                ? 'Refaça sua verificação facial'
+                                : 'Hora de verificar seu perfil'}
+                            </h1>
+                            <p className="text-sm text-zinc-400 leading-relaxed">
+                              {session.selfieStatus === 'rejected'
+                                ? 'Não conseguimos confirmar sua identidade na tentativa anterior. Tire uma nova selfie em local bem iluminado para liberar seu acesso e o selo azul.'
+                                : 'Seu período inicial de 10 minutos terminou. Para manter o TRÍA livre de perfis falsos, faça a verificação facial ao vivo (leva menos de 1 minuto).'}
+                            </p>
+                          </div>
+                          <div className="flex flex-col sm:flex-row gap-2.5 pt-2 justify-center">
+                            <button
+                              type="button"
+                              onClick={() => setGraceFaceModalOpen(true)}
+                              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#38BDF8] hover:bg-[#56CCF8] text-[#090A0D] text-xs font-bold cursor-pointer"
+                            >
+                              Iniciar verificação facial
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab('profile')}
+                              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#181B23] hover:bg-[#222634] border border-white/10 text-zinc-200 text-xs font-semibold cursor-pointer"
+                            >
+                              Ir para Meu Perfil
+                            </button>
+                          </div>
+                        </>
                       )}
                     </div>
-                    <div className="flex flex-col sm:flex-row gap-2.5 pt-2 justify-center">
-                      <button
-                        type="button"
-                        onClick={() => void refreshMySession()}
-                        className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#181B23] hover:bg-[#222634] border border-white/10 text-zinc-100 text-xs font-semibold cursor-pointer"
-                      >
-                        Atualizar status
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('profile')}
-                        className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] text-white text-xs font-semibold cursor-pointer"
-                      >
-                        Ver meu perfil
-                      </button>
-                    </div>
-                  </>
+                  </section>
+                ) : activeTab === 'discover' ? (
+                  <SwipeDeck
+                    profiles={activeDeckProfiles}
+                    reviews={activeDeckReviews}
+                    hasRealProfiles={hasRealProfiles}
+                    showingExample={deckProfiles.length === 0 && showExamplePreview}
+                    filters={filters}
+                    userCity={session.city}
+                    userState={session.state}
+                    notifyRegionalNew={Boolean(session.notifyRegionalNew)}
+                    onChangeStateFilter={(stateCode) =>
+                      setFilters((prev) => ({ ...prev, state: stateCode }))
+                    }
+                    onEnableRegionalAlerts={handleEnableRegionalAlerts}
+                    onToggleExample={setShowExamplePreview}
+                    canUndo={swipedIds.length > 0}
+                    onSwipe={handleSwipe}
+                    onUndo={handleUndo}
+                    onResetDeck={handleResetDeck}
+                    onBlockProfile={handleBlockProfile}
+                    onOpenReviewsTab={(profileId) => {
+                      setReviewTargetId(profileId);
+                      setActiveTab('reviews');
+                    }}
+                    onOpenFilters={() => setFilterModalOpen(true)}
+                  />
                 ) : (
-                  <>
-                    <div className="space-y-2">
-                      <h1 className="font-display text-2xl font-bold text-white">
-                        {session.selfieStatus === 'rejected'
-                          ? 'Refaça sua verificação facial'
-                          : 'Hora de verificar seu perfil'}
-                      </h1>
-                      <p className="text-sm text-zinc-400 leading-relaxed">
-                        {session.selfieStatus === 'rejected'
-                          ? 'Não conseguimos confirmar sua identidade na tentativa anterior. Tire uma nova selfie em local bem iluminado para liberar seu acesso e o selo azul.'
-                          : 'Seu período inicial de 10 minutos terminou. Para manter o TRÍA livre de perfis falsos, faça a verificação facial ao vivo (leva menos de 1 minuto).'}
-                      </p>
-                    </div>
-                    <div className="flex flex-col sm:flex-row gap-2.5 pt-2 justify-center">
-                      <button
-                        type="button"
-                        onClick={() => setGraceFaceModalOpen(true)}
-                        className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#38BDF8] hover:bg-[#56CCF8] text-[#090A0D] text-xs font-bold cursor-pointer"
-                      >
-                        Iniciar verificação facial
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('profile')}
-                        className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#181B23] hover:bg-[#222634] border border-white/10 text-zinc-200 text-xs font-semibold cursor-pointer"
-                      >
-                        Ir para Meu Perfil
-                      </button>
-                    </div>
-                  </>
+                  <MatchesChat
+                    matches={matches}
+                    profiles={enrichedProfiles}
+                    incomingLikes={incomingLikes}
+                    blockedIds={blockedIds}
+                    selectedProfileId={selectedChatId}
+                    onSelectMatch={handleSelectMatch}
+                    onLikeBack={(prof) => handleSwipe(prof, 'right')}
+                    onPassLike={(prof) => handleSwipe(prof, 'left')}
+                    onSendMessage={handleSendMessage}
+                    onTogglePhotoUnlock={handleTogglePhotoUnlock}
+                    onBlockProfile={handleBlockProfile}
+                    onOpenReviewForProfile={(profileId) => {
+                      setReviewTargetId(profileId);
+                      setActiveTab('reviews');
+                    }}
+                    onGoToDiscover={() => setActiveTab('discover')}
+                    compactDesktopSidebar
+                  />
                 )}
               </div>
-            </section>
-          ) : (
-            <>
-              {activeTab === 'discover' && (
-                <SwipeDeck
-                  profiles={activeDeckProfiles}
-                  reviews={activeDeckReviews}
-                  hasRealProfiles={hasRealProfiles}
-                  showingExample={deckProfiles.length === 0 && showExamplePreview}
-                  filters={filters}
-                  userCity={session.city}
-                  userState={session.state}
-                  notifyRegionalNew={Boolean(session.notifyRegionalNew)}
-                  onChangeStateFilter={(stateCode) =>
-                    setFilters((prev) => ({ ...prev, state: stateCode }))
-                  }
-                  onEnableRegionalAlerts={handleEnableRegionalAlerts}
-                  onToggleExample={setShowExamplePreview}
-                  canUndo={swipedIds.length > 0}
-                  onSwipe={handleSwipe}
-                  onUndo={handleUndo}
-                  onResetDeck={handleResetDeck}
-                  onBlockProfile={handleBlockProfile}
-                  onOpenReviewsTab={(profileId) => {
-                    setReviewTargetId(profileId);
-                    setActiveTab('reviews');
-                  }}
-                  onOpenFilters={() => setFilterModalOpen(true)}
-                />
-              )}
-
-              {activeTab === 'matches' && (
-                <MatchesChat
-                  matches={matches}
-                  profiles={enrichedProfiles}
-                  incomingLikes={incomingLikes}
-                  blockedIds={blockedIds}
-                  selectedProfileId={selectedChatId}
-                  onSelectMatch={handleSelectMatch}
-                  onLikeBack={(prof) => handleSwipe(prof, 'right')}
-                  onPassLike={(prof) => handleSwipe(prof, 'left')}
-                  onSendMessage={handleSendMessage}
-                  onTogglePhotoUnlock={handleTogglePhotoUnlock}
-                  onBlockProfile={handleBlockProfile}
-                  onOpenReviewForProfile={(profileId) => {
-                    setReviewTargetId(profileId);
-                    setActiveTab('reviews');
-                  }}
-                  onGoToDiscover={() => setActiveTab('discover')}
-                />
-              )}
-            </>
+            </div>
           )}
 
           {activeTab === 'reviews' && (
