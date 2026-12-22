@@ -171,6 +171,12 @@ export interface IncomingLikeRecord {
   createdAt: string;
 }
 
+export interface OutgoingLikeRecord {
+  profileId: string;
+  direction: 'right' | 'super';
+  createdAt: string;
+}
+
 export interface DiscoveryFilters {
   state: string; // 'ALL' or UF
   profileTypes: ProfileType[];

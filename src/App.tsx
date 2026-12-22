@@ -40,6 +40,7 @@ import {
   fetchIncomingLikesFromSupabase,
   fetchMatchesAndMessagesFromSupabase,
   fetchMyOrdersFromSupabase,
+  fetchMyOutgoingLikesFromSupabase,
   fetchMyProfileByAuthUserId,
   fetchMySwipedIdsFromSupabase,
   fetchProfilesFromSupabase,
@@ -73,6 +74,7 @@ import {
   IncomingLikeRecord,
   MatchRecord,
   OrderRecord,
+  OutgoingLikeRecord,
   Profile,
   SafetyReview,
   UserSession,
@@ -83,6 +85,7 @@ const STORAGE_KEYS = {
   swiped: 'tria_br_swiped_v2',
   blocked: 'tria_br_blocked_v2',
   matches: 'tria_br_matches_v2',
+  outgoingLikes: 'tria_br_outgoing_likes_v1',
   reviews: 'tria_br_reviews_v2',
   filters: 'tria_br_filters_v1',
   orders: 'tria_br_orders_v1',
@@ -158,6 +161,9 @@ export default function App() {
   const [graceFaceModalOpen, setGraceFaceModalOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [incomingLikes, setIncomingLikes] = useState<IncomingLikeRecord[]>([]);
+  const [outgoingLikes, setOutgoingLikes] = useState<OutgoingLikeRecord[]>(() =>
+    readStorage<OutgoingLikeRecord[]>(STORAGE_KEYS.outgoingLikes, [])
+  );
 
   const seenRemoteMatchesRef = useRef<Set<string> | null>(null);
   const seenRemoteLikesRef = useRef<Set<string> | null>(null);
@@ -209,6 +215,10 @@ export default function App() {
   useEffect(() => {
     window.localStorage.setItem(STORAGE_KEYS.matches, JSON.stringify(matches));
   }, [matches]);
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.outgoingLikes, JSON.stringify(outgoingLikes));
+  }, [outgoingLikes]);
 
   useEffect(() => {
     window.localStorage.setItem(STORAGE_KEYS.reviews, JSON.stringify(reviews));
@@ -558,14 +568,34 @@ export default function App() {
   const syncSocialStateFromSupabase = useCallback(async () => {
     if (!isSupabaseConfigured || !session?.id) return;
     const myId = session.id;
-    const [remoteSwiped, remoteLikes, remoteMatches] = await Promise.all([
+    const [remoteSwiped, remoteLikes, remoteOutgoing, remoteMatches] = await Promise.all([
       fetchMySwipedIdsFromSupabase(myId),
       fetchIncomingLikesFromSupabase(),
+      fetchMyOutgoingLikesFromSupabase(myId),
       fetchMatchesAndMessagesFromSupabase(myId),
     ]);
 
     if (remoteSwiped !== null && remoteSwiped.length > 0) {
       setSwipedIds((prev) => Array.from(new Set([...prev, ...remoteSwiped])));
+    }
+
+    if (remoteOutgoing !== null) {
+      const matchedIds = new Set((remoteMatches ?? []).map((m) => m.profileId));
+      const cleanRemote = remoteOutgoing.filter(
+        (o) => !blockedIdsRef.current.includes(o.profileId) && !matchedIds.has(o.profileId)
+      );
+      setOutgoingLikes((prev) => {
+        const remoteMap = new Map(cleanRemote.map((o) => [o.profileId, o]));
+        const recentThresholdMs = Date.now() - 15000;
+        const freshLocalOnly = prev.filter((o) => {
+          if (remoteMap.has(o.profileId)) return false;
+          if (blockedIdsRef.current.includes(o.profileId)) return false;
+          if (matchedIds.has(o.profileId)) return false;
+          const ts = new Date(o.createdAt).getTime();
+          return !Number.isNaN(ts) && ts > recentThresholdMs;
+        });
+        return [...freshLocalOnly, ...cleanRemote];
+      });
     }
 
     if (remoteLikes !== null) {
@@ -745,6 +775,7 @@ export default function App() {
     }
 
     const triggerLocalMatch = (isSuperMatch: boolean) => {
+      setOutgoingLikes((prev) => prev.filter((o) => o.profileId !== profile.id));
       const alreadyMatched = matches.some((m) => m.profileId === profile.id);
       if (alreadyMatched) return;
 
@@ -811,6 +842,23 @@ export default function App() {
       }
     };
 
+    if (direction === 'left') {
+      setOutgoingLikes((prev) => prev.filter((o) => o.profileId !== profile.id));
+    } else if (
+      !wasIncomingLike &&
+      !profile.likesYou &&
+      direction === 'right' &&
+      !matches.some((m) => m.profileId === profile.id)
+    ) {
+      setOutgoingLikes((prev) => {
+        if (prev.some((o) => o.profileId === profile.id)) return prev;
+        return [
+          { profileId: profile.id, direction: 'right', createdAt: new Date().toISOString() },
+          ...prev,
+        ];
+      });
+    }
+
     if (isSupabaseConfigured && session) {
       void (async () => {
         await recordSwipeInSupabase(session.id, profile.id, direction);
@@ -837,6 +885,7 @@ export default function App() {
     if (swipedIds.length === 0) return;
     const lastId = swipedIds[swipedIds.length - 1];
     setSwipedIds((prev) => prev.slice(0, -1));
+    setOutgoingLikes((prev) => prev.filter((o) => o.profileId !== lastId));
     setMatches((prev) => prev.filter((m) => m.profileId !== lastId));
   };
 
@@ -846,6 +895,7 @@ export default function App() {
 
   const handleBlockProfile = (profileId: string, reason?: string) => {
     setBlockedIds((prev) => (prev.includes(profileId) ? prev : [...prev, profileId]));
+    setOutgoingLikes((prev) => prev.filter((o) => o.profileId !== profileId));
     setMatches((prev) => prev.filter((m) => m.profileId !== profileId));
     setSelectedChatId((prev) => (prev === profileId ? null : prev));
     if (isSupabaseConfigured && session) {
@@ -1091,6 +1141,7 @@ export default function App() {
     setIsFounder(false);
     setAuthEmail(null);
     setIncomingLikes([]);
+    setOutgoingLikes([]);
     setActiveTab('discover');
     void signOutSupabase();
   };
@@ -1099,6 +1150,7 @@ export default function App() {
     setSwipedIds([]);
     setBlockedIds([]);
     setMatches([]);
+    setOutgoingLikes([]);
     setReviews(INITIAL_REVIEWS);
     setFilters(DEFAULT_FILTERS);
   };
@@ -1120,6 +1172,7 @@ export default function App() {
     setBlockedIds([]);
     setMatches([]);
     setIncomingLikes([]);
+    setOutgoingLikes([]);
     setOrders([]);
     setFilters(DEFAULT_FILTERS);
     setActiveTab('discover');
@@ -1165,6 +1218,7 @@ export default function App() {
                 matches={matches}
                 profiles={enrichedProfiles}
                 incomingLikes={incomingLikes}
+                outgoingLikes={outgoingLikes}
                 blockedIds={blockedIds}
                 selectedChatId={selectedChatId}
                 onOpenProfile={() => setActiveTab('profile')}
@@ -1346,6 +1400,7 @@ export default function App() {
                     matches={matches}
                     profiles={enrichedProfiles}
                     incomingLikes={incomingLikes}
+                    outgoingLikes={outgoingLikes}
                     blockedIds={blockedIds}
                     selectedProfileId={selectedChatId}
                     onSelectMatch={handleSelectMatch}

@@ -16,9 +16,11 @@ import {
   AppTab,
   IncomingLikeRecord,
   MatchRecord,
+  OutgoingLikeRecord,
   Profile,
   UserSession,
 } from '../types';
+import { PendingLikesBubbles } from './PendingLikesBubbles';
 
 interface TinderSidebarProps {
   session: UserSession;
@@ -27,6 +29,7 @@ interface TinderSidebarProps {
   matches: MatchRecord[];
   profiles: Profile[];
   incomingLikes: IncomingLikeRecord[];
+  outgoingLikes?: OutgoingLikeRecord[];
   blockedIds: string[];
   selectedChatId: string | null;
   onOpenProfile: () => void;
@@ -48,6 +51,7 @@ export const TinderSidebar: React.FC<TinderSidebarProps> = ({
   matches,
   profiles,
   incomingLikes,
+  outgoingLikes = [],
   blockedIds,
   selectedChatId,
   onOpenProfile,
@@ -64,7 +68,6 @@ export const TinderSidebar: React.FC<TinderSidebarProps> = ({
   const [sidebarTab, setSidebarTab] = useState<'matches' | 'messages'>('matches');
   const [searchQuery, setSearchQuery] = useState('');
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
-  const [selectedLikeId, setSelectedLikeId] = useState<string | null>(null);
 
   const visibleMatches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -91,6 +94,17 @@ export const TinderSidebar: React.FC<TinderSidebarProps> = ({
     [incomingLikes, blockedIds, matches]
   );
 
+  const visibleOutgoingLikes = useMemo(
+    () =>
+      outgoingLikes.filter(
+        (like) =>
+          !blockedIds.includes(like.profileId) &&
+          !matches.some((m) => m.profileId === like.profileId) &&
+          !visibleIncomingLikes.some((l) => l.profileId === like.profileId)
+      ),
+    [outgoingLikes, blockedIds, matches, visibleIncomingLikes]
+  );
+
   const conversationMatches = visibleMatches.filter((m) =>
     m.messages.some((msg) => msg.sender !== 'system')
   );
@@ -99,12 +113,6 @@ export const TinderSidebar: React.FC<TinderSidebarProps> = ({
   const totalUnreadMsgs = matches
     .filter((m) => !blockedIds.includes(m.profileId))
     .reduce((sum, m) => sum + m.unreadCount, 0);
-
-  const selectedLike =
-    visibleIncomingLikes.find((l) => l.profileId === selectedLikeId) || null;
-  const selectedLikeProfile = selectedLike
-    ? profiles.find((p) => p.id === selectedLike.profileId) || null
-    : null;
 
   const handleImgError = (id: string) => {
     setFailedImages((prev) => ({ ...prev, [id]: true }));
@@ -274,7 +282,9 @@ export const TinderSidebar: React.FC<TinderSidebarProps> = ({
       <div className="flex-1 overflow-y-auto p-3">
         {sidebarTab === 'matches' ? (
           <div className="space-y-3">
-            {visibleIncomingLikes.length === 0 && visibleMatches.length === 0 ? (
+            {visibleIncomingLikes.length === 0 &&
+            visibleOutgoingLikes.length === 0 &&
+            visibleMatches.length === 0 ? (
               <div className="py-12 px-4 text-center space-y-2.5">
                 <div className="w-12 h-12 mx-auto rounded-2xl bg-[#161922] border border-white/[0.08] flex items-center justify-center text-[#FF5864]">
                   <Heart className="w-6 h-6" />
@@ -285,178 +295,82 @@ export const TinderSidebar: React.FC<TinderSidebarProps> = ({
                 <p className="text-xs text-zinc-400 leading-relaxed">
                   {searchQuery
                     ? 'Tente outro nome ou limpe a busca acima.'
-                    : 'Curta perfis nos cards ao lado. Quem te curtir aparece primeiro aqui com foto borrada.'}
+                    : 'Curta perfis nos cards ao lado. Curtidas pendentes e quem te curtir aparecem aqui em bolinhas borradas.'}
                 </p>
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-3 gap-2">
-                  {/* Blurred Likes Card Shortcut (Tinder Gold tile) */}
-                  {visibleIncomingLikes.length > 0 && !searchQuery && (
-                    <button
-                      type="button"
-                      onClick={onOpenLikes}
-                      className="relative aspect-[3/4] rounded-xl overflow-hidden bg-gradient-to-br from-amber-500/35 via-[#251A13] to-[#12141A] border border-amber-400/75 hover:border-amber-300 transition-all cursor-pointer flex flex-col items-center justify-center p-2 text-center gap-1"
-                    >
-                      <span className="w-9 h-9 rounded-full bg-amber-400 text-[#090A0D] font-mono-num text-xs font-extrabold flex items-center justify-center shadow-lg">
-                        {visibleIncomingLikes.length}
-                      </span>
-                      <span className="text-[10px] font-bold text-amber-200 leading-tight">
-                        Curtidas
-                      </span>
-                    </button>
+                {!searchQuery &&
+                  (visibleIncomingLikes.length > 0 || visibleOutgoingLikes.length > 0) && (
+                    <div className="pb-2 border-b border-white/[0.07]">
+                      <PendingLikesBubbles
+                        incomingLikes={visibleIncomingLikes}
+                        outgoingLikes={visibleOutgoingLikes}
+                        profiles={profiles}
+                        compact
+                        onOpenLikesPage={onOpenLikes}
+                        onLikeBack={onLikeBack}
+                        onPassLike={onPassLike}
+                      />
+                    </div>
                   )}
 
-                  {/* First Blurred Incoming Like tiles */}
-                  {!searchQuery &&
-                    visibleIncomingLikes.slice(0, 2).map((like) => {
-                      const prof = profiles.find((p) => p.id === like.profileId);
-                      const isActive = selectedLikeId === like.profileId;
+                {visibleMatches.length > 0 && (
+                  <div className="grid grid-cols-3 gap-2">
+                    {/* Confirmed Match Photo Tiles */}
+                    {visibleMatches.map((match) => {
+                      const prof = profiles.find((p) => p.id === match.profileId);
+                      if (!prof) return null;
+                      const isSelected = activeTab === 'matches' && selectedChatId === prof.id;
+                      const isHidden = prof.discreetMode && !match.photoUnlocked;
                       return (
                         <button
-                          key={`like_${like.profileId}`}
+                          key={prof.id}
                           type="button"
-                          onClick={() => setSelectedLikeId(isActive ? null : like.profileId)}
-                          className={`relative aspect-[3/4] rounded-xl overflow-hidden bg-[#090A0D] border transition-all cursor-pointer ${
-                            isActive
+                          onClick={() => onSelectMatch(prof.id)}
+                          className={`relative aspect-[3/4] rounded-xl overflow-hidden bg-[#161922] border transition-all cursor-pointer group ${
+                            isSelected
                               ? 'border-[#FF5864] ring-2 ring-[#FF5864]/40'
-                              : like.direction === 'super'
-                                ? 'border-[#38BDF8]/80'
-                                : 'border-amber-400/60 hover:border-amber-300'
+                              : 'border-white/10 hover:border-white/30'
                           }`}
                         >
-                          {prof?.imageUrl && !failedImages[prof.id] ? (
+                          {prof.imageUrl && !failedImages[prof.id] && !isHidden ? (
                             <img
                               src={prof.imageUrl}
-                              alt="Curtiu você"
+                              alt={prof.name}
                               referrerPolicy="no-referrer"
                               onError={() => handleImgError(prof.id)}
-                              className="w-full h-full object-cover blur-lg scale-125 brightness-75 select-none pointer-events-none"
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                             />
                           ) : (
-                            <div className="w-full h-full bg-gradient-to-br from-[#2B1142] via-[#1B1324] to-[#4A1219]" />
-                          )}
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent flex flex-col justify-between p-1.5">
-                            <div className="flex justify-end">
-                              <span
-                                className={`w-5 h-5 rounded-full flex items-center justify-center ${
-                                  like.direction === 'super'
-                                    ? 'bg-[#38BDF8] text-[#090A0D]'
-                                    : 'bg-amber-400 text-[#090A0D]'
-                                }`}
-                              >
-                                {like.direction === 'super' ? (
-                                  <Sparkles className="w-3 h-3" />
-                                ) : (
-                                  <Heart className="w-2.5 h-2.5 fill-[#090A0D]" />
-                                )}
-                              </span>
+                            <div className="w-full h-full bg-[#1B1F2A] flex items-center justify-center">
+                              {isHidden ? (
+                                <EyeOff className="w-5 h-5 text-[#FF5864]" />
+                              ) : (
+                                <span className="text-sm font-bold text-zinc-300">
+                                  {prof.name.slice(0, 2).toUpperCase()}
+                                </span>
+                              )}
                             </div>
-                            <p className="text-[10px] font-bold text-white truncate text-left">
-                              {like.direction === 'super' ? 'Super' : prof?.state ?? 'Novo'}
-                            </p>
+                          )}
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent flex flex-col justify-between p-1.5">
+                            <div className="flex justify-end">
+                              {match.unreadCount > 0 && (
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#FF5864] ring-2 ring-[#0D0F15]" />
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1 min-w-0">
+                              <p className="text-[11px] font-bold text-white truncate">
+                                {prof.name.split(' ')[0]}
+                              </p>
+                              {prof.verifiedSelfie && (
+                                <BadgeCheck className="w-3 h-3 text-[#38BDF8] shrink-0" />
+                              )}
+                            </div>
                           </div>
                         </button>
                       );
                     })}
-
-                  {/* Confirmed Match Photo Tiles */}
-                  {visibleMatches.map((match) => {
-                    const prof = profiles.find((p) => p.id === match.profileId);
-                    if (!prof) return null;
-                    const isSelected = activeTab === 'matches' && selectedChatId === prof.id;
-                    const isHidden = prof.discreetMode && !match.photoUnlocked;
-                    return (
-                      <button
-                        key={prof.id}
-                        type="button"
-                        onClick={() => onSelectMatch(prof.id)}
-                        className={`relative aspect-[3/4] rounded-xl overflow-hidden bg-[#161922] border transition-all cursor-pointer group ${
-                          isSelected
-                            ? 'border-[#FF5864] ring-2 ring-[#FF5864]/40'
-                            : 'border-white/10 hover:border-white/30'
-                        }`}
-                      >
-                        {prof.imageUrl && !failedImages[prof.id] && !isHidden ? (
-                          <img
-                            src={prof.imageUrl}
-                            alt={prof.name}
-                            referrerPolicy="no-referrer"
-                            onError={() => handleImgError(prof.id)}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-                          />
-                        ) : (
-                          <div className="w-full h-full bg-[#1B1F2A] flex items-center justify-center">
-                            {isHidden ? (
-                              <EyeOff className="w-5 h-5 text-[#FF5864]" />
-                            ) : (
-                              <span className="text-sm font-bold text-zinc-300">
-                                {prof.name.slice(0, 2).toUpperCase()}
-                              </span>
-                            )}
-                          </div>
-                        )}
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent flex flex-col justify-between p-1.5">
-                          <div className="flex justify-end">
-                            {match.unreadCount > 0 && (
-                              <span className="w-2.5 h-2.5 rounded-full bg-[#FF5864] ring-2 ring-[#0D0F15]" />
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1 min-w-0">
-                            <p className="text-[11px] font-bold text-white truncate">
-                              {prof.name.split(' ')[0]}
-                            </p>
-                            {prof.verifiedSelfie && (
-                              <BadgeCheck className="w-3 h-3 text-[#38BDF8] shrink-0" />
-                            )}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Quick inline card for blurred like */}
-                {selectedLike && (
-                  <div className="p-3 rounded-xl bg-[#151822] border border-[#FF5864]/35 space-y-2.5 text-xs animate-tria-sheet-up">
-                    <div className="space-y-0.5">
-                      <p className="font-semibold text-white">
-                        {selectedLike.direction === 'super'
-                          ? 'Super Like recebido!'
-                          : 'Alguém curtiu você'}
-                      </p>
-                      <p className="text-[11px] text-zinc-400">
-                        {selectedLikeProfile
-                          ? `${selectedLikeProfile.type} · ${selectedLikeProfile.city}, ${selectedLikeProfile.state}`
-                          : 'Curta de volta para liberar foto e chat.'}
-                      </p>
-                    </div>
-                    {selectedLikeProfile && (
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onPassLike(selectedLikeProfile);
-                            setSelectedLikeId(null);
-                          }}
-                          className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#1D212E] hover:bg-[#272C3D] text-zinc-300 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <X className="w-3 h-3" />
-                          <span>Passar</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onLikeBack(selectedLikeProfile);
-                            setSelectedLikeId(null);
-                          }}
-                          className="flex-1 min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#090A0D] text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
-                        >
-                          <Heart className="w-3 h-3 fill-[#090A0D]" />
-                          <span>Match!</span>
-                        </button>
-                      </div>
-                    )}
                   </div>
                 )}
               </>

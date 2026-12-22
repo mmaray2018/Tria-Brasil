@@ -17,6 +17,7 @@ import {
   MatchRecord,
   OrderRecord,
   OrderStatus,
+  OutgoingLikeRecord,
   PlanTier,
   Profile,
   SafetyReview,
@@ -392,6 +393,29 @@ export async function fetchMySwipedIdsFromSupabase(
       .limit(500);
     if (error || !data) return null;
     return data.map((row) => String(row.target_id));
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchMyOutgoingLikesFromSupabase(
+  myProfileId: string
+): Promise<OutgoingLikeRecord[] | null> {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase
+      .from('swipes')
+      .select('target_id, direction, created_at')
+      .eq('swiper_id', myProfileId)
+      .in('direction', ['right', 'super'])
+      .order('created_at', { ascending: false })
+      .limit(200);
+    if (error || !data) return null;
+    return data.map((row) => ({
+      profileId: String(row.target_id),
+      direction: row.direction === 'super' ? 'super' : 'right',
+      createdAt: String(row.created_at ?? new Date().toISOString()),
+    }));
   } catch {
     return null;
   }
