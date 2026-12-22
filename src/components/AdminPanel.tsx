@@ -87,8 +87,8 @@ interface AdminPanelProps {
   onRefreshPublicData?: () => void;
 }
 
-const APP_PUBLIC_URL = 'https://tria-brasil2.vercel.app/';
-const APP_SP_URL = 'https://tria-brasil2.vercel.app/?estado=SP';
+const APP_PUBLIC_URL = 'https://www.trisalbrasil.com/';
+const APP_SP_URL = 'https://www.trisalbrasil.com/?estado=SP';
 const APP_INVITE_TEXT = `Conheça o TRÍA Brasil (18+ · Beta Gratuito): conexões consensuais com Selo Azul ao vivo (sem RG/CNH), Modo Discreto e foco em respeito. Acesse direto: ${APP_PUBLIC_URL}`;
 
 function formatBRL(value: number): string {

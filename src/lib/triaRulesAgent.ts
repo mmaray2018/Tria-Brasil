@@ -34,10 +34,10 @@ export function buildExactCanalSpDraft(newBlueSpCount: number): string {
         ? '1 novo perfil verificado de SP'
         : `${newBlueSpCount} novos perfis verificados de SP`;
     return newBlueSpCount === 1
-      ? `Entrou ${noun} hoje. Abre o app e filtra SÓ SP: https://tria-brasil2.vercel.app/`
-      : `Entraram ${noun} hoje. Abre o app e filtra SÓ SP: https://tria-brasil2.vercel.app/`;
+      ? `Entrou ${noun} hoje. Abre o app e filtra SÓ SP: https://www.trisalbrasil.com/`
+      : `Entraram ${noun} hoje. Abre o app e filtra SÓ SP: https://www.trisalbrasil.com/`;
   }
-  return `Alô SP: estamos reunindo novos perfis com Selo Azul com discrição e respeito. Abre o app, filtra SÓ SP e ativa o aviso discreto: https://tria-brasil2.vercel.app/`;
+  return `Alô SP: estamos reunindo novos perfis com Selo Azul com discrição e respeito. Abre o app, filtra SÓ SP e ativa o aviso discreto: https://www.trisalbrasil.com/`;
 }
 
 /**

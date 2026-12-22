@@ -4,7 +4,7 @@ import feedImage from '../assets/images/tria_v2_feed_1797728641913.jpg';
 import storiesImage from '../assets/images/tria_v2_stories_1797728643077.jpg';
 import bannerImage from '../assets/images/tria_v2_banner_1797728642711.jpg';
 
-const SITE_URL = 'https://tria-brasil2.vercel.app/';
+const SITE_URL = 'https://www.trisalbrasil.com/';
 
 const CAMPAIGN_ASSETS = [
   {
