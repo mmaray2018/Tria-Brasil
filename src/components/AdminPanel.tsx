@@ -5,11 +5,13 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  Copy,
   Crown,
   CreditCard,
   Eye,
   Globe,
   Image as ImageIcon,
+  Link2,
   Loader2,
   Lock,
   MapPin,
@@ -19,6 +21,7 @@ import {
   Radar,
   RefreshCw,
   Search,
+  Share2,
   ShieldAlert,
   ShieldCheck,
   Smartphone,
@@ -84,6 +87,10 @@ interface AdminPanelProps {
   onRefreshPublicData?: () => void;
 }
 
+const APP_PUBLIC_URL = 'https://tria-brasil2.vercel.app/';
+const APP_SP_URL = 'https://tria-brasil2.vercel.app/?estado=SP';
+const APP_INVITE_TEXT = `Conheça o TRÍA Brasil (18+ · Beta Gratuito): conexões consensuais com Selo Azul ao vivo (sem RG/CNH), Modo Discreto e foco em respeito. Acesse direto: ${APP_PUBLIC_URL}`;
+
 function formatBRL(value: number): string {
   return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
@@ -137,6 +144,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [confirmKey, setConfirmKey] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [copiedLinkKey, setCopiedLinkKey] = useState<string | null>(null);
   const [radarSelectedBannerId, setRadarSelectedBannerId] = useState<string | null>(null);
   const [bannerRefreshToken, setBannerRefreshToken] = useState(0);
   const [mediaPreview, setMediaPreview] = useState<{
@@ -174,6 +182,43 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const showNotice = (msg: string) => {
     setFeedback(msg);
     window.setTimeout(() => setFeedback(null), 3000);
+  };
+
+  const handleCopyShareText = async (key: string, text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'absolute';
+      textarea.style.left = '-9999px';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    setCopiedLinkKey(key);
+    showNotice(`${label} copiado!`);
+    window.setTimeout(() => setCopiedLinkKey(null), 2200);
+  };
+
+  const handleShareAppLink = async () => {
+    const nav = navigator as Navigator & { share?: (data?: ShareData) => boolean | Promise<void> };
+    if (typeof nav.share === 'function') {
+      try {
+        await nav.share({
+          title: 'TRÍA Brasil (18+ · Beta Gratuito)',
+          text: APP_INVITE_TEXT,
+          url: APP_PUBLIC_URL,
+        });
+        showNotice('Link compartilhado!');
+        return;
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+      }
+    }
+    await handleCopyShareText('invite', APP_INVITE_TEXT, 'Convite com link');
   };
 
   const profileNameMap = useMemo(() => {
@@ -673,6 +718,67 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           )}
           <span>Atualizar agora</span>
         </button>
+      </div>
+
+      {/* Founder Quick Share App Link Bar */}
+      <div className="p-4 sm:p-5 rounded-2xl bg-[#12141A] border border-white/[0.08] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="min-w-0 space-y-1">
+          <div className="flex items-center gap-2 text-xs font-semibold text-white">
+            <Link2 className="w-4 h-4 text-[#38BDF8] shrink-0" />
+            <span>Compartilhar link do app</span>
+          </div>
+          <p className="font-mono-num text-xs text-zinc-300 truncate">{APP_PUBLIC_URL}</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => void handleCopyShareText('main', APP_PUBLIC_URL, 'Link do app')}
+            className="min-h-[38px] px-3.5 py-2 rounded-xl bg-[#181B23] hover:bg-[#232836] border border-white/10 text-xs font-semibold text-zinc-100 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            {copiedLinkKey === 'main' ? (
+              <Check className="w-3.5 h-3.5 text-emerald-400" />
+            ) : (
+              <Copy className="w-3.5 h-3.5 text-[#38BDF8]" />
+            )}
+            <span>{copiedLinkKey === 'main' ? 'Copiado' : 'Copiar link'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleCopyShareText('sp', APP_SP_URL, 'Link Só SP')}
+            className="min-h-[38px] px-3.5 py-2 rounded-xl bg-[#181B23] hover:bg-[#232836] border border-white/10 text-xs font-semibold text-zinc-100 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            {copiedLinkKey === 'sp' ? (
+              <Check className="w-3.5 h-3.5 text-emerald-400" />
+            ) : (
+              <MapPin className="w-3.5 h-3.5 text-emerald-400" />
+            )}
+            <span>{copiedLinkKey === 'sp' ? 'Copiado' : 'Copiar Só SP'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleCopyShareText('invite', APP_INVITE_TEXT, 'Convite pronto')}
+            className="min-h-[38px] px-3.5 py-2 rounded-xl bg-[#181B23] hover:bg-[#232836] border border-white/10 text-xs font-semibold text-zinc-100 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            {copiedLinkKey === 'invite' ? (
+              <Check className="w-3.5 h-3.5 text-emerald-400" />
+            ) : (
+              <Copy className="w-3.5 h-3.5 text-amber-300" />
+            )}
+            <span>{copiedLinkKey === 'invite' ? 'Copiado' : 'Copiar convite'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleShareAppLink()}
+            className="min-h-[38px] px-4 py-2 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] text-xs font-semibold text-white inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span>Compartilhar</span>
+          </button>
+        </div>
       </div>
 
       {/* Notices */}
