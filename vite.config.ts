@@ -5,6 +5,94 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
+type DisguiseKey = 'calculadora' | 'notas' | 'clima' | 'treino' | 'compras';
+
+const DISGUISE_HTML_SPECS: Record<
+  DisguiseKey,
+  {name: string; shortName: string; description: string; themeColor: string}
+> = {
+  calculadora: {
+    name: 'Calculadora',
+    shortName: 'Calculadora',
+    description: 'Calculadora simples e rápida para o dia a dia.',
+    themeColor: '#111827',
+  },
+  notas: {
+    name: 'Notas',
+    shortName: 'Notas',
+    description: 'Bloco de notas simples para anotações rápidas.',
+    themeColor: '#18150F',
+  },
+  clima: {
+    name: 'Clima',
+    shortName: 'Clima',
+    description: 'Consulta rápida de previsão e condições do tempo.',
+    themeColor: '#0F2942',
+  },
+  treino: {
+    name: 'Treino',
+    shortName: 'Treino',
+    description: 'Registro simples de treinos e rotina diária.',
+    themeColor: '#0B1513',
+  },
+  compras: {
+    name: 'Lista de Compras',
+    shortName: 'Compras',
+    description: 'Lista prática para organizar suas compras da semana.',
+    themeColor: '#111521',
+  },
+};
+
+function buildDisguisedHtml(baseHtml: string, id: DisguiseKey): string {
+  const spec = DISGUISE_HTML_SPECS[id];
+  let html = baseHtml;
+
+  // Strip SEO / OpenGraph / canonical tags referencing the real brand
+  html = html.replace(/\s*<meta\s+property="og:[^"]*"\s+content="[^"]*"\s*\/?>/gi, '');
+  html = html.replace(/\s*<meta\s+name="twitter:[^"]*"\s+content="[^"]*"\s*\/?>/gi, '');
+  html = html.replace(/\s*<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/gi, '');
+
+  // Remove any existing manifest link(s) so there is strictly one manifest per page
+  html = html.replace(/\s*<link\s+rel="manifest"[^>]*\/?>/gi, '');
+
+  // Replace title, description, theme-color, apple meta, and icons
+  html = html.replace(/<title>[^<]*<\/title>/i, `<title>${spec.name}</title>`);
+  html = html.replace(
+    /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+    `<meta name="description" content="${spec.description}" />`
+  );
+  html = html.replace(
+    /<meta\s+name="theme-color"\s+content="[^"]*"\s*\/?>/i,
+    `<meta name="theme-color" content="${spec.themeColor}" />`
+  );
+  html = html.replace(
+    /<meta\s+name="apple-mobile-web-app-title"\s+content="[^"]*"\s*\/?>/i,
+    `<meta name="apple-mobile-web-app-title" content="${spec.shortName}" />`
+  );
+  html = html.replace(
+    /<link\s+rel="apple-touch-icon"[^>]*\/?>/i,
+    `<link rel="apple-touch-icon" href="/disguise/${id}/apple-touch-icon.png" />`
+  );
+  html = html.replace(
+    /<link\s+rel="icon"[^>]*\/?>/i,
+    `<link rel="icon" type="image/png" href="/disguise/${id}/icon-192.png" />`
+  );
+
+  // Inject robots noindex/nofollow, disguise manifest, and synchronous localStorage boot script
+  const injectedHead = `    <meta name="robots" content="noindex, nofollow" />
+    <link rel="manifest" href="/manifest-${id}.webmanifest" />
+    <script>(function(){try{localStorage.setItem('tria_br_app_disguise_v1','${id}');}catch(e){}document.documentElement.style.backgroundColor='${spec.themeColor}';})();</script>`;
+  html = html.replace('</head>', `${injectedHead}\n  </head>`);
+
+  // Ensure very first painted body frame matches the disguise neutral theme color
+  html = html.replace(
+    /<body([^>]*)>/i,
+    `<body$1 style="background-color:${spec.themeColor}">`
+  );
+
+  return html;
+}
+
 export default defineConfig(() => {
   return {
     plugins: [
@@ -50,6 +138,8 @@ export default defineConfig(() => {
           skipWaiting: true,
           clientsClaim: true,
           cleanupOutdatedCaches: true,
+          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+          navigateFallbackDenylist: [/^\/d\//, /^\/manifest-.*\.webmanifest$/],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           runtimeCaching: [
             {
@@ -87,6 +177,54 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
+      // Generates the 5 standalone disguised PWA entry HTMLs (/d/*.html) from the
+      // compiled index.html so hashed JS/CSS always match, zero redirects occur,
+      // and the default Trisal Brasil index.html / manifest remain untouched.
+      {
+        name: 'generate-disguise-pages',
+        configureServer(server) {
+          server.middlewares.use(async (req, res, next) => {
+            const rawUrl = (req.url || '').split('?')[0];
+            const match = rawUrl.match(/^\/d\/(calculadora|notas|clima|treino|compras)\.html$/);
+            if (!match) {
+              next();
+              return;
+            }
+            const id = match[1] as DisguiseKey;
+            try {
+              const template = fs.readFileSync(path.resolve(__dirname, 'index.html'), 'utf-8');
+              const transformed = await server.transformIndexHtml(rawUrl, template);
+              const disguised = buildDisguisedHtml(transformed, id);
+              res.statusCode = 200;
+              res.setHeader('Content-Type', 'text/html; charset=utf-8');
+              res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+              res.end(disguised);
+            } catch (err) {
+              next(err as Error);
+            }
+          });
+        },
+        closeBundle(error?: Error): void {
+          if (error) {
+            return;
+          }
+          const distDir = path.resolve(__dirname, 'dist');
+          const baseIndexPath = path.resolve(distDir, 'index.html');
+          if (!fs.existsSync(baseIndexPath)) {
+            return;
+          }
+          const baseHtml = fs.readFileSync(baseIndexPath, 'utf-8');
+          const outDir = path.resolve(distDir, 'd');
+          fs.mkdirSync(outDir, {recursive: true});
+          (Object.keys(DISGUISE_HTML_SPECS) as DisguiseKey[]).forEach((id) => {
+            fs.writeFileSync(
+              path.resolve(outDir, `${id}.html`),
+              buildDisguisedHtml(baseHtml, id),
+              'utf-8'
+            );
+          });
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

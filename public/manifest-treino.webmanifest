@@ -1,0 +1,33 @@
+{
+  "id": "/d/treino.html",
+  "name": "Treino",
+  "short_name": "Treino",
+  "description": "Registro simples de treinos e rotina diária.",
+  "theme_color": "#0B1513",
+  "background_color": "#0B1513",
+  "display": "standalone",
+  "orientation": "portrait",
+  "lang": "pt-BR",
+  "start_url": "/d/treino.html",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/disguise/treino/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/disguise/treino/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/disguise/treino/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

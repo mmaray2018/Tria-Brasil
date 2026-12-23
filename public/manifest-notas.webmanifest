@@ -1,0 +1,33 @@
+{
+  "id": "/d/notas.html",
+  "name": "Notas",
+  "short_name": "Notas",
+  "description": "Bloco de notas simples para anotações rápidas.",
+  "theme_color": "#18150F",
+  "background_color": "#18150F",
+  "display": "standalone",
+  "orientation": "portrait",
+  "lang": "pt-BR",
+  "start_url": "/d/notas.html",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/disguise/notas/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/disguise/notas/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/disguise/notas/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

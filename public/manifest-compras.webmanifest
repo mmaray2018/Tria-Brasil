@@ -1,0 +1,33 @@
+{
+  "id": "/d/compras.html",
+  "name": "Lista de Compras",
+  "short_name": "Compras",
+  "description": "Lista prática para organizar suas compras da semana.",
+  "theme_color": "#111521",
+  "background_color": "#111521",
+  "display": "standalone",
+  "orientation": "portrait",
+  "lang": "pt-BR",
+  "start_url": "/d/compras.html",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/disguise/compras/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/disguise/compras/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/disguise/compras/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

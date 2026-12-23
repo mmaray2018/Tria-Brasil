@@ -1,6 +1,16 @@
-import React, { useState } from 'react';
-import { Download, Share, Smartphone, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Download } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import {
+  AppDisguiseId,
+  clearDisguiseInstallQuery,
+  hasPendingDisguiseInstallQuery,
+} from '../lib/appDisguise';
+import { AppDisguiseModal } from './AppDisguiseModal';
+
+// Prevents multiple mounted PWAInstallButton instances (Header, AuthEntry, MyProfile)
+// from opening duplicate modals when returning from /d/<disguise>.html?instalar=1.
+let autoPromptConsumedForPage = false;
 
 interface PWAInstallButtonProps {
   variant?: 'primary' | 'subtle' | 'full' | 'header';
@@ -14,18 +24,27 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   className = '',
 }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
-  const [showGuide, setShowGuide] = useState(false);
+  const [showDisguisePicker, setShowDisguisePicker] = useState(false);
+  const [autoSelectedId, setAutoSelectedId] = useState<AppDisguiseId | undefined>(undefined);
+
+  useEffect(() => {
+    if (isInstalled || autoPromptConsumedForPage) return;
+    const pendingId = hasPendingDisguiseInstallQuery();
+    if (pendingId) {
+      autoPromptConsumedForPage = true;
+      setAutoSelectedId(pendingId);
+      setShowDisguisePicker(true);
+      clearDisguiseInstallQuery();
+    }
+  }, [isInstalled]);
 
   if (isInstalled) {
     return null;
   }
 
-  const handleClick = async () => {
-    if (isInstallable) {
-      await install();
-      return;
-    }
-    setShowGuide(true);
+  const handleClick = () => {
+    setAutoSelectedId(undefined);
+    setShowDisguisePicker(true);
   };
 
   const buttonClasses =
@@ -51,87 +70,16 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         {variant === 'header' && <span className="sm:hidden">App</span>}
       </button>
 
-      {showGuide && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="pwa-guide-title"
-        >
-          <div className="w-full sm:max-w-md bg-[#12141A] border border-white/10 rounded-t-3xl sm:rounded-2xl overflow-hidden shadow-2xl">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.08]">
-              <div className="flex items-center gap-2.5">
-                <Smartphone className="w-5 h-5 text-[#FF453A]" />
-                <h3 id="pwa-guide-title" className="font-display text-base font-bold text-white">
-                  Instalar Trisal Brasil no seu dispositivo
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowGuide(false)}
-                aria-label="Fechar instruções de instalação"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-6 space-y-4 text-sm text-zinc-300 leading-relaxed">
-              {isIOS ? (
-                <ol className="space-y-3 list-decimal list-inside">
-                  <li>
-                    Abra este site no <strong className="text-white">Safari</strong>.
-                  </li>
-                  <li>
-                    Toque no botão{' '}
-                    <span className="inline-flex items-center gap-1 text-white font-semibold">
-                      <Share className="w-3.5 h-3.5 text-[#FF453A]" />
-                      Compartilhar
-                    </span>{' '}
-                    na barra inferior.
-                  </li>
-                  <li>
-                    Role para baixo e toque em{' '}
-                    <strong className="text-white">Adicionar à Tela de Início</strong>.
-                  </li>
-                </ol>
-              ) : (
-                <div className="space-y-3">
-                  <p>
-                    Use o Trisal Brasil em tela cheia, sem barra do navegador e com acesso rápido direto
-                    da tela inicial:
-                  </p>
-                  <ul className="space-y-2 text-xs sm:text-sm text-zinc-300">
-                    <li>
-                      <strong className="text-white">Android (Chrome):</strong> toque no menu{' '}
-                      <span className="font-mono-num">⋮</span> e selecione{' '}
-                      <strong className="text-white">Instalar aplicativo</strong> ou{' '}
-                      <strong className="text-white">Adicionar à tela inicial</strong>.
-                    </li>
-                    <li>
-                      <strong className="text-white">iPhone / iPad (Safari):</strong> toque em{' '}
-                      <strong className="text-white">Compartilhar</strong> e depois em{' '}
-                      <strong className="text-white">Adicionar à Tela de Início</strong>.
-                    </li>
-                    <li>
-                      <strong className="text-white">Computador (Chrome / Edge):</strong> clique no
-                      ícone de instalação na barra de endereços.
-                    </li>
-                  </ul>
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setShowGuide(false)}
-                className="w-full min-h-[44px] mt-2 px-4 py-2.5 rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] text-white text-sm font-semibold transition-colors cursor-pointer"
-              >
-                Entendi
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <AppDisguiseModal
+        isOpen={showDisguisePicker}
+        onClose={() => setShowDisguisePicker(false)}
+        isInstallable={isInstallable}
+        isIOS={isIOS}
+        isInstalled={isInstalled}
+        onTriggerNativeInstall={install}
+        mode="install"
+        initialSelectedId={autoSelectedId}
+      />
     </>
   );
 };

@@ -1,3 +1,5 @@
+import { DISGUISED_NOTIFICATION_TEXT, getStoredDisguise } from './appDisguise';
+
 const STORAGE_KEY = 'tria_br_notif_prefs_v1';
 
 export interface NotificationPrefs {
@@ -79,16 +81,25 @@ export async function showSystemNotification(
   const prefs = getNotificationPrefs();
   if (!payload.force && !prefs.enabled) return false;
 
-  const useDiscreet = prefs.discreetCopy;
-  const title = useDiscreet ? payload.discreetTitle || 'Trisal' : payload.title;
-  const body = useDiscreet
-    ? payload.discreetBody || 'Você tem uma nova atualização no app.'
-    : payload.body;
+  const disguise = getStoredDisguise();
+  const isCamouflaged = disguise.isCamouflaged;
+  const useDiscreet = prefs.discreetCopy || isCamouflaged;
+
+  const title = isCamouflaged
+    ? DISGUISED_NOTIFICATION_TEXT
+    : useDiscreet
+      ? payload.discreetTitle || 'Trisal'
+      : payload.title;
+  const body = isCamouflaged
+    ? DISGUISED_NOTIFICATION_TEXT
+    : useDiscreet
+      ? payload.discreetBody || 'Você tem uma nova atualização no app.'
+      : payload.body;
 
   const options: NotificationOptions = {
     body,
-    icon: '/pwa-192x192.png',
-    badge: '/pwa-192x192.png',
+    icon: isCamouflaged ? disguise.icon192 : '/pwa-192x192.png',
+    badge: isCamouflaged ? disguise.icon192 : '/pwa-192x192.png',
     tag: payload.tag,
     silent: false,
   };

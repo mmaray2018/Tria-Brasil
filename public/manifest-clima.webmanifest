@@ -1,0 +1,33 @@
+{
+  "id": "/d/clima.html",
+  "name": "Clima",
+  "short_name": "Clima",
+  "description": "Consulta rápida de previsão e condições do tempo.",
+  "theme_color": "#0F2942",
+  "background_color": "#0F2942",
+  "display": "standalone",
+  "orientation": "portrait",
+  "lang": "pt-BR",
+  "start_url": "/d/clima.html",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/disguise/clima/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/disguise/clima/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/disguise/clima/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

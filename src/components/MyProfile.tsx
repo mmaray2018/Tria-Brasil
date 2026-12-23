@@ -32,6 +32,7 @@ import {
 } from '../lib/geo';
 import { saveProfilePhotosArray, uploadProfileGalleryPhoto } from '../lib/storage';
 import { PresenceMode, ProfilePromptItem, ProfileType, UserSession } from '../types';
+import { AppDisguiseSettingsCard } from './AppDisguiseSettingsCard';
 import { FaceVerificationModal } from './FaceVerificationModal';
 import { LegalModal, LegalTab } from './LegalModal';
 import { NotificationSettingsCard } from './NotificationSettingsCard';
@@ -873,6 +874,7 @@ export const MyProfile: React.FC<MyProfileProps> = ({
               )}
             </div>
 
+            <AppDisguiseSettingsCard />
             <NotificationSettingsCard isFounder={isFounder} />
             <PrivacyTrustSection variant="compact" />
 

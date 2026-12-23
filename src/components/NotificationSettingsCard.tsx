@@ -8,6 +8,11 @@ import {
   saveNotificationPrefs,
   showSystemNotification,
 } from '../lib/notifications';
+import {
+  DISGUISE_EVENT_NAME,
+  DISGUISED_NOTIFICATION_TEXT,
+  getStoredDisguise,
+} from '../lib/appDisguise';
 
 interface NotificationSettingsCardProps {
   isFounder?: boolean;
@@ -25,9 +30,19 @@ export const NotificationSettingsCard: React.FC<NotificationSettingsCardProps> =
     () => getNotificationPrefs().discreetCopy
   );
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [camouflagedName, setCamouflagedName] = useState<string | null>(() => {
+    const d = getStoredDisguise();
+    return d.isCamouflaged ? d.shortName : null;
+  });
 
   useEffect(() => {
     setPermission(getNotificationPermission());
+    const syncDisguise = () => {
+      const d = getStoredDisguise();
+      setCamouflagedName(d.isCamouflaged ? d.shortName : null);
+    };
+    window.addEventListener(DISGUISE_EVENT_NAME, syncDisguise);
+    return () => window.removeEventListener(DISGUISE_EVENT_NAME, syncDisguise);
   }, []);
 
   const flash = (msg: string) => {
@@ -139,8 +154,19 @@ export const NotificationSettingsCard: React.FC<NotificationSettingsCardProps> =
             Texto discreto na tela bloqueada
           </strong>
           <br />
-          Mostra apenas <span className="text-zinc-200">"Trisal · Você tem uma nova atualização"</span>{' '}
-          para proteger sua privacidade.
+          {camouflagedName ? (
+            <>
+              Modo camuflado ativo ({camouflagedName}): mostra apenas{' '}
+              <span className="text-zinc-200">&ldquo;{DISGUISED_NOTIFICATION_TEXT}&rdquo;</span>{' '}
+              com o ícone do disfarce, sem nome e sem foto.
+            </>
+          ) : (
+            <>
+              Mostra apenas{' '}
+              <span className="text-zinc-200">&ldquo;Trisal · Você tem uma nova atualização&rdquo;</span>{' '}
+              para proteger sua privacidade.
+            </>
+          )}
         </span>
       </label>
 
