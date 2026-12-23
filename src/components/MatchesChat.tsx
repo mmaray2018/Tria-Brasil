@@ -9,10 +9,12 @@ import {
   Eye,
   EyeOff,
   Flag,
+  Flame,
   Heart,
   Info,
   MapPin,
   MessageCircle,
+  Search,
   Send,
   ShieldCheck,
   Smile,
@@ -116,6 +118,8 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [panelPhotoIdx, setPanelPhotoIdx] = useState(0);
   const [remoteTypingActive, setRemoteTypingActive] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [teamWelcomeOpen, setTeamWelcomeOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const typingChannelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
   const typingHideTimerRef = useRef<number | null>(null);
@@ -523,6 +527,92 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
             Ir para Descobrir
           </button>
         </div>
+
+        {/* Welcome card from Equipe Trisal Brasil so newcomers never see an empty cold chat */}
+        <button
+          type="button"
+          onClick={() => setTeamWelcomeOpen(true)}
+          className="w-full p-4 rounded-2xl bg-[#12141A] hover:bg-[#171A23] border border-white/[0.08] flex items-center gap-3.5 text-left transition-colors cursor-pointer"
+        >
+          <div className="w-12 h-12 rounded-full tria-gradient flex items-center justify-center text-white shrink-0 shadow-md">
+            <Flame className="w-6 h-6 fill-white" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <p className="font-display text-sm font-bold text-white truncate">
+                Equipe Trisal Brasil
+              </p>
+              <ShieldCheck className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+            </div>
+            <p className="text-xs text-zinc-400 truncate mt-0.5">
+              Boas-vindas e dicas rápidas para conexões seguras no Beta Gratuito.
+            </p>
+          </div>
+        </button>
+
+        {teamWelcomeOpen && (
+          <div
+            className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setTeamWelcomeOpen(false)}
+          >
+            <div
+              className="w-full max-w-md rounded-2xl bg-[#12141A] border border-white/10 p-6 space-y-4 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full tria-gradient flex items-center justify-center text-white shrink-0">
+                    <Flame className="w-5 h-5 fill-white" />
+                  </div>
+                  <div>
+                    <h3 className="font-display text-base font-bold text-white">
+                      Equipe Trisal Brasil
+                    </h3>
+                    <p className="text-[11px] text-zinc-400">Mensagem oficial · Zero anúncios</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTeamWelcomeOpen(false)}
+                  aria-label="Fechar"
+                  className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-zinc-300 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="space-y-3 text-xs text-zinc-300 leading-relaxed">
+                <p>
+                  Bem-vindo(a)! Enquanto os primeiros perfis da sua região chegam, aqui vão 3
+                  dicas simples para ter ótimas conexões por aqui:
+                </p>
+                <div className="p-3.5 rounded-xl bg-[#0D0F15] border border-white/[0.08] space-y-2">
+                  <p>
+                    <strong className="text-white">1. Capriche nas fotos e perguntas:</strong>{' '}
+                    perfis completos e legendas leves geram muito mais conversas reais.
+                  </p>
+                  <p>
+                    <strong className="text-white">2. Respeito e consentimento primeiro:</strong>{' '}
+                    use o Selo Azul, combine limites antes e aproveite o Modo Discreto se quiser.
+                  </p>
+                  <p>
+                    <strong className="text-white">3. Privacidade de verdade:</strong> sem
+                    anunciantes, sem compartilhar seu contato e com avaliação apenas após match.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setTeamWelcomeOpen(false);
+                  onGoToDiscover();
+                }}
+                className="w-full min-h-[42px] rounded-xl tria-gradient text-white text-xs font-bold cursor-pointer"
+              >
+                Explorar perfis agora
+              </button>
+            </div>
+          </div>
+        )}
       </section>
     );
   }
@@ -543,11 +633,23 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
           selectedProfileId ? 'hidden' : 'flex'
         } ${compactDesktopSidebar ? '' : selectedProfileId ? 'lg:flex' : ''}`}
       >
-        <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
-          <h2 className="font-display text-base font-bold text-white">
-            Matches ({visibleMatches.length})
-          </h2>
-          <span className="text-xs text-zinc-400">Brasil · 18+</span>
+        <div className="px-4 py-3 border-b border-white/[0.08] space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-lg font-bold text-white">Chat</h2>
+            <span className="text-xs text-zinc-400">
+              {visibleMatches.length} {visibleMatches.length === 1 ? 'match' : 'matches'}
+            </span>
+          </div>
+          <label className="relative block">
+            <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={`Buscar ${visibleMatches.length} ${visibleMatches.length === 1 ? 'match' : 'matches'}…`}
+              className="w-full min-h-[38px] pl-9 pr-3 rounded-full bg-[#191C24] border border-white/[0.08] focus:border-[#FF5864]/50 focus:outline-none text-xs text-white placeholder:text-zinc-500"
+            />
+          </label>
         </div>
 
         {session && onUpdateDailyNote && onUpdatePresenceMode && (
@@ -578,46 +680,179 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto divide-y divide-white/[0.06]">
-          {visibleMatches.map((match) => {
-            const prof = profiles.find((p) => p.id === match.profileId);
-            if (!prof) return null;
-            const isSelected = activeMatch?.profileId === prof.id;
-            const lastMsg = match.messages[match.messages.length - 1];
-
-            return (
-              <button
-                key={prof.id}
-                type="button"
-                onClick={() => onSelectMatch(prof.id)}
-                className={`w-full text-left px-4 py-3.5 flex items-center gap-3.5 transition-colors cursor-pointer ${
-                  isSelected ? 'bg-[#1A1E28]' : 'hover:bg-[#161922]'
-                }`}
-              >
-                {renderAvatar(prof, 'w-12 h-12')}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="font-display text-sm font-semibold text-white truncate">
-                      {prof.name}
-                    </p>
-                    <span className="font-mono-num text-[11px] text-zinc-400 shrink-0">
-                      {prof.safety.overall.toFixed(1)}
+        {/* Horizontal Novos Matches rounded vertical cards */}
+        {visibleMatches.length > 0 && (
+          <div className="px-4 py-3 border-b border-white/[0.08] space-y-2">
+            <p className="text-[11px] font-bold text-zinc-300 tracking-wide">
+              Novos Matches
+            </p>
+            <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
+              {visibleMatches.slice(0, 8).map((match) => {
+                const prof = profiles.find((p) => p.id === match.profileId);
+                if (!prof) return null;
+                const photo = getProfilePhotos(prof)[0];
+                const blurred = prof.discreetMode && !match.photoUnlocked;
+                return (
+                  <button
+                    key={prof.id}
+                    type="button"
+                    onClick={() => onSelectMatch(prof.id)}
+                    className="relative w-16 h-20 rounded-xl overflow-hidden bg-[#191C24] border border-white/10 hover:border-[#FF5864]/60 shrink-0 cursor-pointer transition-colors"
+                  >
+                    {photo && !failedImages[prof.id] ? (
+                      <img
+                        src={photo}
+                        alt={prof.name}
+                        referrerPolicy="no-referrer"
+                        onError={() =>
+                          setFailedImages((prev) => ({ ...prev, [prof.id]: true }))
+                        }
+                        className={`w-full h-full object-cover ${blurred ? 'blur-md scale-110' : ''}`}
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-xs font-bold text-zinc-300">
+                        {prof.name.slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/90 to-transparent" />
+                    <span className="absolute bottom-1 inset-x-1 text-[10px] font-bold text-white truncate text-center">
+                      {prof.name.split(' ')[0]}
                     </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="flex-1 overflow-y-auto divide-y divide-white/[0.06]">
+          <button
+            type="button"
+            onClick={() => setTeamWelcomeOpen(true)}
+            className="w-full text-left px-4 py-3 flex items-center gap-3.5 hover:bg-[#161922] transition-colors cursor-pointer"
+          >
+            <div className="w-11 h-11 rounded-full tria-gradient flex items-center justify-center text-white shrink-0">
+              <Flame className="w-5 h-5 fill-white" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <p className="font-display text-sm font-semibold text-white truncate">
+                  Equipe Trisal Brasil
+                </p>
+                <ShieldCheck className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+              </div>
+              <p className="text-xs text-zinc-400 truncate mt-0.5">
+                Dicas de segurança e privacidade no Beta Gratuito.
+              </p>
+            </div>
+          </button>
+
+          {visibleMatches
+            .filter((match) => {
+              const q = searchQuery.trim().toLowerCase();
+              if (!q) return true;
+              const prof = profiles.find((p) => p.id === match.profileId);
+              return Boolean(
+                prof &&
+                  (prof.name.toLowerCase().includes(q) ||
+                    prof.city.toLowerCase().includes(q) ||
+                    prof.type.toLowerCase().includes(q))
+              );
+            })
+            .map((match) => {
+              const prof = profiles.find((p) => p.id === match.profileId);
+              if (!prof) return null;
+              const isSelected = activeMatch?.profileId === prof.id;
+              const lastMsg = match.messages[match.messages.length - 1];
+
+              return (
+                <button
+                  key={prof.id}
+                  type="button"
+                  onClick={() => onSelectMatch(prof.id)}
+                  className={`w-full text-left px-4 py-3.5 flex items-center gap-3.5 transition-colors cursor-pointer ${
+                    isSelected ? 'bg-[#1A1E28]' : 'hover:bg-[#161922]'
+                  }`}
+                >
+                  {renderAvatar(prof, 'w-12 h-12')}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-display text-sm font-semibold text-white truncate">
+                        {prof.name}
+                      </p>
+                      <span className="font-mono-num text-[11px] text-zinc-400 shrink-0">
+                        {prof.safety.overall.toFixed(1)}
+                      </span>
+                    </div>
+                    <p className="text-xs text-zinc-400 truncate mt-0.5">
+                      {lastMsg ? lastMsg.text : `${prof.type} · ${prof.city}, ${prof.state}`}
+                    </p>
                   </div>
-                  <p className="text-xs text-zinc-400 truncate mt-0.5">
-                    {lastMsg ? lastMsg.text : `${prof.type} · ${prof.city}, ${prof.state}`}
-                  </p>
-                </div>
-                {match.unreadCount > 0 && (
-                  <span className="font-mono-num text-[11px] font-bold tria-gradient text-white px-2 py-0.5 rounded-full">
-                    {match.unreadCount}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+                  {match.unreadCount > 0 && (
+                    <span className="font-mono-num text-[11px] font-bold tria-gradient text-white px-2 py-0.5 rounded-full">
+                      {match.unreadCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
         </div>
       </aside>
+
+      {teamWelcomeOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setTeamWelcomeOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-[#12141A] border border-white/10 p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full tria-gradient flex items-center justify-center text-white shrink-0">
+                  <Flame className="w-5 h-5 fill-white" />
+                </div>
+                <div>
+                  <h3 className="font-display text-base font-bold text-white">
+                    Equipe Trisal Brasil
+                  </h3>
+                  <p className="text-[11px] text-zinc-400">Mensagem oficial · Zero anúncios</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTeamWelcomeOpen(false)}
+                aria-label="Fechar"
+                className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-zinc-300 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-3.5 rounded-xl bg-[#0D0F15] border border-white/[0.08] space-y-2 text-xs text-zinc-300 leading-relaxed">
+              <p>
+                <strong className="text-white">• Respeito e consentimento:</strong> combine
+                limites antes do encontro e use o Selo Azul para mais tranquilidade.
+              </p>
+              <p>
+                <strong className="text-white">• Privacidade de verdade:</strong> sem anúncios,
+                sem venda de dados e com Modo Discreto sempre disponível.
+              </p>
+              <p>
+                <strong className="text-white">• Precisou se proteger?</strong> toque no ícone de
+                informações no topo da conversa para denunciar, bloquear ou desfazer o match.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTeamWelcomeOpen(false)}
+              className="w-full min-h-[42px] rounded-xl tria-gradient text-white text-xs font-bold cursor-pointer"
+            >
+              Entendi
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Center Column: Full-height Chat Room */}
       <div

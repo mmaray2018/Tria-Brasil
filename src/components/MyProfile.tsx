@@ -11,6 +11,7 @@ import {
   Loader2,
   LogOut,
   MapPin,
+  MessageSquareQuote,
   Pencil,
   Phone,
   Plus,
@@ -67,6 +68,30 @@ const PROFILE_TYPES: ProfileType[] = [
   'Trisal',
 ];
 
+const PROMPT_OPTIONS = [
+  'Sobre mim / nós',
+  'Nosso combinado ideal',
+  'O que conquista a gente',
+  'O que não pode faltar num encontro',
+  'Nossa vibe de sexta à noite',
+  'Algo importante sobre respeito',
+];
+
+interface ProfilePromptItem {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+function loadProfileExtras<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 function getInitialPhotos(session: UserSession): string[] {
   const arr = Array.isArray(session.photos) ? session.photos.filter(Boolean) : [];
   if (arr.length > 0) return arr.slice(0, 6);
@@ -121,6 +146,74 @@ export const MyProfile: React.FC<MyProfileProps> = ({
   const [faceModalOpen, setFaceModalOpen] = useState(false);
   const [uploadMsg, setUploadMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
+  const [photoCaptions, setPhotoCaptions] = useState<Record<number, string>>(() =>
+    loadProfileExtras<Record<number, string>>(`tria_br_photo_captions_v1_${session.id}`, {})
+  );
+  const [captionEditingSlot, setCaptionEditingSlot] = useState<number | null>(null);
+  const [captionDraft, setCaptionDraft] = useState('');
+  const [prompts, setPrompts] = useState<ProfilePromptItem[]>(() =>
+    loadProfileExtras<ProfilePromptItem[]>(`tria_br_prompts_v1_${session.id}`, [])
+  );
+  const [promptModalOpen, setPromptModalOpen] = useState(false);
+  const [promptQuestion, setPromptQuestion] = useState(PROMPT_OPTIONS[0]);
+  const [promptAnswer, setPromptAnswer] = useState('');
+  const [editingPromptId, setEditingPromptId] = useState<string | null>(null);
+
+  const savePhotoCaption = (slotIdx: number, value: string) => {
+    const trimmed = value.trim().slice(0, 60);
+    setPhotoCaptions((prev) => {
+      const next = { ...prev };
+      if (trimmed) next[slotIdx] = trimmed;
+      else delete next[slotIdx];
+      try {
+        window.localStorage.setItem(
+          `tria_br_photo_captions_v1_${session.id}`,
+          JSON.stringify(next)
+        );
+      } catch {
+        // Non-blocking storage fallback
+      }
+      return next;
+    });
+    setCaptionEditingSlot(null);
+    setCaptionDraft('');
+  };
+
+  const persistPrompts = (next: ProfilePromptItem[]) => {
+    setPrompts(next);
+    try {
+      window.localStorage.setItem(`tria_br_prompts_v1_${session.id}`, JSON.stringify(next));
+    } catch {
+      // Non-blocking storage fallback
+    }
+  };
+
+  const handleSavePrompt = () => {
+    const answer = promptAnswer.trim().slice(0, 140);
+    if (!answer) return;
+    if (editingPromptId) {
+      persistPrompts(
+        prompts.map((p) =>
+          p.id === editingPromptId ? { ...p, question: promptQuestion, answer } : p
+        )
+      );
+    } else if (prompts.length < 3) {
+      persistPrompts([
+        ...prompts,
+        { id: `pr_${Date.now()}`, question: promptQuestion, answer },
+      ]);
+    }
+    setPromptModalOpen(false);
+    setPromptAnswer('');
+    setEditingPromptId(null);
+  };
+
+  const handleRemovePrompt = (id: string) => {
+    persistPrompts(prompts.filter((p) => p.id !== id));
+    setPromptModalOpen(false);
+    setEditingPromptId(null);
+    setPromptAnswer('');
+  };
 
   const previewCity = useMemo(
     () => BRAZIL_CITIES[cityIndex] || BRAZIL_CITIES[0],
@@ -274,15 +367,46 @@ export const MyProfile: React.FC<MyProfileProps> = ({
     <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-24 md:py-8 space-y-6">
       {/* Tinder-style Editar | Visualizar Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-white flex items-center gap-2">
-            <span>{session.name}</span>
-            {session.verifiedSelfie && <VerifiedBadge label="" size="md" />}
-          </h1>
-          <p className="text-xs text-zinc-400">
-            {isFounder ? 'Criador e Fundador · ' : ''}
-            {type} · {previewCity.city}, {previewCity.state}
-          </p>
+        <div className="flex items-center gap-3.5 min-w-0">
+          {/* Stacked mini-photo badge inspired by modern profile cards */}
+          <button
+            type="button"
+            onClick={() => setProfileMode(profileMode === 'preview' ? 'edit' : 'preview')}
+            aria-label="Alternar pré-visualização"
+            className="relative w-14 h-14 shrink-0 cursor-pointer group"
+          >
+            {photos[1] && (
+              <img
+                src={photos[1]}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="w-10 h-12 rounded-xl object-cover border border-white/15 absolute right-0 top-1 rotate-6 opacity-80 group-hover:rotate-12 transition-transform"
+              />
+            )}
+            {photos[0] ? (
+              <img
+                src={photos[0]}
+                alt={session.name}
+                referrerPolicy="no-referrer"
+                className="w-11 h-13 rounded-xl object-cover border-2 border-[#FF5864] absolute left-0 top-0.5 -rotate-3 shadow-lg"
+              />
+            ) : (
+              <div className="w-12 h-12 rounded-xl bg-[#161922] border border-white/15 flex items-center justify-center text-xs font-bold text-zinc-300">
+                {session.name.slice(0, 2).toUpperCase()}
+              </div>
+            )}
+          </button>
+
+          <div className="min-w-0">
+            <h1 className="font-display text-2xl font-bold text-white flex items-center gap-2 truncate">
+              <span className="truncate">{session.name}</span>
+              {session.verifiedSelfie && <VerifiedBadge label="" size="md" />}
+            </h1>
+            <p className="text-xs text-zinc-400 truncate">
+              {isFounder ? 'Criador e Fundador · ' : ''}
+              {type} · {previewCity.city}, {previewCity.state}
+            </p>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 p-1 rounded-full bg-[#12141A] border border-white/10 w-full sm:w-auto sm:min-w-[260px]">
@@ -379,6 +503,11 @@ export const MyProfile: React.FC<MyProfileProps> = ({
 
             <div className="absolute inset-x-0 bottom-0 h-[46%] bg-gradient-to-t from-[#07080B] via-[#07080B]/70 to-transparent pointer-events-none" />
             <div className="absolute bottom-0 inset-x-0 p-5 space-y-1.5 pointer-events-none">
+              {photoCaptions[safePreviewIdx] && !discreetMode && (
+                <span className="inline-block px-3 py-1 rounded-full bg-[#FD297B]/85 backdrop-blur-sm text-[11px] font-bold text-white shadow mb-1">
+                  {photoCaptions[safePreviewIdx]}
+                </span>
+              )}
               <div className="flex items-center gap-2">
                 <h2 className="font-display text-2xl font-extrabold text-white truncate">
                   {name || session.name}
@@ -397,6 +526,22 @@ export const MyProfile: React.FC<MyProfileProps> = ({
               </p>
             </div>
           </div>
+
+          {prompts.length > 0 && (
+            <div className="w-full max-w-[400px] grid grid-cols-1 gap-2.5">
+              {prompts.map((pr) => (
+                <div
+                  key={pr.id}
+                  className="p-4 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-1"
+                >
+                  <p className="text-[11px] font-semibold text-[#FF8A80]">{pr.question}</p>
+                  <p className="font-display text-sm font-bold text-white leading-snug">
+                    “{pr.answer}”
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
 
           <p className="text-xs text-zinc-400 text-center max-w-sm">
             É exatamente assim que seu card aparece no baralho de Descoberta para outras pessoas.
@@ -482,6 +627,17 @@ export const MyProfile: React.FC<MyProfileProps> = ({
                               Capa
                             </span>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCaptionEditingSlot(slotIdx);
+                              setCaptionDraft(photoCaptions[slotIdx] ?? '');
+                            }}
+                            title="Legenda curta da foto"
+                            className="absolute bottom-1.5 left-1.5 max-w-[58%] px-1.5 py-0.5 rounded-full bg-black/75 hover:bg-[#FD297B] text-[9px] font-semibold text-white truncate cursor-pointer transition-colors"
+                          >
+                            {photoCaptions[slotIdx] ? photoCaptions[slotIdx] : '+ Legenda'}
+                          </button>
                           <div className="absolute bottom-1.5 right-1.5 flex items-center gap-1">
                             {slotIdx > 0 && (
                               <button
@@ -530,6 +686,12 @@ export const MyProfile: React.FC<MyProfileProps> = ({
                   );
                 })}
               </div>
+
+              <p className="text-[11px] text-zinc-400">
+                {photos.length < 6
+                  ? 'Perfis com 6 fotos e legenda recebem até 2x mais conexões.'
+                  : 'Galeria completa! Toque em "+ Legenda" para dar personalidade às fotos.'}
+              </p>
 
               {uploadMsg && (
                 <p
@@ -823,10 +985,77 @@ export const MyProfile: React.FC<MyProfileProps> = ({
             </div>
           </div>
 
+          {/* Right: Modular icebreaker prompts + edit form */}
+          <div className="lg:col-span-7 space-y-5">
+            <div className="p-5 sm:p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-base font-bold text-white flex items-center gap-2">
+                    <MessageSquareQuote className="w-4 h-4 text-[#FF655B]" />
+                    <span>Minhas perguntas ({prompts.length}/3)</span>
+                  </h2>
+                  <p className="text-[11px] text-zinc-400">
+                    Quebra-gelos rápidos para facilitar a primeira mensagem.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {prompts.map((pr) => (
+                  <button
+                    key={pr.id}
+                    type="button"
+                    onClick={() => {
+                      setEditingPromptId(pr.id);
+                      setPromptQuestion(pr.question);
+                      setPromptAnswer(pr.answer);
+                      setPromptModalOpen(true);
+                    }}
+                    className="p-4 rounded-2xl bg-[#0D0F15] hover:bg-[#151822] border border-white/[0.08] hover:border-[#FF5864]/45 text-left flex flex-col justify-between gap-3 min-h-[116px] cursor-pointer transition-colors"
+                  >
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-semibold text-[#FF8A80]">{pr.question}</p>
+                      <p className="font-display text-sm font-bold text-white leading-snug line-clamp-3">
+                        {pr.answer}
+                      </p>
+                    </div>
+                    <span className="text-[10px] text-zinc-400 self-end inline-flex items-center gap-1">
+                      <Pencil className="w-3 h-3" />
+                      Editar
+                    </span>
+                  </button>
+                ))}
+
+                {prompts.length < 3 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const used = new Set(prompts.map((p) => p.question));
+                      const nextQ =
+                        PROMPT_OPTIONS.find((q) => !used.has(q)) ?? PROMPT_OPTIONS[0];
+                      setEditingPromptId(null);
+                      setPromptQuestion(nextQ);
+                      setPromptAnswer('');
+                      setPromptModalOpen(true);
+                    }}
+                    className="p-4 rounded-2xl bg-[#0B0D13] hover:bg-[#141720] border border-dashed border-white/20 hover:border-[#FF5864]/60 text-center flex flex-col items-center justify-center gap-2 min-h-[116px] cursor-pointer transition-colors"
+                  >
+                    <span className="w-8 h-8 rounded-full tria-gradient text-white flex items-center justify-center shadow">
+                      <Plus className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <p className="text-xs font-bold text-white">Selecione uma pergunta</p>
+                      <p className="text-[11px] text-zinc-400">Responder quebra-gelo</p>
+                    </div>
+                  </button>
+                )}
+              </div>
+            </div>
+
           {/* Right: Editable Preferences & Discretion */}
           <form
             onSubmit={handleSave}
-            className="lg:col-span-7 p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-5"
+            className="p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-5"
           >
             <h3 className="font-display text-lg font-bold text-white">
               Preferências, liberdade e privacidade
@@ -1071,6 +1300,154 @@ export const MyProfile: React.FC<MyProfileProps> = ({
               </button>
             </div>
           </form>
+          </div>
+        </div>
+      )}
+
+      {/* Photo caption modal */}
+      {captionEditingSlot !== null && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setCaptionEditingSlot(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-[#12141A] border border-white/10 p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-base font-bold text-white">
+                Legenda da foto {captionEditingSlot + 1}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCaptionEditingSlot(null)}
+                aria-label="Fechar"
+                className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-zinc-300 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {photos[captionEditingSlot] && (
+              <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-[#090A0D] border border-white/10">
+                <img
+                  src={photos[captionEditingSlot]}
+                  alt={`Foto ${captionEditingSlot + 1}`}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+                {captionDraft.trim() && (
+                  <span className="absolute bottom-3 left-3 px-3 py-1 rounded-full bg-[#FD297B]/90 text-xs font-bold text-white shadow">
+                    {captionDraft.trim()}
+                  </span>
+                )}
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <input
+                type="text"
+                maxLength={60}
+                value={captionDraft}
+                onChange={(e) => setCaptionDraft(e.target.value)}
+                placeholder="Ex.: Nosso clima de sexta à noite"
+                className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF5864] focus:outline-none text-sm text-white placeholder:text-zinc-500"
+              />
+              <p className="text-[11px] text-zinc-500 text-right">{captionDraft.length}/60</p>
+            </div>
+            <div className="flex items-center gap-2">
+              {photoCaptions[captionEditingSlot] && (
+                <button
+                  type="button"
+                  onClick={() => savePhotoCaption(captionEditingSlot, '')}
+                  className="min-h-[40px] px-3 rounded-xl bg-white/5 hover:bg-white/10 text-xs text-zinc-300 cursor-pointer"
+                >
+                  Remover
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => savePhotoCaption(captionEditingSlot, captionDraft)}
+                className="flex-1 min-h-[40px] px-4 rounded-xl tria-gradient text-white text-xs font-bold cursor-pointer"
+              >
+                Salvar legenda
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Icebreaker prompt modal */}
+      {promptModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setPromptModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-[#12141A] border border-white/10 p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-base font-bold text-white">
+                {editingPromptId ? 'Editar pergunta' : 'Adicionar pergunta'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPromptModalOpen(false)}
+                aria-label="Fechar"
+                className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-zinc-300 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-3">
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-zinc-300">Escolha o tema</span>
+                <select
+                  value={promptQuestion}
+                  onChange={(e) => setPromptQuestion(e.target.value)}
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF5864] focus:outline-none text-sm text-white"
+                >
+                  {PROMPT_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-zinc-300">Sua resposta</span>
+                <textarea
+                  rows={3}
+                  maxLength={140}
+                  value={promptAnswer}
+                  onChange={(e) => setPromptAnswer(e.target.value)}
+                  placeholder="Escreva algo leve, direto e autêntico…"
+                  className="w-full p-3 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF5864] focus:outline-none text-sm text-white placeholder:text-zinc-500 resize-none"
+                />
+                <span className="block text-[11px] text-zinc-500 text-right">
+                  {promptAnswer.length}/140
+                </span>
+              </label>
+            </div>
+            <div className="flex items-center gap-2">
+              {editingPromptId && (
+                <button
+                  type="button"
+                  onClick={() => handleRemovePrompt(editingPromptId)}
+                  className="min-h-[42px] px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-xs font-semibold text-rose-200 cursor-pointer"
+                >
+                  Excluir
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={!promptAnswer.trim()}
+                onClick={handleSavePrompt}
+                className="flex-1 min-h-[42px] px-4 rounded-xl tria-gradient text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+              >
+                Salvar pergunta
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

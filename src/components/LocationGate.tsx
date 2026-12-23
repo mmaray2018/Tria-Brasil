@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
+  ChevronDown,
   Globe,
   Loader2,
   LogOut,
@@ -30,6 +31,7 @@ export const LocationGate: React.FC<LocationGateProps> = ({
   const [busy, setBusy] = useState(false);
   const [errorKind, setErrorKind] = useState<GpsErrorKind>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [infoOpen, setInfoOpen] = useState(false);
 
   const handleActivate = async () => {
     setBusy(true);
@@ -134,8 +136,38 @@ export const LocationGate: React.FC<LocationGateProps> = ({
 
           <button
             type="button"
+            onClick={() => setInfoOpen((prev) => !prev)}
+            className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-semibold text-zinc-200 inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+          >
+            <span>Como usamos sua localização?</span>
+            <ChevronDown
+              className={`w-4 h-4 text-zinc-400 transition-transform duration-200 ${
+                infoOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {infoOpen && (
+            <div className="p-4 rounded-xl bg-[#0D0F15] border border-white/[0.08] text-left space-y-2 text-xs text-zinc-300 leading-relaxed">
+              <p>
+                <strong className="text-white">• Região aproximada (~5 km):</strong> arredondamos
+                sua posição antes de salvar para que seu endereço exato nunca fique exposto.
+              </p>
+              <p>
+                <strong className="text-white">• Zero venda de dados:</strong> não temos parceiros
+                de propaganda nem compartilhamos sua localização com anunciantes.
+              </p>
+              <p>
+                <strong className="text-white">• Mais segurança no Brasil:</strong> confirma que a
+                pessoa está realmente no país e ajuda a evitar perfis falsos.
+              </p>
+            </div>
+          )}
+
+          <button
+            type="button"
             onClick={onLogout}
-            className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-transparent hover:bg-white/5 text-xs font-medium text-zinc-400 hover:text-zinc-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            className="w-full min-h-[40px] px-4 py-2 rounded-xl bg-transparent hover:bg-white/5 text-xs font-medium text-zinc-400 hover:text-zinc-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Sair da conta</span>
