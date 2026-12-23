@@ -21,6 +21,7 @@ import {
   PlanTier,
   PresenceMode,
   Profile,
+  ProfilePromptItem,
   SafetyReview,
   SubscriptionOrder,
   UserRole,
@@ -33,6 +34,38 @@ export const FOUNDER_EMAIL = 'rosspowdark@gmail.com';
 
 export function isFounderEmail(email?: string | null): boolean {
   return Boolean(email && email.trim().toLowerCase() === FOUNDER_EMAIL);
+}
+
+function sanitizePhotoCaptions(raw: unknown): Record<number, string> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<number, string> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const idx = Number(k);
+    if (!Number.isInteger(idx) || idx < 0 || idx > 5) continue;
+    if (typeof v === 'string' && v.trim()) {
+      out[idx] = v.trim().slice(0, 60);
+    }
+  }
+  return out;
+}
+
+function sanitizeProfilePrompts(raw: unknown): ProfilePromptItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ProfilePromptItem[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const q = typeof rec.question === 'string' ? rec.question.trim() : '';
+    const a = typeof rec.answer === 'string' ? rec.answer.trim().slice(0, 140) : '';
+    if (!q || !a) continue;
+    out.push({
+      id: typeof rec.id === 'string' && rec.id ? rec.id : `pr_${out.length}`,
+      question: q.slice(0, 80),
+      answer: a,
+    });
+    if (out.length >= 3) break;
+  }
+  return out;
 }
 
 function sanitizeImageUrl(raw: unknown): string | null {
@@ -170,6 +203,8 @@ export async function fetchMyProfileByAuthUserId(
           : 'active_today',
       dailyNote: data.daily_note ? String(data.daily_note) : null,
       dailyNoteAt: data.daily_note_at ? String(data.daily_note_at) : null,
+      photoCaptions: sanitizePhotoCaptions(data.photo_captions),
+      profilePrompts: sanitizeProfilePrompts(data.profile_prompts),
       createdAt: String(data.created_at ?? new Date().toISOString()),
     };
   } catch {
@@ -282,7 +317,9 @@ export async function fetchProfilesFromSupabase(): Promise<Profile[] | null> {
     const [profilesRes, { data: scoresData }] = await Promise.all([
       supabase
         .from('profiles')
-        .select(`${baseSelect}, photos, presence_mode, daily_note, daily_note_at`)
+        .select(
+          `${baseSelect}, photos, presence_mode, daily_note, daily_note_at, photo_captions, profile_prompts`
+        )
         .order('created_at', { ascending: false })
         .limit(50),
       supabase.from('profile_safety_scores').select('*'),
@@ -290,6 +327,16 @@ export async function fetchProfilesFromSupabase(): Promise<Profile[] | null> {
 
     let data = profilesRes.data as Array<Record<string, unknown>> | null;
     let error = profilesRes.error;
+    if (error) {
+      // Fallback if Aba 21 (`photo_captions`/`profile_prompts`) isn't executed yet
+      const withPresenceRes = await supabase
+        .from('profiles')
+        .select(`${baseSelect}, photos, presence_mode, daily_note, daily_note_at`)
+        .order('created_at', { ascending: false })
+        .limit(50);
+      data = withPresenceRes.data as Array<Record<string, unknown>> | null;
+      error = withPresenceRes.error;
+    }
     if (error) {
       // Fallback if Aba 19 (`presence_mode`/`daily_note`) isn't executed yet
       const withPhotosRes = await supabase
@@ -384,6 +431,8 @@ export async function fetchProfilesFromSupabase(): Promise<Profile[] | null> {
             : 'active_today',
         dailyNote: row.daily_note ? String(row.daily_note) : null,
         dailyNoteAt: row.daily_note_at ? String(row.daily_note_at) : null,
+        photoCaptions: sanitizePhotoCaptions(row.photo_captions),
+        profilePrompts: sanitizeProfilePrompts(row.profile_prompts),
       };
     });
   } catch {
@@ -1554,6 +1603,29 @@ export async function saveApproxLocationInSupabase(
       .eq('id', profileId);
   } catch {
     // Graceful non-blocking fallback if Aba 20 SQL hasn't been executed yet
+  }
+}
+
+export async function savePhotoCaptionsAndPromptsInSupabase(
+  profileId: string,
+  payload: {
+    photoCaptions?: Record<number, string>;
+    profilePrompts?: ProfilePromptItem[];
+  }
+): Promise<void> {
+  if (!supabase || !profileId) return;
+  const updateBody: Record<string, unknown> = {};
+  if (payload.photoCaptions !== undefined) {
+    updateBody.photo_captions = sanitizePhotoCaptions(payload.photoCaptions);
+  }
+  if (payload.profilePrompts !== undefined) {
+    updateBody.profile_prompts = sanitizeProfilePrompts(payload.profilePrompts);
+  }
+  if (Object.keys(updateBody).length === 0) return;
+  try {
+    await supabase.from('profiles').update(updateBody).eq('id', profileId);
+  } catch {
+    // Graceful non-blocking fallback if Aba 21 SQL hasn't been executed yet
   }
 }
 

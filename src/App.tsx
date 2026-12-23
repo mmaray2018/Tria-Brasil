@@ -60,6 +60,7 @@ import {
   recordBlockInSupabase,
   recordSwipeInSupabase,
   saveApproxLocationInSupabase,
+  savePhotoCaptionsAndPromptsInSupabase,
   savePresenceAndNoteInSupabase,
   saveRegionalAlertPrefInSupabase,
   sendMessageInSupabase,
@@ -1585,6 +1586,15 @@ export default function App() {
                   if (nextSession.presenceMode !== undefined) {
                     void savePresenceAndNoteInSupabase(nextSession.id, {
                       presenceMode: nextSession.presenceMode,
+                    });
+                  }
+                  if (
+                    nextSession.photoCaptions !== undefined ||
+                    nextSession.profilePrompts !== undefined
+                  ) {
+                    void savePhotoCaptionsAndPromptsInSupabase(nextSession.id, {
+                      photoCaptions: nextSession.photoCaptions,
+                      profilePrompts: nextSession.profilePrompts,
                     });
                   }
                 }

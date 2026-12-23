@@ -85,6 +85,12 @@ export interface SafetyReview {
 
 export type PresenceMode = 'hidden' | 'active_today' | 'open_now';
 
+export interface ProfilePromptItem {
+  id: string;
+  question: string;
+  answer: string;
+}
+
 export interface Profile {
   id: string;
   name: string;
@@ -96,6 +102,8 @@ export interface Profile {
   distanceKm: number;
   imageUrl: string | null;
   photos?: string[];
+  photoCaptions?: Record<number, string>;
+  profilePrompts?: ProfilePromptItem[];
   discreetMode: boolean;
   verifiedPhone: boolean;
   verifiedSelfie: boolean;
@@ -160,6 +168,8 @@ export interface UserSession {
   gpsApproxLat?: number | null;
   gpsApproxLng?: number | null;
   gpsUpdatedAt?: string | null;
+  photoCaptions?: Record<number, string>;
+  profilePrompts?: ProfilePromptItem[];
   createdAt: string;
 }
 

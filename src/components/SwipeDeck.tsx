@@ -687,6 +687,11 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                       </p>
                     )}
 
+                    {currentProfile.photoCaptions?.[safePhotoIndex] && !currentProfile.discreetMode && (
+                      <span className="inline-block px-3 py-1 rounded-full bg-[#FD297B]/85 backdrop-blur-sm text-[11px] font-bold text-white shadow mb-0.5 max-w-full truncate">
+                        {currentProfile.photoCaptions[safePhotoIndex]}
+                      </span>
+                    )}
                     <div className="flex items-center gap-2 min-w-0">
                       <h2 className="font-display text-[26px] sm:text-3xl font-extrabold text-white leading-none truncate">
                         {currentProfile.name}
@@ -832,6 +837,25 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                       <p className="text-zinc-100">{currentProfile.boundaries || 'Respeito e consentimento'}</p>
                     </div>
                   </div>
+
+                  {Array.isArray(currentProfile.profilePrompts) &&
+                    currentProfile.profilePrompts.length > 0 && (
+                      <div className="space-y-2">
+                        {currentProfile.profilePrompts.map((pr) => (
+                          <div
+                            key={pr.id}
+                            className="p-3.5 rounded-2xl bg-[#0B0C10] border border-white/[0.07] space-y-1"
+                          >
+                            <p className="text-[11px] font-semibold text-[#FF8A80]">
+                              {pr.question}
+                            </p>
+                            <p className="font-display text-sm font-bold text-white leading-snug">
+                              “{pr.answer}”
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
 
                   {/* Safety Scorecard */}
                   <div className="p-4 rounded-2xl bg-[#0B0C10] border border-white/[0.07] space-y-3">

@@ -294,6 +294,11 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
 
           <div className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/65 to-transparent pointer-events-none" />
           <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0D0F15] to-transparent pointer-events-none" />
+          {activeProfile.photoCaptions?.[safePanelPhotoIdx] && !isHidden && (
+            <span className="absolute bottom-3 left-4 max-w-[85%] truncate px-3 py-1 rounded-full bg-[#FD297B]/85 backdrop-blur-sm text-[11px] font-bold text-white shadow">
+              {activeProfile.photoCaptions[safePanelPhotoIdx]}
+            </span>
+          )}
 
           {activePhotos.length > 1 && !isHidden && (
             <>
@@ -385,6 +390,21 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
               {activeProfile.bio}
             </p>
           )}
+
+          {Array.isArray(activeProfile.profilePrompts) &&
+            activeProfile.profilePrompts.length > 0 && (
+              <div className="space-y-2 pt-3 border-t border-white/[0.07]">
+                {activeProfile.profilePrompts.map((pr) => (
+                  <div
+                    key={pr.id}
+                    className="p-3 rounded-xl bg-[#121520] border border-white/[0.08] space-y-0.5"
+                  >
+                    <p className="text-[10px] font-semibold text-[#FF8A80]">{pr.question}</p>
+                    <p className="text-xs font-semibold text-white leading-snug">“{pr.answer}”</p>
+                  </div>
+                ))}
+              </div>
+            )}
 
           <div className="space-y-2.5 pt-3 border-t border-white/[0.07] text-xs">
             <div>

@@ -31,7 +31,7 @@ import {
   LocalGpsRecord,
 } from '../lib/geo';
 import { saveProfilePhotosArray, uploadProfileGalleryPhoto } from '../lib/storage';
-import { PresenceMode, ProfileType, UserSession } from '../types';
+import { PresenceMode, ProfilePromptItem, ProfileType, UserSession } from '../types';
 import { FaceVerificationModal } from './FaceVerificationModal';
 import { LegalModal, LegalTab } from './LegalModal';
 import { NotificationSettingsCard } from './NotificationSettingsCard';
@@ -76,12 +76,6 @@ const PROMPT_OPTIONS = [
   'Nossa vibe de sexta à noite',
   'Algo importante sobre respeito',
 ];
-
-interface ProfilePromptItem {
-  id: string;
-  question: string;
-  answer: string;
-}
 
 function loadProfileExtras<T>(key: string, fallback: T): T {
   try {
@@ -146,14 +140,18 @@ export const MyProfile: React.FC<MyProfileProps> = ({
   const [faceModalOpen, setFaceModalOpen] = useState(false);
   const [uploadMsg, setUploadMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
-  const [photoCaptions, setPhotoCaptions] = useState<Record<number, string>>(() =>
-    loadProfileExtras<Record<number, string>>(`tria_br_photo_captions_v1_${session.id}`, {})
-  );
+  const [photoCaptions, setPhotoCaptions] = useState<Record<number, string>>(() => {
+    const fromSession = session.photoCaptions;
+    if (fromSession && Object.keys(fromSession).length > 0) return fromSession;
+    return loadProfileExtras<Record<number, string>>(`tria_br_photo_captions_v1_${session.id}`, {});
+  });
   const [captionEditingSlot, setCaptionEditingSlot] = useState<number | null>(null);
   const [captionDraft, setCaptionDraft] = useState('');
-  const [prompts, setPrompts] = useState<ProfilePromptItem[]>(() =>
-    loadProfileExtras<ProfilePromptItem[]>(`tria_br_prompts_v1_${session.id}`, [])
-  );
+  const [prompts, setPrompts] = useState<ProfilePromptItem[]>(() => {
+    const fromSession = session.profilePrompts;
+    if (Array.isArray(fromSession) && fromSession.length > 0) return fromSession;
+    return loadProfileExtras<ProfilePromptItem[]>(`tria_br_prompts_v1_${session.id}`, []);
+  });
   const [promptModalOpen, setPromptModalOpen] = useState(false);
   const [promptQuestion, setPromptQuestion] = useState(PROMPT_OPTIONS[0]);
   const [promptAnswer, setPromptAnswer] = useState('');
@@ -161,19 +159,22 @@ export const MyProfile: React.FC<MyProfileProps> = ({
 
   const savePhotoCaption = (slotIdx: number, value: string) => {
     const trimmed = value.trim().slice(0, 60);
-    setPhotoCaptions((prev) => {
-      const next = { ...prev };
-      if (trimmed) next[slotIdx] = trimmed;
-      else delete next[slotIdx];
-      try {
-        window.localStorage.setItem(
-          `tria_br_photo_captions_v1_${session.id}`,
-          JSON.stringify(next)
-        );
-      } catch {
-        // Non-blocking storage fallback
-      }
-      return next;
+    const next = { ...photoCaptions };
+    if (trimmed) next[slotIdx] = trimmed;
+    else delete next[slotIdx];
+    setPhotoCaptions(next);
+    try {
+      window.localStorage.setItem(
+        `tria_br_photo_captions_v1_${session.id}`,
+        JSON.stringify(next)
+      );
+    } catch {
+      // Non-blocking storage fallback
+    }
+    onUpdateSession({
+      ...session,
+      photoCaptions: next,
+      profilePrompts: prompts,
     });
     setCaptionEditingSlot(null);
     setCaptionDraft('');
@@ -186,6 +187,11 @@ export const MyProfile: React.FC<MyProfileProps> = ({
     } catch {
       // Non-blocking storage fallback
     }
+    onUpdateSession({
+      ...session,
+      photoCaptions,
+      profilePrompts: next,
+    });
   };
 
   const handleSavePrompt = () => {
