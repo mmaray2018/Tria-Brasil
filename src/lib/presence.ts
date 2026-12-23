@@ -66,15 +66,21 @@ export function getReciprocalPresenceBadge(
   const targetMode: PresenceMode = target.presenceMode ?? 'active_today';
   if (targetMode === 'hidden') return null;
 
-  if (targetMode === 'open_now') {
-    return { label: 'Aberto a conversar', tone: 'emerald' };
-  }
-
   if (target.lastActiveAt) {
     const ts = new Date(target.lastActiveAt).getTime();
-    if (!Number.isNaN(ts) && Date.now() - ts < 24 * 60 * 60 * 1000) {
-      return { label: 'Ativo hoje', tone: 'sky' };
+    if (!Number.isNaN(ts)) {
+      const ageMs = Date.now() - ts;
+      if (ageMs >= -60_000 && ageMs < 15 * 60 * 1000) {
+        return { label: 'Online agora', tone: 'emerald' };
+      }
+      if (ageMs >= -60_000 && ageMs < 24 * 60 * 60 * 1000) {
+        return { label: 'Online recentemente', tone: 'emerald' };
+      }
     }
+  }
+
+  if (targetMode === 'open_now') {
+    return { label: 'Online recentemente', tone: 'emerald' };
   }
 
   return null;

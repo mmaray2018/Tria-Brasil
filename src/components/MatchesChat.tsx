@@ -349,7 +349,16 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
         </div>
 
         <div className="p-5 space-y-5 flex-1">
-          <div className="space-y-1">
+          <div className="space-y-1.5">
+            {activePresenceBadge && (
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/95 text-[#12141A] text-[11px] font-bold shadow w-fit">
+                <span
+                  className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="leading-none whitespace-nowrap">{activePresenceBadge.label}</span>
+              </div>
+            )}
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="font-display text-2xl font-extrabold text-white">
                 {activeProfile.name}
@@ -364,16 +373,6 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
                 {activeProfile.distanceKm} km
               </span>
             </p>
-            {activePresenceBadge && (
-              <p className="text-[11px] font-medium flex items-center gap-1.5 pt-0.5 text-zinc-300">
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    activePresenceBadge.tone === 'emerald' ? 'bg-emerald-400' : 'bg-[#38BDF8]'
-                  }`}
-                />
-                <span>{activePresenceBadge.label}</span>
-              </p>
-            )}
           </div>
 
           {activeNoteVisible && activeProfile.dailyNote && (

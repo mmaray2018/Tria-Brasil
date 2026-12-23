@@ -692,6 +692,22 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                         {currentProfile.photoCaptions[safePhotoIndex]}
                       </span>
                     )}
+                    {(() => {
+                      const presence = getReciprocalPresenceBadge(
+                        viewerPresenceMode,
+                        currentProfile
+                      );
+                      if (!presence) return null;
+                      return (
+                        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 text-[#12141A] text-xs font-bold shadow-[0_4px_14px_rgba(0,0,0,0.35)] w-fit mb-0.5">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="leading-none whitespace-nowrap">{presence.label}</span>
+                        </div>
+                      );
+                    })()}
                     <div className="flex items-center gap-2 min-w-0">
                       <h2 className="font-display text-[26px] sm:text-3xl font-extrabold text-white leading-none truncate">
                         {currentProfile.name}
@@ -717,26 +733,6 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                         <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
                         <span>{currentProfile.safety.overall.toFixed(1)}</span>
                       </span>
-                      {(() => {
-                        const presence = getReciprocalPresenceBadge(
-                          viewerPresenceMode,
-                          currentProfile
-                        );
-                        if (!presence) return null;
-                        return (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="inline-flex items-center gap-1 font-medium text-zinc-200">
-                              <span
-                                className={`w-1.5 h-1.5 rounded-full ${
-                                  presence.tone === 'emerald' ? 'bg-emerald-400' : 'bg-[#38BDF8]'
-                                }`}
-                              />
-                              <span>{presence.label}</span>
-                            </span>
-                          </>
-                        );
-                      })()}
                       <span aria-hidden="true">·</span>
                       <span className="truncate">
                         {isNoteActive(currentProfile.dailyNote, currentProfile.dailyNoteAt)
@@ -793,7 +789,23 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                 </div>
 
                 <div className="flex-1 overflow-y-auto px-5 pb-16 pt-2 space-y-5">
-                  <div>
+                  <div className="space-y-1.5">
+                    {(() => {
+                      const presence = getReciprocalPresenceBadge(
+                        viewerPresenceMode,
+                        currentProfile
+                      );
+                      if (!presence) return null;
+                      return (
+                        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 text-[#12141A] text-xs font-bold shadow w-fit">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="leading-none whitespace-nowrap">{presence.label}</span>
+                        </div>
+                      );
+                    })()}
                     <div className="flex items-center gap-2 flex-wrap">
                       <h2 className="font-display text-2xl font-extrabold text-white">
                         {currentProfile.name}
