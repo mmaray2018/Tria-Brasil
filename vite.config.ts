@@ -47,8 +47,9 @@ function buildDisguisedHtml(baseHtml: string, id: DisguiseKey): string {
   const spec = DISGUISE_HTML_SPECS[id];
   let html = baseHtml;
 
-  // Strip SEO / OpenGraph / canonical / JSON-LD tags referencing the real brand
+  // Strip SEO / OpenGraph / canonical / JSON-LD / site verification tags referencing the real brand
   html = html.replace(/\s*<script\s+type="application\/ld\+json">[\s\S]*?<\/script>/gi, '');
+  html = html.replace(/\s*<meta\s+name="google-site-verification"\s+content="[^"]*"\s*\/?>/gi, '');
   html = html.replace(/\s*<meta\s+property="og:[^"]*"\s+content="[^"]*"\s*\/?>/gi, '');
   html = html.replace(/\s*<meta\s+name="twitter:[^"]*"\s+content="[^"]*"\s*\/?>/gi, '');
   html = html.replace(/\s*<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/gi, '');
