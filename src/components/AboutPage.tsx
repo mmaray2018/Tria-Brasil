@@ -1,72 +1,45 @@
 import React, { useState } from 'react';
 import {
-  ArrowLeft,
   ArrowRight,
-  CheckCircle2,
+  ArrowUpRight,
   EyeOff,
-  HeartHandshake,
-  MapPin,
   MessageCircle,
   ShieldCheck,
   Smartphone,
-  Users,
 } from 'lucide-react';
 import { LegalModal, LegalTab } from './LegalModal';
-import { VerifiedBadge } from './VerifiedBadge';
 
 export const WHATSAPP_COMMUNITY_URL = 'https://chat.whatsapp.com/FslYYbs8NemJDqrdKflyGu';
+
+const EMBLEM_IMAGE_URL = '/src/assets/images/about_trisal_emblem_1798067076655.jpg';
+const WHATSAPP_COUPLE_IMAGE_URL = '/src/assets/images/about_whatsapp_couple_1798067078535.jpg';
+const TRIO_BANNER_IMAGE_URL = '/src/assets/images/about_app_trio_banner_1798067078676.jpg';
 
 interface AboutPageProps {
   onBackToApp: () => void;
   isLoggedIn?: boolean;
 }
 
-const CONNECTION_FORMATS = [
+const PRINCIPLES = [
   {
-    title: 'Casais H+M, M+M e H+H',
+    title: 'Respeito',
     description:
-      'Espaços separados e claros para cada formato de casal encontrar pessoas com o mesmo momento, respeito e sintonia.',
+      'Toda conexão começa com conversa clara, limites combinados e consentimento entre todas as pessoas envolvidas.',
   },
   {
-    title: 'Trisais (em V ou triângulo)',
+    title: 'Discrição',
     description:
-      'No formato em “V”, uma pessoa se relaciona com duas que não se envolvem entre si; no “triângulo”, as três se envolvem mutuamente. Aqui, todos os acordos são conversados antes.',
+      'Sua vida íntima pertence a você. Fotos protegidas antes do match, ícone camuflado e notificações neutras protegem sua rotina.',
   },
   {
-    title: 'Solteiras, solteiros e não-binários',
+    title: 'Segurança',
     description:
-      'Para quem deseja conhecer casais, trisais ou novas conexões adultas consensuais sem exposição desnecessária.',
-  },
-];
-
-const TRUST_PILLARS = [
-  {
-    icon: ShieldCheck,
-    accent: 'text-[#38BDF8]',
-    title: 'Selo Azul ao vivo',
-    description:
-      'Verificação facial rápida sem pedir RG ou CNH e sem manter a selfie arquivada após aprovação.',
+      'Selo Azul com verificação facial ao vivo, localização aproximada no Brasil e avaliações reais da comunidade após encontros.',
   },
   {
-    icon: EyeOff,
-    accent: 'text-[#FF5864]',
-    title: 'Modo Discreto nativo',
+    title: 'Convivência',
     description:
-      'Suas fotos podem ficar protegidas até existir Match mútuo confirmado entre vocês.',
-  },
-  {
-    icon: Smartphone,
-    accent: 'text-emerald-400',
-    title: 'Ícone Camuflado',
-    description:
-      'No navegador, você pode escolher instalar o app com visual neutro (Calculadora, Notas, Clima, Treino ou Compras) e alertas discretos.',
-  },
-  {
-    icon: MapPin,
-    accent: 'text-amber-300',
-    title: 'Localização aproximada (LGPD)',
-    description:
-      'Usamos apenas região aproximada para reforçar a segurança da comunidade no Brasil — nunca seu endereço exato.',
+      'Tolerância zero para pornografia explícita, assédio, perfis falsos ou qualquer falta de respeito dentro do app e dos nossos canais.',
   },
 ];
 
@@ -75,209 +48,477 @@ export const AboutPage: React.FC<AboutPageProps> = ({
   isLoggedIn = false,
 }) => {
   const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+
+  const markFailed = (key: string) => {
+    setFailedImages((prev) => ({ ...prev, [key]: true }));
+  };
+
+  const scrollToSection = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   return (
-    <div className="min-h-screen bg-[#090A0D] text-[#F4F4F5] flex flex-col">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#090A0D]/90 backdrop-blur-md">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+    <div className="min-h-screen bg-[#07080B] text-[#F4F4F5] flex flex-col">
+      {/* Clean 3-Zone Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[#07080B]/90 backdrop-blur-md">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-8">
           <button
             type="button"
             onClick={onBackToApp}
-            className="flex items-center gap-2.5 text-left cursor-pointer group"
+            className="font-display text-lg sm:text-xl font-extrabold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <span className="font-display text-lg sm:text-xl font-extrabold tracking-tight text-white">
-              Trisal <span className="text-[#FF5864]">Brasil</span>
-            </span>
-            <VerifiedBadge label="" size="sm" />
+            Trisal <span className="text-[#FF5864]">Brasil</span>
           </button>
+
+          <nav
+            aria-label="Navegação da página sobre"
+            className="hidden md:flex items-center gap-7 text-sm font-medium text-zinc-400"
+          >
+            <button
+              type="button"
+              onClick={() => scrollToSection('inicio')}
+              className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Início
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('oferecemos')}
+              className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              O projeto
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('comunidade')}
+              className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Comunidade
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('principios')}
+              className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Princípios
+            </button>
+          </nav>
 
           <button
             type="button"
             onClick={onBackToApp}
-            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#161920] hover:bg-[#1E222B] border border-white/10 text-xs sm:text-sm font-medium text-zinc-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[40px] px-4 py-2 rounded-full tria-gradient text-white text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-opacity hover:opacity-90 cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4 text-[#FF5864]" />
-            <span>{isLoggedIn ? 'Voltar ao app' : 'Entrar no app'}</span>
+            {isLoggedIn ? 'Voltar ao app' : 'Entrar no app'}
           </button>
         </div>
       </header>
 
-      <main className="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 py-10 sm:py-16 space-y-14">
-        {/* Hero */}
-        <section className="space-y-5 max-w-3xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#12141A] border border-white/10 text-xs font-medium text-zinc-300">
-            <MapPin className="w-3.5 h-3.5 text-[#FF5864]" />
-            <span>Comunidade 18+ consensual · Destaque inicial em São Paulo · Aberto ao Brasil</span>
+      <main className="flex-1">
+        {/* Hero Split */}
+        <section
+          id="inicio"
+          className="max-w-6xl mx-auto px-5 sm:px-8 pt-12 pb-16 sm:pt-20 sm:pb-24"
+        >
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+            <div className="lg:col-span-6 space-y-6">
+              <p className="text-xs sm:text-sm text-zinc-400">
+                18+ consensual
+                <span className="mx-2 text-zinc-600" aria-hidden="true">·</span>
+                Destaque inicial em São Paulo
+                <span className="mx-2 text-zinc-600" aria-hidden="true">·</span>
+                Aberto ao Brasil
+              </p>
+
+              <h1
+                className="font-display font-extrabold text-white tracking-tight leading-[1.06] text-balance"
+                style={{ fontSize: 'clamp(2.3rem, 4.4vw, 3.85rem)' }}
+              >
+                Uma comunidade para quem vive conexões a dois ou a três.
+              </h1>
+
+              <p className="text-base text-zinc-300 leading-relaxed max-w-xl">
+                O Trisal Brasil conecta casais H+M, M+M, H+H, trisais, solteiras, solteiros e
+                pessoas não-binárias em um espaço livre, respeitoso e pensado desde o início para
+                proteger a sua privacidade.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-4 pt-2">
+                <button
+                  type="button"
+                  onClick={onBackToApp}
+                  className="min-h-[48px] px-6 py-3 rounded-full tria-gradient text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>{isLoggedIn ? 'Abrir minha conta' : 'Começar grátis no app'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => scrollToSection('comunidade')}
+                  className="min-h-[48px] px-2 py-3 text-sm font-semibold text-zinc-200 hover:text-white inline-flex items-center gap-1.5 underline underline-offset-4 decoration-[#FF5864]/60 hover:decoration-[#FF5864] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>Conhecer a comunidade</span>
+                  <ArrowUpRight className="w-4 h-4 text-[#FF5864]" />
+                </button>
+              </div>
+            </div>
+
+            <div className="lg:col-span-6 flex items-center justify-center">
+              <div className="relative w-full max-w-[440px] aspect-square flex items-center justify-center">
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-10 rounded-full bg-gradient-to-tr from-[#FD297B]/20 via-[#FF5864]/15 to-transparent blur-3xl pointer-events-none"
+                />
+                {!failedImages.emblem ? (
+                  <img
+                    src={EMBLEM_IMAGE_URL}
+                    alt="Emblema tridimensional do Trisal Brasil com três anéis entrelaçados em tom rosa e coral"
+                    referrerPolicy="no-referrer"
+                    onError={() => markFailed('emblem')}
+                    className="relative w-full h-full object-contain rounded-3xl mix-blend-lighten select-none"
+                  />
+                ) : (
+                  <div className="relative w-72 h-72 rounded-full border-2 border-[#FF5864]/40 bg-gradient-to-br from-[#2B0F1A] to-[#07080B] flex items-center justify-center">
+                    <span className="font-display text-3xl font-extrabold text-white">TB</span>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
 
-          <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-white tracking-tight leading-[1.08] text-balance">
-            Liberdade afetiva, respeito e discrição real para conexões a dois ou a três.
-          </h1>
-
-          <p className="text-sm sm:text-base text-zinc-300 leading-relaxed max-w-2xl">
-            O <strong className="text-white">Trisal Brasil</strong> nasceu para oferecer um espaço
-            adulto brasileiro, organizado e seguro — sem anúncios invasivos e sem expor sua vida
-            íntima. Começamos o destaque regional em <strong className="text-white">São Paulo</strong>,
-            mas pessoas de qualquer estado do Brasil podem participar.
-          </p>
-
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={onBackToApp}
-              className="min-h-[48px] px-5 py-3 rounded-xl tria-gradient text-white font-semibold text-sm inline-flex items-center justify-center gap-2 shadow-lg cursor-pointer hover:opacity-95 transition-opacity"
-            >
-              <span>{isLoggedIn ? 'Abrir minha conta' : 'Começar grátis no app'}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-
-            <a
-              href={WHATSAPP_COMMUNITY_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="min-h-[48px] px-5 py-3 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-200 font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors"
-            >
-              <MessageCircle className="w-4 h-4 text-emerald-400" />
-              <span>Entrar na comunidade WhatsApp</span>
-            </a>
+          {/* Editorial Quem somos */}
+          <div className="mt-16 sm:mt-24 pt-12 border-t border-white/[0.08] grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10 items-start">
+            <div className="md:col-span-4 space-y-2.5">
+              <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
+                Quem somos
+              </h2>
+              <div className="h-[2px] w-28 bg-gradient-to-r from-[#FD297B] to-[#FF655B]" />
+            </div>
+            <div className="md:col-span-8 space-y-3 text-sm sm:text-base text-zinc-300 leading-relaxed max-w-2xl">
+              <p>
+                Somos uma plataforma digital brasileira independente criada para facilitar encontros
+                reais com honestidade, equilíbrio e sigilo — sem anúncios invasivos e sem transformar
+                privacidade em recurso pago.
+              </p>
+              <p className="text-zinc-400">
+                Seja em formato em “V” (uma pessoa se relacionando com duas que não se envolvem entre
+                si), em “triângulo” (os três mutuamente) ou em casais abertos, aqui os acordos e
+                limites vêm sempre antes da conversa.
+              </p>
+            </div>
           </div>
         </section>
 
-        {/* How Connections Work */}
-        <section className="space-y-6">
-          <div className="space-y-2 max-w-2xl">
-            <p className="text-xs font-semibold text-[#FF5864] inline-flex items-center gap-1.5">
-              <HeartHandshake className="w-4 h-4" />
-              <span>Consentimento em primeiro lugar</span>
-            </p>
+        {/* 01 / 02 / 03 Offerings */}
+        <section
+          id="oferecemos"
+          className="max-w-6xl mx-auto px-5 sm:px-8 py-14 sm:py-20 border-t border-white/[0.07]"
+        >
+          <div className="space-y-2.5 mb-12">
             <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
-              Cada formato de conexão tem o seu espaço
+              O que oferecemos
             </h2>
-            <p className="text-sm text-zinc-400 leading-relaxed">
-              Relacionamentos não monogâmicos saudáveis dependem de conversa aberta, limites claros
-              e reciprocidade — nunca de pressão.
-            </p>
+            <div className="h-[2px] w-28 bg-gradient-to-r from-[#FD297B] to-[#FF655B]" />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {CONNECTION_FORMATS.map((item) => (
-              <div
-                key={item.title}
-                className="p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-2.5"
-              >
-                <div className="inline-flex items-center gap-2 text-white font-display font-bold text-base">
-                  <Users className="w-4 h-4 text-[#FF5864] shrink-0" />
-                  <span>{item.title}</span>
-                </div>
-                <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                  {item.description}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="p-7 rounded-2xl bg-[#0F1117] border border-white/[0.08] flex flex-col justify-between gap-6">
+              <div className="space-y-3">
+                <p className="font-mono-num text-sm font-semibold text-[#FF5864]">01</p>
+                <h3 className="font-display text-xl font-bold text-white">Aplicativo privado</h3>
+                <p className="text-sm text-zinc-400 leading-relaxed">
+                  Perfis separados por formato (Casais H+M, M+M, H+H, Trisais e Solteiros), chat
+                  privado após match mútuo e verificação facial Selo Azul.
                 </p>
+              </div>
+              <button
+                type="button"
+                onClick={onBackToApp}
+                className="text-sm font-semibold text-[#FF5864] hover:text-[#FF8A80] inline-flex items-center gap-1.5 w-fit cursor-pointer transition-colors"
+              >
+                <span>Entrar no app</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-7 rounded-2xl bg-[#0F1117] border border-white/[0.08] flex flex-col justify-between gap-6">
+              <div className="space-y-3">
+                <p className="font-mono-num text-sm font-semibold text-[#FF5864]">02</p>
+                <h3 className="font-display text-xl font-bold text-white">Grupo de conversa</h3>
+                <p className="text-sm text-zinc-400 leading-relaxed">
+                  Comunidade gratuita no WhatsApp para trocar experiências com respeito e acompanhar o
+                  crescimento do beta em São Paulo e no Brasil.
+                </p>
+              </div>
+              <a
+                href={WHATSAPP_COMMUNITY_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-sm font-semibold text-[#FF5864] hover:text-[#FF8A80] inline-flex items-center gap-1.5 w-fit transition-colors"
+              >
+                <span>Abrir WhatsApp</span>
+                <ArrowRight className="w-4 h-4" />
+              </a>
+            </div>
+
+            <div className="p-7 rounded-2xl bg-[#0F1117] border border-white/[0.08] flex flex-col justify-between gap-6">
+              <div className="space-y-3">
+                <p className="font-mono-num text-sm font-semibold text-[#FF5864]">03</p>
+                <h3 className="font-display text-xl font-bold text-white">Discrição de verdade</h3>
+                <p className="text-sm text-zinc-400 leading-relaxed">
+                  Fotos desfocadas até o match no Modo Discreto, Ícone Camuflado no celular e
+                  notificações neutras sem expor o nome do app.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => scrollToSection('principios')}
+                className="text-sm font-semibold text-[#FF5864] hover:text-[#FF8A80] inline-flex items-center gap-1.5 w-fit cursor-pointer transition-colors"
+              >
+                <span>Ver princípios</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Visual Showcase Cards (Community + Full Trio App Banner) */}
+        <section
+          id="comunidade"
+          className="max-w-6xl mx-auto px-5 sm:px-8 py-14 sm:py-20 space-y-6"
+        >
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            {/* Emerald WhatsApp Showcase Card */}
+            <article className="lg:col-span-7 relative rounded-3xl overflow-hidden bg-[#0E1A15] border border-emerald-500/25 min-h-[340px] flex flex-col justify-end">
+              {!failedImages.couple ? (
+                <img
+                  src={WHATSAPP_COUPLE_IMAGE_URL}
+                  alt="Casal brasileiro sorrindo junto em ambiente acolhedor e discreto"
+                  referrerPolicy="no-referrer"
+                  onError={() => markFailed('couple')}
+                  className="absolute inset-0 w-full h-full object-cover object-center"
+                />
+              ) : (
+                <div className="absolute inset-0 bg-gradient-to-br from-[#0F2A1F] via-[#0B1713] to-[#07080B]" />
+              )}
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-[#06120D] via-[#06120D]/80 to-[#06120D]/20"
+              />
+              <div className="relative p-7 sm:p-9 space-y-4">
+                <p className="text-xs font-semibold text-emerald-300">
+                  Gratuito · Comunidade aberta
+                </p>
+                <h3 className="font-display text-2xl sm:text-3xl font-extrabold text-white tracking-tight text-balance">
+                  Grupo de WhatsApp Trisal Brasil
+                </h3>
+                <p className="text-sm text-zinc-200 leading-relaxed max-w-lg">
+                  Casais, trisais e solteiros conversando com respeito e sem pornografia.
+                </p>
+                <div className="pt-1 flex flex-wrap items-center gap-3">
+                  <a
+                    href={WHATSAPP_COMMUNITY_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[46px] px-5 py-2.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-[#05140D] text-sm font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <MessageCircle className="w-4 h-4 shrink-0" />
+                    <span>Entrar no nosso grupo</span>
+                  </a>
+                </div>
+                <p className="text-[11px] text-zinc-300/90 leading-relaxed max-w-lg">
+                  Aviso de discrição: no grupo do WhatsApp, seu número de telefone pode ficar visível
+                  para os participantes. Para sigilo total, converse pelo chat privado do app.
+                </p>
+              </div>
+            </article>
+
+            {/* Discreet Protection Card (clean space ready for Telegram/Facebook later) */}
+            <article className="lg:col-span-5 rounded-3xl bg-[#101219] border border-white/[0.08] p-7 sm:p-9 flex flex-col justify-between gap-6">
+              <div className="space-y-4">
+                <p className="text-xs font-semibold text-[#38BDF8]">
+                  Proteção em cada aparelho
+                </p>
+                <h3 className="font-display text-2xl font-bold text-white tracking-tight leading-snug text-balance">
+                  Privacidade que funciona fora da tela também
+                </h3>
+                <ul className="space-y-3.5 pt-2 text-sm text-zinc-300">
+                  <li className="flex items-start gap-3">
+                    <ShieldCheck className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" />
+                    <span>Selo Azul facial ao vivo, sem pedir RG ou CNH.</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <EyeOff className="w-4 h-4 text-[#FF5864] shrink-0 mt-0.5" />
+                    <span>Modo Discreto oculta suas fotos até o match mútuo.</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <Smartphone className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <span>
+                      Ícone Camuflado (Calculadora, Notas, Clima, Treino ou Compras) e alertas que
+                      dizem só “Você tem uma novidade”.
+                    </span>
+                  </li>
+                </ul>
+              </div>
+
+              <div className="pt-5 border-t border-white/[0.08] text-xs text-zinc-400 leading-relaxed">
+                Em breve também divulgaremos aqui nossos canais oficiais no Telegram e no Facebook.
+              </div>
+            </article>
+          </div>
+
+          {/* Full-Width Cinematic Trio App Banner */}
+          <article className="relative rounded-3xl overflow-hidden bg-[#17090F] border border-[#FF5864]/20 min-h-[320px] sm:min-h-[380px] flex items-center">
+            {!failedImages.trio ? (
+              <img
+                src={TRIO_BANNER_IMAGE_URL}
+                alt="Três adultos brasileiros sorrindo juntos em ambiente sofisticado escuro"
+                referrerPolicy="no-referrer"
+                onError={() => markFailed('trio')}
+                className="absolute inset-0 w-full h-full object-cover object-right"
+              />
+            ) : (
+              <div className="absolute inset-0 bg-gradient-to-r from-[#090A0D] via-[#2B0C18] to-[#5E1228]" />
+            )}
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-r from-[#07080B] via-[#07080B]/85 to-transparent sm:via-[#07080B]/65"
+            />
+            <div className="relative p-7 sm:p-12 max-w-xl space-y-5">
+              <p className="text-xs font-semibold text-[#FF8A80]">Aplicativo Trisal Brasil</p>
+              <h3 className="font-display text-3xl sm:text-4xl font-extrabold text-white tracking-tight leading-[1.08] text-balance">
+                Seu encontro real começa com respeito e sigilo.
+              </h3>
+              <p className="text-sm sm:text-base text-zinc-200 leading-relaxed">
+                Perfis verificados, filtros por estado e um chat privado direto no navegador ou
+                instalado no celular com o ícone que você escolher.
+              </p>
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={onBackToApp}
+                  className="min-h-[48px] px-7 py-3 rounded-full bg-white hover:bg-zinc-100 text-[#090A0D] text-sm font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>{isLoggedIn ? 'Voltar ao app' : 'Entrar no app'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        {/* Nossos princípios (open editorial 2x2 — no boxed clutter) */}
+        <section
+          id="principios"
+          className="max-w-6xl mx-auto px-5 sm:px-8 py-16 sm:py-20 border-t border-white/[0.07]"
+        >
+          <div className="space-y-2.5 mb-12">
+            <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
+              Nossos princípios
+            </h2>
+            <div className="h-[2px] w-28 bg-gradient-to-r from-[#FD297B] to-[#FF655B]" />
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-14 gap-y-10">
+            {PRINCIPLES.map((item) => (
+              <div key={item.title} className="space-y-2 pb-6 border-b border-white/[0.07]">
+                <h3 className="font-display text-lg font-bold text-white">{item.title}</h3>
+                <p className="text-sm text-zinc-400 leading-relaxed max-w-md">{item.description}</p>
               </div>
             ))}
           </div>
         </section>
 
-        {/* Security & Privacy Differentiators */}
-        <section className="space-y-6">
-          <div className="space-y-2 max-w-2xl">
-            <p className="text-xs font-semibold text-emerald-400 inline-flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4" />
-              <span>Privacidade e segurança</span>
-            </p>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
-              Pensado para quem valoriza discrição
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {TRUST_PILLARS.map((pillar) => {
-              const Icon = pillar.icon;
-              return (
-                <div
-                  key={pillar.title}
-                  className="p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-2"
+        {/* Faça parte — 2-column closing band */}
+        <section className="max-w-6xl mx-auto px-5 sm:px-8 pb-16 sm:pb-24">
+          <div className="rounded-3xl bg-gradient-to-r from-[#1A0D12] via-[#121015] to-[#0E1016] border border-white/[0.08] p-7 sm:p-11 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            <div className="lg:col-span-7 space-y-4">
+              <h2 className="font-display text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
+                Faça parte
+              </h2>
+              <div className="h-[2px] w-24 bg-gradient-to-r from-[#FD297B] to-[#FF655B]" />
+              <p className="text-sm sm:text-base text-zinc-300 leading-relaxed max-w-lg">
+                Entre no aplicativo gratuito ou comece conhecendo a comunidade pelo nosso grupo de
+                conversa no WhatsApp.
+              </p>
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={onBackToApp}
+                  className="min-h-[46px] px-6 py-2.5 rounded-full tria-gradient text-white text-sm font-bold inline-flex items-center gap-2 transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <div className="flex items-center gap-2.5 text-white font-semibold text-sm">
-                    <Icon className={`w-4 h-4 shrink-0 ${pillar.accent}`} />
-                    <span>{pillar.title}</span>
-                  </div>
-                  <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                    {pillar.description}
-                  </p>
-                </div>
-              );
-            })}
+                  <span>{isLoggedIn ? 'Voltar ao app' : 'Entrar no app'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <a
+                  href={WHATSAPP_COMMUNITY_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[46px] px-6 py-2.5 rounded-full bg-white hover:bg-zinc-100 text-[#090A0D] text-sm font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <span>Grupo WhatsApp</span>
+                </a>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 lg:border-l lg:border-white/[0.1] lg:pl-8 text-xs text-zinc-400 leading-relaxed space-y-2">
+              <p>
+                O Trisal Brasil é exclusivo para maiores de 18 anos no Brasil. Não somos serviço de
+                saúde, não realizamos atendimento terapêutico e não substituímos acompanhamento
+                profissional.
+              </p>
+              <p>
+                Seus dados são tratados conforme a LGPD, com opção de exclusão de conta direta nas
+                configurações do seu perfil.
+              </p>
+            </div>
           </div>
         </section>
+      </main>
 
-        {/* Official Community Card (WhatsApp now, ready for Telegram & Facebook later) */}
-        <section className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-[#121A17] via-[#12141A] to-[#191015] border border-emerald-500/25 space-y-4">
-          <div className="space-y-2 max-w-2xl">
-            <p className="text-xs font-semibold text-emerald-400">Canal oficial da comunidade</p>
-            <h2 className="font-display text-2xl font-bold text-white">
-              Participe do nosso grupo no WhatsApp
-            </h2>
-            <p className="text-sm text-zinc-300 leading-relaxed">
-              Troque ideias com quem acompanha o crescimento do Trisal Brasil, receba novidades do
-              beta gratuito e ajude a construir uma comunidade respeitosa desde o começo.
-            </p>
+      {/* Quiet Footer */}
+      <footer className="border-t border-white/[0.07] py-10">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-zinc-500">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="font-display text-sm font-bold text-white">Trisal Brasil</span>
+            <span aria-hidden="true">·</span>
+            <span>Comunidade adulta consensual +18</span>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-5">
             <a
               href={WHATSAPP_COMMUNITY_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="min-h-[48px] px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#07130E] font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
+              className="text-zinc-300 hover:text-white underline underline-offset-2"
             >
-              <MessageCircle className="w-4 h-4 shrink-0" />
-              <span>Abrir grupo no WhatsApp</span>
+              WhatsApp
             </a>
-
-            <button
-              type="button"
-              onClick={onBackToApp}
-              className="min-h-[48px] px-5 py-3 rounded-xl bg-[#181B23] hover:bg-[#222634] border border-white/10 text-zinc-100 font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
-            >
-              <span>Prefiro conversar no app privado</span>
-            </button>
-          </div>
-
-          <p className="text-[11px] sm:text-xs text-zinc-400 leading-relaxed pt-3 border-t border-white/[0.08]">
-            <strong className="text-zinc-200">Aviso de discrição:</strong> ao entrar em um grupo do
-            WhatsApp, seu número de telefone pode ficar visível para outros participantes. Se você
-            preferir sigilo total, use apenas o chat privado dentro do{' '}
-            <strong className="text-zinc-200">Trisal Brasil</strong>.
-          </p>
-        </section>
-
-        {/* Bottom Note */}
-        <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-6 border-t border-white/[0.08] text-xs text-zinc-400">
-          <p className="inline-flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>Uso exclusivo para maiores de 18 anos no Brasil · Respeito e consentimento sempre.</span>
-          </p>
-          <div className="flex flex-wrap items-center gap-4">
             <button
               type="button"
               onClick={() => setLegalTab('privacy')}
-              className="text-zinc-300 hover:text-white underline underline-offset-2 cursor-pointer"
+              className="text-zinc-400 hover:text-white underline underline-offset-2 cursor-pointer"
             >
               Privacidade (LGPD)
             </button>
             <button
               type="button"
               onClick={() => setLegalTab('terms')}
-              className="text-zinc-300 hover:text-white underline underline-offset-2 cursor-pointer"
+              className="text-zinc-400 hover:text-white underline underline-offset-2 cursor-pointer"
             >
               Termos de Uso
             </button>
           </div>
-        </section>
-      </main>
+        </div>
+      </footer>
 
-      <LegalModal isOpen={legalTab !== null} initialTab={legalTab ?? 'privacy'} onClose={() => setLegalTab(null)} />
+      <LegalModal
+        isOpen={legalTab !== null}
+        initialTab={legalTab ?? 'privacy'}
+        onClose={() => setLegalTab(null)}
+      />
     </div>
   );
 };
