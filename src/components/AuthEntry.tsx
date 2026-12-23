@@ -16,6 +16,7 @@ import { AuthMethod, ProfileType, UserSession } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
 import { PrivacyTrustSection } from './PrivacyTrustSection';
 import { LegalModal, LegalTab } from './LegalModal';
+import { WHATSAPP_COMMUNITY_URL } from './AboutPage';
 
 export interface PendingGoogleAuth {
   authUserId: string;
@@ -27,6 +28,7 @@ interface AuthEntryProps {
   pendingGoogleAuth?: PendingGoogleAuth | null;
   onCancelPendingAuth?: () => void;
   onCompleteLogin: (session: UserSession, authUserId?: string) => void;
+  onOpenAbout?: () => void;
 }
 
 const PROFILE_TYPES: ProfileType[] = [
@@ -71,6 +73,7 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({
   pendingGoogleAuth,
   onCancelPendingAuth,
   onCompleteLogin,
+  onOpenAbout,
 }) => {
   const [authMethod, setAuthMethod] = useState<AuthMethod>('google');
   const [showPhoneForm, setShowPhoneForm] = useState(false);
@@ -777,6 +780,27 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-4">
+            <a
+              href="/sobre"
+              onClick={(e) => {
+                if (onOpenAbout) {
+                  e.preventDefault();
+                  onOpenAbout();
+                }
+              }}
+              className="text-zinc-300 hover:text-white underline underline-offset-2 cursor-pointer"
+            >
+              Sobre o Trisal Brasil
+            </a>
+            <a
+              href={WHATSAPP_COMMUNITY_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="No grupo do WhatsApp seu número pode ficar visível. Para sigilo total, use o chat do app."
+              className="text-emerald-400 hover:text-emerald-300 underline underline-offset-2"
+            >
+              Comunidade WhatsApp
+            </a>
             <button
               type="button"
               onClick={() => setLegalTab('privacy')}

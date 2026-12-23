@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Clock, ShieldCheck } from 'lucide-react';
+import { AboutPage } from './components/AboutPage';
 import { AdminPanel } from './components/AdminPanel';
 import { AuthEntry, PendingGoogleAuth } from './components/AuthEntry';
 import { ExploreHub } from './components/ExploreHub';
@@ -172,7 +173,38 @@ export default function App() {
   const [isFounder, setIsFounder] = useState(false);
   const [authEmail, setAuthEmail] = useState<string | null>(null);
   const [graceFaceModalOpen, setGraceFaceModalOpen] = useState(false);
+  const [showAboutPage, setShowAboutPage] = useState<boolean>(
+    () => typeof window !== 'undefined' && /^\/sobre\/?$/i.test(window.location.pathname)
+  );
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const onPopState = () => {
+      setShowAboutPage(/^\/sobre\/?$/i.test(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const handleOpenAbout = useCallback(() => {
+    try {
+      window.history.pushState({}, '', '/sobre');
+    } catch {
+      // Ignore history error
+    }
+    setShowAboutPage(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleCloseAbout = useCallback(() => {
+    try {
+      window.history.pushState({}, '', '/');
+    } catch {
+      // Ignore history error
+    }
+    setShowAboutPage(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
   const [incomingLikes, setIncomingLikes] = useState<IncomingLikeRecord[]>([]);
   const [outgoingLikes, setOutgoingLikes] = useState<OutgoingLikeRecord[]>(() =>
     readStorage<OutgoingLikeRecord[]>(STORAGE_KEYS.outgoingLikes, [])
@@ -1279,6 +1311,10 @@ export default function App() {
     return { error: null };
   };
 
+  if (showAboutPage) {
+    return <AboutPage onBackToApp={handleCloseAbout} isLoggedIn={Boolean(session)} />;
+  }
+
   return (
     <div className="min-h-screen bg-[#090A0D] text-[#F4F4F5]">
       <Header
@@ -1299,6 +1335,7 @@ export default function App() {
           pendingGoogleAuth={pendingGoogleAuth}
           onCancelPendingAuth={handleLogout}
           onCompleteLogin={handleCompleteLogin}
+          onOpenAbout={handleOpenAbout}
         />
       ) : (
         <main>
