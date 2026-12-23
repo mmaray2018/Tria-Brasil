@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Allow: /sobre
+Disallow: /d/
+Disallow: /manifest-*.webmanifest
+Disallow: /api/
+
+Sitemap: https://www.trisalbrasil.com/sitemap.xml
