@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { LegalModal, LegalTab } from './LegalModal';
 
-export const WHATSAPP_COMMUNITY_URL = 'https://chat.whatsapp.com/FslYYbs8NemJDqrdKflyGu';
+export const WHATSAPP_COMMUNITY_URL = 'https://chat.whatsapp.com/FD07QEijSK54L4O23ANr6a?s=cl&p=a&iam=2';
 
 const EMBLEM_IMAGE_URL = '/src/assets/images/about_trisal_emblem_1798067076655.jpg';
 const WHATSAPP_COUPLE_IMAGE_URL = '/src/assets/images/about_whatsapp_couple_1798067078535.jpg';
