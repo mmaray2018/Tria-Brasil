@@ -13,6 +13,7 @@ import {
   BoostOrder,
   ChatMessage,
   FounderDashboardData,
+  IdentityLabel,
   IncomingLikeRecord,
   MatchRecord,
   OrderRecord,
@@ -27,6 +28,7 @@ import {
   UserRole,
   UserSession,
 } from '../types';
+import { sanitizeIdentityLabel, sanitizePronouns } from './inclusion';
 import type { AgentBannerRecord, BannerMetrics } from './bannerAgent';
 import type { AgentAuditEntry } from './triaRulesAgent';
 
@@ -205,6 +207,9 @@ export async function fetchMyProfileByAuthUserId(
       dailyNoteAt: data.daily_note_at ? String(data.daily_note_at) : null,
       photoCaptions: sanitizePhotoCaptions(data.photo_captions),
       profilePrompts: sanitizeProfilePrompts(data.profile_prompts),
+      identityLabel: sanitizeIdentityLabel(data.identity_label),
+      pronouns: sanitizePronouns(data.pronouns),
+      showPrideBadge: Boolean(data.show_pride_badge),
       createdAt: String(data.created_at ?? new Date().toISOString()),
     };
   } catch {
@@ -318,7 +323,7 @@ export async function fetchProfilesFromSupabase(): Promise<Profile[] | null> {
       supabase
         .from('profiles')
         .select(
-          `${baseSelect}, photos, presence_mode, daily_note, daily_note_at, photo_captions, profile_prompts`
+          `${baseSelect}, photos, presence_mode, daily_note, daily_note_at, photo_captions, profile_prompts, identity_label, pronouns, show_pride_badge`
         )
         .order('created_at', { ascending: false })
         .limit(50),
@@ -327,6 +332,18 @@ export async function fetchProfilesFromSupabase(): Promise<Profile[] | null> {
 
     let data = profilesRes.data as Array<Record<string, unknown>> | null;
     let error = profilesRes.error;
+    if (error) {
+      // Fallback if Aba 22 (`identity_label`/`pronouns`/`show_pride_badge`) isn't executed yet
+      const withAba21Res = await supabase
+        .from('profiles')
+        .select(
+          `${baseSelect}, photos, presence_mode, daily_note, daily_note_at, photo_captions, profile_prompts`
+        )
+        .order('created_at', { ascending: false })
+        .limit(50);
+      data = withAba21Res.data as Array<Record<string, unknown>> | null;
+      error = withAba21Res.error;
+    }
     if (error) {
       // Fallback if Aba 21 (`photo_captions`/`profile_prompts`) isn't executed yet
       const withPresenceRes = await supabase
@@ -433,6 +450,9 @@ export async function fetchProfilesFromSupabase(): Promise<Profile[] | null> {
         dailyNoteAt: row.daily_note_at ? String(row.daily_note_at) : null,
         photoCaptions: sanitizePhotoCaptions(row.photo_captions),
         profilePrompts: sanitizeProfilePrompts(row.profile_prompts),
+        identityLabel: sanitizeIdentityLabel(row.identity_label),
+        pronouns: sanitizePronouns(row.pronouns),
+        showPrideBadge: Boolean(row.show_pride_badge),
       };
     });
   } catch {
@@ -1626,6 +1646,35 @@ export async function savePhotoCaptionsAndPromptsInSupabase(
     await supabase.from('profiles').update(updateBody).eq('id', profileId);
   } catch {
     // Graceful non-blocking fallback if Aba 21 SQL hasn't been executed yet
+  }
+}
+
+export async function saveIdentitySettingsInSupabase(
+  profileId: string,
+  payload: {
+    identityLabel?: IdentityLabel | '';
+    pronouns?: string;
+    showPrideBadge?: boolean;
+  }
+): Promise<void> {
+  if (!supabase || !profileId) return;
+  const updateBody: Record<string, unknown> = {};
+  if (payload.identityLabel !== undefined) {
+    const clean = sanitizeIdentityLabel(payload.identityLabel);
+    updateBody.identity_label = clean || null;
+  }
+  if (payload.pronouns !== undefined) {
+    const clean = sanitizePronouns(payload.pronouns);
+    updateBody.pronouns = clean || null;
+  }
+  if (payload.showPrideBadge !== undefined) {
+    updateBody.show_pride_badge = Boolean(payload.showPrideBadge);
+  }
+  if (Object.keys(updateBody).length === 0) return;
+  try {
+    await supabase.from('profiles').update(updateBody).eq('id', profileId);
+  } catch {
+    // Graceful non-blocking fallback if Aba 22 SQL hasn't been executed yet
   }
 }
 

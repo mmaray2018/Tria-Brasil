@@ -1,6 +1,7 @@
 import React from 'react';
 import { X } from 'lucide-react';
 import { DiscoveryFilters, ProfileType } from '../types';
+import { INCLUSION_STATEMENT } from '../lib/inclusion';
 
 interface FilterModalProps {
   isOpen: boolean;
@@ -119,7 +120,10 @@ export const FilterModal: React.FC<FilterModalProps> = ({
               })}
             </div>
             <p className="text-[11px] text-zinc-500 mt-1.5">
-              Nenhum selecionado mostra todos os perfis consensuais.
+              Nenhum selecionado mostra todos os perfis consensuais. Ninguém é escondido automaticamente.
+            </p>
+            <p className="text-[11px] text-zinc-300 mt-2.5 pt-2.5 border-t border-white/[0.06]">
+              {INCLUSION_STATEMENT}
             </p>
           </div>
 

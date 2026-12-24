@@ -36,17 +36,17 @@ import {
   Profile,
   UserSession,
 } from '../types';
+import {
+  getPublicIdentityLabel,
+  sanitizePronouns,
+  STANDARD_REPORT_REASONS,
+} from '../lib/inclusion';
 import { DailyNotesStrip } from './DailyNotesStrip';
 import { PendingLikesBubbles } from './PendingLikesBubbles';
+import { PrideBadge } from './PrideBadge';
 import { VerifiedBadge } from './VerifiedBadge';
 
-const CHAT_REPORT_REASONS = [
-  'Assédio ou desrespeito',
-  'Perfil falso ou golpe',
-  'Vazamento de foto ou print',
-  'Menor de 18 anos / conteúdo ilegal',
-  'Outro motivo',
-];
+const CHAT_REPORT_REASONS = STANDARD_REPORT_REASONS;
 
 const QUICK_STARTERS = [
   'Vamos combinar limites e desejos antes?',
@@ -365,11 +365,20 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
               </h3>
               <span className="font-mono-num text-lg text-zinc-300">{activeProfile.ages}</span>
               {activeProfile.verifiedSelfie && <VerifiedBadge label="" size="sm" />}
+              {activeProfile.showPrideBadge && <PrideBadge size="sm" />}
             </div>
             <p className="text-xs text-zinc-400 flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-[#FF5864]" />
+              <MapPin className="w-3.5 h-3.5 text-[#FF5864] shrink-0" />
               <span>
-                {activeProfile.type} · {activeProfile.city}, {activeProfile.state} ·{' '}
+                {activeProfile.type}
+                {getPublicIdentityLabel(activeProfile.identityLabel)
+                  ? ` · ${getPublicIdentityLabel(activeProfile.identityLabel)}`
+                  : ''}
+                {sanitizePronouns(activeProfile.pronouns)
+                  ? ` · ${sanitizePronouns(activeProfile.pronouns)}`
+                  : ''}
+                {' · '}
+                {activeProfile.city}, {activeProfile.state} ·{' '}
                 {activeProfile.distanceKm} km
               </span>
             </p>

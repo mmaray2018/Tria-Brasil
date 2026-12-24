@@ -41,7 +41,7 @@ const PRINCIPLES = [
   {
     title: 'Convivência',
     description:
-      'Tolerância zero para pornografia explícita, assédio, perfis falsos ou qualquer falta de respeito dentro do app e dos nossos canais.',
+      'Todas as formas de amar são bem-vindas. Preconceito aqui é banimento — assim como pornografia explícita, assédio ou perfis falsos.',
   },
 ];
 

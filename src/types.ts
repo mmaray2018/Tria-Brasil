@@ -7,6 +7,16 @@ export type ProfileType =
   | 'Pessoa Não-Binária'
   | 'Trisal';
 
+export type IdentityLabel =
+  | 'Lésbica'
+  | 'Gay'
+  | 'Bi'
+  | 'Pan'
+  | 'Trans'
+  | 'Não-binário'
+  | 'Hétero'
+  | 'Prefiro não dizer';
+
 export type AuthMethod = 'google' | 'phone';
 
 export type AppTab =
@@ -121,6 +131,9 @@ export interface Profile {
   presenceMode?: PresenceMode;
   dailyNote?: string | null;
   dailyNoteAt?: string | null;
+  identityLabel?: IdentityLabel | '';
+  pronouns?: string;
+  showPrideBadge?: boolean;
 }
 
 export type SelfieStatus = 'none' | 'pending' | 'approved' | 'rejected';
@@ -170,6 +183,9 @@ export interface UserSession {
   gpsUpdatedAt?: string | null;
   photoCaptions?: Record<number, string>;
   profilePrompts?: ProfilePromptItem[];
+  identityLabel?: IdentityLabel | '';
+  pronouns?: string;
+  showPrideBadge?: boolean;
   createdAt: string;
 }
 

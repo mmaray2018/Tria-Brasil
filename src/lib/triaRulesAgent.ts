@@ -1,4 +1,5 @@
 import type { FounderDashboardData } from '../types';
+import { isPrejudiceReportReason } from './inclusion';
 
 export interface AgentAuditEntry {
   id: string;
@@ -83,14 +84,21 @@ export function buildFounderRuleAlerts(data: FounderDashboardData | null): Found
   // 1) New reports / blocks (with count per target)
   const reportCounts = new Map<string, number>();
   for (const b of data.blocks) {
-    const isReport = Boolean(b.reason && b.reason.toLowerCase().includes('denún'));
+    const isPrejudice = isPrejudiceReportReason(b.reason);
+    const isReport = isPrejudice || Boolean(b.reason && b.reason.toLowerCase().includes('denún'));
     if (isReport) {
       reportCounts.set(b.blockedId, (reportCounts.get(b.blockedId) ?? 0) + 1);
       alerts.push({
         id: `rep_${b.id}`,
         kind: 'report',
-        title: `Denúncia nova · ${nameMap.get(b.blockedId) ?? 'Perfil'}`,
-        detail: b.reason ? b.reason.slice(0, 120) : 'Perfil denunciado por um membro.',
+        title: isPrejudice
+          ? `Preconceito / discriminação · ${nameMap.get(b.blockedId) ?? 'Perfil'}`
+          : `Denúncia nova · ${nameMap.get(b.blockedId) ?? 'Perfil'}`,
+        detail: b.reason
+          ? b.reason.slice(0, 140)
+          : isPrejudice
+            ? 'Denúncia por preconceito ou discriminação — prioridade alta para revisão.'
+            : 'Perfil denunciado por um membro.',
         createdAt: b.createdAt,
       });
     } else {

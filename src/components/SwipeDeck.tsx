@@ -18,8 +18,22 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import {
+  getPublicIdentityLabel,
+  INCLUSION_STATEMENT,
+  QUICK_DISCOVERY_TYPES,
+  sanitizePronouns,
+  STANDARD_REPORT_REASONS,
+} from '../lib/inclusion';
 import { getReciprocalPresenceBadge, isNoteActive } from '../lib/presence';
-import { DiscoveryFilters, PresenceMode, Profile, SafetyReview } from '../types';
+import {
+  DiscoveryFilters,
+  PresenceMode,
+  Profile,
+  ProfileType,
+  SafetyReview,
+} from '../types';
+import { PrideBadge } from './PrideBadge';
 import { VerifiedBadge } from './VerifiedBadge';
 
 const STATE_NAMES: Record<string, string> = {
@@ -52,13 +66,7 @@ const STATE_NAMES: Record<string, string> = {
   TO: 'Tocantins',
 };
 
-const REPORT_REASONS = [
-  'Assédio ou desrespeito',
-  'Perfil falso ou golpe',
-  'Vazamento de foto ou print',
-  'Menor de 18 anos / conteúdo ilegal',
-  'Outro motivo',
-];
+const REPORT_REASONS = STANDARD_REPORT_REASONS;
 
 function getProfilePhotos(profile: Profile | null): string[] {
   if (!profile) return [];
@@ -80,6 +88,7 @@ interface SwipeDeckProps {
   notifyRegionalNew: boolean;
   viewerPresenceMode?: PresenceMode;
   onChangeStateFilter: (stateCode: string) => void;
+  onChangeProfileTypes?: (types: ProfileType[]) => void;
   onEnableRegionalAlerts: () => Promise<void> | void;
   onToggleExample: (show: boolean) => void;
   canUndo: boolean;
@@ -105,6 +114,7 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
   notifyRegionalNew,
   viewerPresenceMode = 'active_today',
   onChangeStateFilter,
+  onChangeProfileTypes,
   onEnableRegionalAlerts,
   onToggleExample,
   canUndo,
@@ -279,55 +289,103 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
     }
   };
 
+  const toggleQuickProfileType = (profileType: ProfileType) => {
+    if (!onChangeProfileTypes) return;
+    const exists = filters.profileTypes.includes(profileType);
+    const next = exists
+      ? filters.profileTypes.filter((t) => t !== profileType)
+      : [...filters.profileTypes, profileType];
+    onChangeProfileTypes(next);
+  };
+
   const renderQuickFilters = () => (
-    <div className="w-full max-w-[460px] mx-auto mb-3.5 flex items-center justify-between gap-2 overflow-x-auto pb-0.5">
-      <div className="flex items-center gap-1.5 shrink-0">
-        <button
-          type="button"
-          onClick={() => onChangeStateFilter('ALL')}
-          className={`min-h-[34px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
-            filters.state === 'ALL'
-              ? 'bg-white/15 border-white/25 text-white'
-              : 'bg-[#12141A] border-white/[0.08] text-zinc-400 hover:text-white'
-          }`}
-        >
-          Brasil
-        </button>
-        <button
-          type="button"
-          onClick={() => onChangeStateFilter(filters.state === 'SP' ? 'ALL' : 'SP')}
-          className={`min-h-[34px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap inline-flex items-center gap-1 cursor-pointer ${
-            filters.state === 'SP'
-              ? 'tria-gradient border-transparent text-white'
-              : 'bg-[#12141A] border-[#FF5864]/40 text-zinc-200 hover:border-[#FF5864]'
-          }`}
-        >
-          <MapPin className="w-3 h-3 shrink-0" />
-          <span>Só SP</span>
-        </button>
-        {userState && userState !== 'SP' && (
+    <div className="w-full max-w-[460px] mx-auto mb-3.5 space-y-2">
+      <div className="flex items-center justify-between gap-2 overflow-x-auto pb-0.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={() => onChangeStateFilter(filters.state === userState ? 'ALL' : userState)}
+            onClick={() => onChangeStateFilter('ALL')}
             className={`min-h-[34px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
-              filters.state === userState
-                ? 'tria-gradient border-transparent text-white'
-                : 'bg-[#12141A] border-white/[0.08] text-zinc-300 hover:text-white'
+              filters.state === 'ALL'
+                ? 'bg-white/15 border-white/25 text-white'
+                : 'bg-[#12141A] border-white/[0.08] text-zinc-400 hover:text-white'
             }`}
           >
-            Só {userState}
+            Brasil
           </button>
-        )}
+          <button
+            type="button"
+            onClick={() => onChangeStateFilter(filters.state === 'SP' ? 'ALL' : 'SP')}
+            className={`min-h-[34px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap inline-flex items-center gap-1 cursor-pointer ${
+              filters.state === 'SP'
+                ? 'tria-gradient border-transparent text-white'
+                : 'bg-[#12141A] border-[#FF5864]/40 text-zinc-200 hover:border-[#FF5864]'
+            }`}
+          >
+            <MapPin className="w-3 h-3 shrink-0" />
+            <span>Só SP</span>
+          </button>
+          {userState && userState !== 'SP' && (
+            <button
+              type="button"
+              onClick={() => onChangeStateFilter(filters.state === userState ? 'ALL' : userState)}
+              className={`min-h-[34px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
+                filters.state === userState
+                  ? 'tria-gradient border-transparent text-white'
+                  : 'bg-[#12141A] border-white/[0.08] text-zinc-300 hover:text-white'
+              }`}
+            >
+              Só {userState}
+            </button>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenFilters}
+          className="min-h-[34px] px-3 py-1 rounded-full bg-[#12141A] hover:bg-[#1B1F2A] border border-white/[0.08] text-xs font-medium text-zinc-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5 text-[#FF5864]" />
+          <span>Filtros</span>
+        </button>
       </div>
 
-      <button
-        type="button"
-        onClick={onOpenFilters}
-        className="min-h-[34px] px-3 py-1 rounded-full bg-[#12141A] hover:bg-[#1B1F2A] border border-white/[0.08] text-xs font-medium text-zinc-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-      >
-        <SlidersHorizontal className="w-3.5 h-3.5 text-[#FF5864]" />
-        <span>Filtros</span>
-      </button>
+      {/* Optional inclusive profile/couple type strip — empty means everyone is shown */}
+      {onChangeProfileTypes && (
+        <div
+          className="flex items-center gap-1.5 overflow-x-auto pb-0.5"
+          aria-label="Filtrar por tipo de perfil ou casal"
+        >
+          <button
+            type="button"
+            onClick={() => onChangeProfileTypes([])}
+            className={`min-h-[32px] px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              filters.profileTypes.length === 0
+                ? 'bg-white/15 border-white/25 text-white'
+                : 'bg-[#12141A] border-white/[0.08] text-zinc-400 hover:text-white'
+            }`}
+          >
+            Todos
+          </button>
+          {QUICK_DISCOVERY_TYPES.map((item) => {
+            const active = filters.profileTypes.includes(item.value);
+            return (
+              <button
+                key={item.value}
+                type="button"
+                onClick={() => toggleQuickProfileType(item.value)}
+                className={`min-h-[32px] px-3 py-1 rounded-full text-[11px] font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  active
+                    ? 'bg-[#FF5864]/20 border-[#FF5864] text-white'
+                    : 'bg-[#12141A] border-white/[0.08] text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 
@@ -440,6 +498,10 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
               </div>
             </div>
           </div>
+
+          <p className="text-[11px] text-zinc-400 text-center leading-relaxed px-2">
+            {INCLUSION_STATEMENT}
+          </p>
         </div>
       </section>
     );
@@ -718,12 +780,20 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                       {currentProfile.verifiedSelfie && (
                         <VerifiedBadge label="" size="md" className="shrink-0" />
                       )}
+                      {currentProfile.showPrideBadge && (
+                        <PrideBadge size="md" className="shrink-0" />
+                      )}
                     </div>
 
                     <p className="text-xs sm:text-sm text-zinc-200 flex items-center gap-1.5 truncate">
                       <MapPin className="w-3.5 h-3.5 text-[#FF5864] shrink-0" />
                       <span className="truncate">
-                        {currentProfile.type} · {currentProfile.city}, {currentProfile.state} ·{' '}
+                        {currentProfile.type}
+                        {sanitizePronouns(currentProfile.pronouns)
+                          ? ` · ${sanitizePronouns(currentProfile.pronouns)}`
+                          : ''}
+                        {' · '}
+                        {currentProfile.city}, {currentProfile.state} ·{' '}
                         {currentProfile.distanceKm} km
                       </span>
                     </p>
@@ -814,11 +884,20 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                         {currentProfile.ages}
                       </span>
                       {currentProfile.verifiedSelfie && <VerifiedBadge label="Selo Azul" size="sm" />}
+                      {currentProfile.showPrideBadge && <PrideBadge size="sm" showLabel />}
                     </div>
                     <p className="text-xs text-zinc-400 mt-1 flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-[#FF5864]" />
+                      <MapPin className="w-3.5 h-3.5 text-[#FF5864] shrink-0" />
                       <span>
-                        {currentProfile.type} · {currentProfile.city}, {currentProfile.state} (DDD{' '}
+                        {currentProfile.type}
+                        {getPublicIdentityLabel(currentProfile.identityLabel)
+                          ? ` · ${getPublicIdentityLabel(currentProfile.identityLabel)}`
+                          : ''}
+                        {sanitizePronouns(currentProfile.pronouns)
+                          ? ` · ${sanitizePronouns(currentProfile.pronouns)}`
+                          : ''}
+                        {' · '}
+                        {currentProfile.city}, {currentProfile.state} (DDD{' '}
                         {currentProfile.ddd}) · {currentProfile.distanceKm} km
                       </span>
                     </p>
@@ -1097,6 +1176,9 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
             Foto
           </span>
         </div>
+        <p className="text-[11px] text-zinc-400 text-center leading-relaxed mt-3 px-2">
+          {INCLUSION_STATEMENT}
+        </p>
       </div>
     </section>
   );

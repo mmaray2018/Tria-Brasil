@@ -61,6 +61,7 @@ import {
   recordBlockInSupabase,
   recordSwipeInSupabase,
   saveApproxLocationInSupabase,
+  saveIdentitySettingsInSupabase,
   savePhotoCaptionsAndPromptsInSupabase,
   savePresenceAndNoteInSupabase,
   saveRegionalAlertPrefInSupabase,
@@ -1526,6 +1527,9 @@ export default function App() {
                     onChangeStateFilter={(stateCode) =>
                       setFilters((prev) => ({ ...prev, state: stateCode }))
                     }
+                    onChangeProfileTypes={(profileTypes) =>
+                      setFilters((prev) => ({ ...prev, profileTypes }))
+                    }
                     onEnableRegionalAlerts={handleEnableRegionalAlerts}
                     onToggleExample={setShowExamplePreview}
                     canUndo={swipedIds.length > 0}
@@ -1632,6 +1636,17 @@ export default function App() {
                     void savePhotoCaptionsAndPromptsInSupabase(nextSession.id, {
                       photoCaptions: nextSession.photoCaptions,
                       profilePrompts: nextSession.profilePrompts,
+                    });
+                  }
+                  if (
+                    nextSession.identityLabel !== undefined ||
+                    nextSession.pronouns !== undefined ||
+                    nextSession.showPrideBadge !== undefined
+                  ) {
+                    void saveIdentitySettingsInSupabase(nextSession.id, {
+                      identityLabel: nextSession.identityLabel,
+                      pronouns: nextSession.pronouns,
+                      showPrideBadge: nextSession.showPrideBadge,
                     });
                   }
                 }

@@ -31,11 +31,21 @@ import {
   LocalGpsRecord,
 } from '../lib/geo';
 import { saveProfilePhotosArray, uploadProfileGalleryPhoto } from '../lib/storage';
-import { PresenceMode, ProfilePromptItem, ProfileType, UserSession } from '../types';
+import {
+  getPublicIdentityLabel,
+  IDENTITY_OPTIONS,
+  INCLUSION_STATEMENT,
+  loadLocalIdentitySettings,
+  PRONOUN_SUGGESTIONS,
+  sanitizePronouns,
+  saveLocalIdentitySettings,
+} from '../lib/inclusion';
+import { PresenceMode, ProfilePromptItem, ProfileType, UserSession, IdentityLabel } from '../types';
 import { AppDisguiseSettingsCard } from './AppDisguiseSettingsCard';
 import { FaceVerificationModal } from './FaceVerificationModal';
 import { LegalModal, LegalTab } from './LegalModal';
 import { NotificationSettingsCard } from './NotificationSettingsCard';
+import { PrideBadge } from './PrideBadge';
 import { PrivacyTrustSection } from './PrivacyTrustSection';
 import { PWAInstallButton } from './PWAInstallButton';
 import { VerifiedBadge } from './VerifiedBadge';
@@ -131,6 +141,20 @@ export const MyProfile: React.FC<MyProfileProps> = ({
   const [presenceMode, setPresenceMode] = useState<PresenceMode>(
     session.presenceMode ?? 'active_today'
   );
+  const [identityLabel, setIdentityLabel] = useState<IdentityLabel | ''>(() => {
+    if (session.identityLabel !== undefined && session.identityLabel !== '') {
+      return session.identityLabel;
+    }
+    return loadLocalIdentitySettings(session.id).identityLabel;
+  });
+  const [pronouns, setPronouns] = useState<string>(() => {
+    if (session.pronouns) return session.pronouns;
+    return loadLocalIdentitySettings(session.id).pronouns;
+  });
+  const [showPrideBadge, setShowPrideBadge] = useState<boolean>(() => {
+    if (session.showPrideBadge === true) return true;
+    return loadLocalIdentitySettings(session.id).showPrideBadge;
+  });
   const [photos, setPhotos] = useState<string[]>(() => getInitialPhotos(session));
   const [busySlot, setBusySlot] = useState<number | null>(null);
   const [savedFeedback, setSavedFeedback] = useState(false);
@@ -363,6 +387,14 @@ export const MyProfile: React.FC<MyProfileProps> = ({
       onlySameState,
       requireVerifiedChat,
       presenceMode,
+      identityLabel,
+      pronouns: sanitizePronouns(pronouns),
+      showPrideBadge,
+    });
+    saveLocalIdentitySettings(session.id, {
+      identityLabel,
+      pronouns: sanitizePronouns(pronouns),
+      showPrideBadge,
     });
     setSavedFeedback(true);
     window.setTimeout(() => setSavedFeedback(false), 2500);
@@ -515,17 +547,20 @@ export const MyProfile: React.FC<MyProfileProps> = ({
                   {photoCaptions[safePreviewIdx]}
                 </span>
               )}
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <h2 className="font-display text-2xl font-extrabold text-white truncate">
                   {name || session.name}
                 </h2>
-                <span className="font-mono-num text-xl text-zinc-200">{ages || session.ages}</span>
+                <span className="font-mono-num text-xl text-zinc-200 shrink-0">{ages || session.ages}</span>
                 {session.verifiedSelfie && <VerifiedBadge label="" size="sm" />}
+                {showPrideBadge && <PrideBadge size="sm" />}
               </div>
               <p className="text-xs text-zinc-200 flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-[#FF5864]" />
-                <span>
+                <MapPin className="w-3.5 h-3.5 text-[#FF5864] shrink-0" />
+                <span className="truncate">
                   {type} · {previewCity.city}, {previewCity.state}
+                  {getPublicIdentityLabel(identityLabel) ? ` · ${getPublicIdentityLabel(identityLabel)}` : ''}
+                  {sanitizePronouns(pronouns) ? ` · ${sanitizePronouns(pronouns)}` : ''}
                 </span>
               </p>
               <p className="text-xs text-zinc-300 line-clamp-2 pt-0.5">
@@ -1202,6 +1237,107 @@ export const MyProfile: React.FC<MyProfileProps> = ({
                   onChange={(e) => setHosting(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF5864] text-white text-sm focus:outline-none"
                 />
+              </div>
+            </div>
+
+            <div className="space-y-4 pt-3 border-t border-white/[0.07]">
+              <div className="space-y-1">
+                <h3 className="font-display text-sm font-bold text-white">
+                  Todas as formas de amar (opcional)
+                </h3>
+                <p className="text-xs text-zinc-400 leading-relaxed">
+                  {INCLUSION_STATEMENT}
+                </p>
+              </div>
+
+              {/* Como me identifico */}
+              <div>
+                <span className="block text-xs font-medium text-zinc-300 mb-2">
+                  Como me identifico <span className="text-zinc-500">(opcional)</span>
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {IDENTITY_OPTIONS.map((opt) => {
+                    const active = identityLabel === opt;
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => setIdentityLabel(active ? '' : opt)}
+                        className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
+                          active
+                            ? 'bg-[#FF5864]/20 border-[#FF5864] text-white'
+                            : 'bg-[#090A0D] border-white/10 text-zinc-400 hover:text-zinc-200'
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-zinc-500 mt-1.5">
+                  Toque novamente para limpar. “Prefiro não dizer” e campo vazio ficam ocultos no seu perfil.
+                </p>
+              </div>
+
+              {/* Pronomes */}
+              <div>
+                <label htmlFor="my-pronouns" className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Pronomes <span className="text-zinc-500">(opcional)</span>
+                </label>
+                <input
+                  id="my-pronouns"
+                  type="text"
+                  maxLength={30}
+                  value={pronouns}
+                  onChange={(e) => setPronouns(e.target.value)}
+                  placeholder="Ex.: ela/dela, ele/dele, elu/delu"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#090A0D] border border-white/10 focus:border-[#FF5864] text-white text-sm focus:outline-none"
+                />
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {PRONOUN_SUGGESTIONS.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => setPronouns(pronouns === s ? '' : s)}
+                      className={`min-h-[34px] px-2.5 py-1 rounded-md text-[11px] border transition-colors cursor-pointer ${
+                        pronouns === s
+                          ? 'bg-white/15 border-white/30 text-white'
+                          : 'bg-[#090A0D] border-white/[0.08] text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Selo Orgulho switch (default OFF) */}
+              <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-[#090A0D] border border-white/10">
+                <div className="flex items-center gap-3 min-w-0">
+                  <PrideBadge size="md" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-white">Selo Orgulho no card</p>
+                    <p className="text-xs text-zinc-400 leading-relaxed">
+                      Opcional e desligado por padrão. Mostra um pequeno arco-íris discreto ao lado do seu nome.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={showPrideBadge}
+                  aria-label="Ativar ou desativar Selo Orgulho"
+                  onClick={() => setShowPrideBadge((prev) => !prev)}
+                  className={`relative w-12 h-7 rounded-full transition-colors shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5864] ${
+                    showPrideBadge ? 'tria-gradient' : 'bg-zinc-700'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                      showPrideBadge ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
               </div>
             </div>
 
