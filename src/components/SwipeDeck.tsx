@@ -305,37 +305,23 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
           <button
             type="button"
             onClick={() => onChangeStateFilter('ALL')}
-            className={`min-h-[34px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
+            className={`min-h-[34px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap inline-flex items-center gap-1 cursor-pointer ${
               filters.state === 'ALL'
                 ? 'bg-white/15 border-white/25 text-white'
                 : 'bg-[#12141A] border-white/[0.08] text-zinc-400 hover:text-white'
             }`}
           >
-            Brasil
+            <MapPin className="w-3 h-3 shrink-0 text-[#FF5864]" />
+            <span>Todo o Brasil</span>
           </button>
-          <button
-            type="button"
-            onClick={() => onChangeStateFilter(filters.state === 'SP' ? 'ALL' : 'SP')}
-            className={`min-h-[34px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap inline-flex items-center gap-1 cursor-pointer ${
-              filters.state === 'SP'
-                ? 'tria-gradient border-transparent text-white'
-                : 'bg-[#12141A] border-[#FF5864]/40 text-zinc-200 hover:border-[#FF5864]'
-            }`}
-          >
-            <MapPin className="w-3 h-3 shrink-0" />
-            <span>Só SP</span>
-          </button>
-          {userState && userState !== 'SP' && (
+          {filters.state !== 'ALL' && (
             <button
               type="button"
-              onClick={() => onChangeStateFilter(filters.state === userState ? 'ALL' : userState)}
-              className={`min-h-[34px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
-                filters.state === userState
-                  ? 'tria-gradient border-transparent text-white'
-                  : 'bg-[#12141A] border-white/[0.08] text-zinc-300 hover:text-white'
-              }`}
+              onClick={() => onChangeStateFilter('ALL')}
+              title="Limpar filtro de estado e voltar para todo o Brasil"
+              className="min-h-[34px] px-3 py-1 rounded-full text-xs font-semibold border border-[#FF5864]/50 bg-[#FF5864]/15 text-white whitespace-nowrap cursor-pointer"
             >
-              Só {userState}
+              {STATE_NAMES[filters.state] ?? filters.state} ×
             </button>
           )}
         </div>

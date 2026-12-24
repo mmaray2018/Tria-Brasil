@@ -742,7 +742,7 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
                   <Megaphone className="w-3.5 h-3.5 text-[#FF453A]" />
-                  <span>Aviso do Canal do WhatsApp SP (número oculto · rascunho)</span>
+                  <span>Aviso dos Canais Brasil (número oculto · rascunho)</span>
                 </span>
                 <button
                   type="button"
@@ -750,7 +750,7 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
                     void handleCopyText(
                       'canal_sp',
                       generateCanalSpNotice(todayBlueByState),
-                      'Aviso do Canal SP'
+                      'Aviso dos Canais'
                     )
                   }
                   className="text-xs font-medium text-[#38BDF8] hover:underline inline-flex items-center gap-1 cursor-pointer"

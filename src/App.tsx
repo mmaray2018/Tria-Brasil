@@ -312,7 +312,7 @@ export default function App() {
           setExampleNotice(
             alreadyWelcomed
               ? 'Verificação aprovada! Seu selo azul está ativo.'
-              : `Bem-vindo(a) ao Trisal Brasil com Selo Azul! Dica: use o filtro rápido "Só SP" ou Filtros para escolher seu estado, cidade e raio.`
+              : `Bem-vindo(a) ao Trisal Brasil com Selo Azul! Todo o Brasil está liberado — use Filtros se quiser ajustar raio ou região.`
           );
           window.setTimeout(() => setExampleNotice(null), 5500);
           void showSystemNotification({
@@ -1751,7 +1751,7 @@ export default function App() {
               setExampleNotice(
                 alreadyWelcomed
                   ? `Selo azul ativado (${result.faceMatchScore}% de compatibilidade)! Sua selfie não ficou salva.`
-                  : `Selo azul ativado (${result.faceMatchScore}% de compatibilidade)! Dica: use o filtro "Só SP" ou Filtros para achar perfis da sua cidade/estado.`
+                  : `Selo azul ativado (${result.faceMatchScore}% de compatibilidade)! Todo o Brasil está liberado — use Filtros se quiser ajustar raio ou região.`
               );
             } else {
               setExampleNotice(

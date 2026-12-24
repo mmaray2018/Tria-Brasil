@@ -32,13 +32,13 @@ export function buildExactCanalSpDraft(newBlueSpCount: number): string {
   if (newBlueSpCount > 0) {
     const noun =
       newBlueSpCount === 1
-        ? '1 novo perfil verificado de SP'
-        : `${newBlueSpCount} novos perfis verificados de SP`;
+        ? '1 novo perfil verificado no Brasil'
+        : `${newBlueSpCount} novos perfis verificados no Brasil`;
     return newBlueSpCount === 1
-      ? `Entrou ${noun} hoje. Abre o app e filtra SÓ SP: https://www.trisalbrasil.com/`
-      : `Entraram ${noun} hoje. Abre o app e filtra SÓ SP: https://www.trisalbrasil.com/`;
+      ? `Entrou ${noun} hoje. Abre o app e vem conhecer com respeito e discrição: https://www.trisalbrasil.com/`
+      : `Entraram ${noun} hoje. Abre o app e vem conhecer com respeito e discrição: https://www.trisalbrasil.com/`;
   }
-  return `Alô SP: estamos reunindo novos perfis com Selo Azul com discrição e respeito. Abre o app, filtra SÓ SP e ativa o aviso discreto: https://www.trisalbrasil.com/`;
+  return `O Trisal Brasil está reunindo novos perfis com Selo Azul em todo o Brasil, com discrição e respeito. Acesse: https://www.trisalbrasil.com/`;
 }
 
 /**

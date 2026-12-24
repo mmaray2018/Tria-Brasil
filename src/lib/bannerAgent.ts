@@ -409,20 +409,20 @@ Trisal Brasil (18+ · Beta Gratuito) no link da bio.`,
     templateNumber: 19,
     themeKey: 'sp',
     artKey: 'sp',
-    topicTag: 'São Paulo SP',
-    headline: 'QUAL REGIÃO DE SÃO PAULO NÃO PODE FALTAR?',
+    topicTag: 'Brasil inteiro',
+    headline: 'QUAL REGIÃO DO BRASIL NÃO PODE FALTAR?',
     options: [
-      '1 · Zona Sul / Paulista',
-      '2 · Zona Oeste / Centro',
-      '3 · Zona Norte / Leste',
-      '4 · ABC / Campinas / Interior',
+      '1 · Sudeste',
+      '2 · Nordeste',
+      '3 · Sul',
+      '4 · Norte / Centro-Oeste',
     ],
     promptCta: 'COMENTA 1, 2, 3 OU 4',
     includeBlueBadge: true,
-    caption: `São Paulo está se reunindo aos poucos no Trisal Brasil com foco em perfis reais.
+    caption: `O Trisal Brasil está reunindo pessoas reais de todos os estados, sem distinção.
 
-De onde você acompanha a página? Comenta 1, 2, 3 ou 4 (ou sua cidade se for de outro estado)!
-No app já tem o filtro rápido "Só SP" e aviso discreto por região.
+De onde você acompanha a página? Comenta 1, 2, 3 ou 4 e conta sua cidade!
+Todo o Brasil liberado no app com discrição e respeito.
 
 Link clicável na bio (Beta Gratuito · 18+).`,
   },

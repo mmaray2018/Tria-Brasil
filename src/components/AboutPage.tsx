@@ -128,9 +128,9 @@ export const AboutPage: React.FC<AboutPageProps> = ({
               <p className="text-xs sm:text-sm text-zinc-400">
                 18+ consensual
                 <span className="mx-2 text-zinc-600" aria-hidden="true">·</span>
-                Destaque inicial em São Paulo
+                Exclusivo Brasil, sem distinção
                 <span className="mx-2 text-zinc-600" aria-hidden="true">·</span>
-                Aberto ao Brasil
+                Todos os estados
               </p>
 
               <h1
@@ -377,7 +377,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
                   Canal no Telegram Trisal Brasil
                 </h3>
                 <p className="text-sm text-zinc-200 leading-relaxed max-w-lg">
-                  Acompanhe avisos do app, novidades do beta em São Paulo e convites com máxima
+                  Acompanhe avisos do app, novidades do beta em todo o Brasil e convites com máxima
                   privacidade — sem spam e sem expor seu contato.
                 </p>
                 <div className="pt-1 flex flex-wrap items-center gap-3">

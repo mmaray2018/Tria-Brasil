@@ -89,8 +89,7 @@ interface AdminPanelProps {
 }
 
 const APP_PUBLIC_URL = 'https://www.trisalbrasil.com/';
-const APP_SP_URL = 'https://www.trisalbrasil.com/?estado=SP';
-const APP_INVITE_TEXT = `Conheça o Trisal Brasil (18+ · Beta Gratuito): conexões consensuais com Selo Azul ao vivo (sem RG/CNH), Modo Discreto e foco em respeito. Acesse direto: ${APP_PUBLIC_URL}`;
+const APP_INVITE_TEXT = `Conheça o Trisal Brasil (18+ · Beta Gratuito): conexões consensuais em todo o Brasil com Selo Azul ao vivo (sem RG/CNH), Modo Discreto e foco em respeito. Acesse direto: ${APP_PUBLIC_URL}`;
 
 function formatBRL(value: number): string {
   return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -744,19 +743,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <Copy className="w-3.5 h-3.5 text-[#38BDF8]" />
             )}
             <span>{copiedLinkKey === 'main' ? 'Copiado' : 'Copiar link'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void handleCopyShareText('sp', APP_SP_URL, 'Link Só SP')}
-            className="min-h-[38px] px-3.5 py-2 rounded-xl bg-[#181B23] hover:bg-[#232836] border border-white/10 text-xs font-semibold text-zinc-100 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-          >
-            {copiedLinkKey === 'sp' ? (
-              <Check className="w-3.5 h-3.5 text-emerald-400" />
-            ) : (
-              <MapPin className="w-3.5 h-3.5 text-emerald-400" />
-            )}
-            <span>{copiedLinkKey === 'sp' ? 'Copiado' : 'Copiar Só SP'}</span>
           </button>
 
           <button

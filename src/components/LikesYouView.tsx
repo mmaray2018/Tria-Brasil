@@ -21,7 +21,7 @@ export const LikesYouView: React.FC<LikesYouViewProps> = ({
   onPassLike,
   onGoToDiscover,
 }) => {
-  const [filterMode, setFilterMode] = useState<'all' | 'super' | 'sp'>('all');
+  const [filterMode, setFilterMode] = useState<'all' | 'super'>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
@@ -32,9 +32,7 @@ export const LikesYouView: React.FC<LikesYouViewProps> = ({
   );
 
   const filteredLikes = cleanLikes.filter((like) => {
-    const prof = profiles.find((p) => p.id === like.profileId);
     if (filterMode === 'super') return like.direction === 'super';
-    if (filterMode === 'sp') return prof?.state === 'SP';
     return true;
   });
 
@@ -66,10 +64,6 @@ export const LikesYouView: React.FC<LikesYouViewProps> = ({
             {
               id: 'super' as const,
               label: `Super (${cleanLikes.filter((l) => l.direction === 'super').length})`,
-            },
-            {
-              id: 'sp' as const,
-              label: `Só SP (${cleanLikes.filter((l) => profiles.find((p) => p.id === l.profileId)?.state === 'SP').length})`,
             },
           ].map((tab) => (
             <button

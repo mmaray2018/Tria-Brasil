@@ -88,7 +88,7 @@ export const ExploreHub: React.FC<ExploreHubProps> = ({
     };
   };
 
-  const spStats = countMatching((p) => p.state === 'SP');
+  const allBrazilStats = countMatching(() => true);
 
   const handleInviteFriends = async () => {
     const text =
@@ -342,7 +342,7 @@ export const ExploreHub: React.FC<ExploreHubProps> = ({
             Escolha quem você quer conhecer hoje
           </h1>
           <p className="text-sm text-zinc-400">
-            Cadastros abertos para todo o Brasil, com destaque de lançamento em São Paulo.
+            Exclusivo para o Brasil, aberto a todos os estados sem distinção.
           </p>
         </div>
 
@@ -382,16 +382,16 @@ export const ExploreHub: React.FC<ExploreHubProps> = ({
         </div>
       )}
 
-      {/* Regional spotlight — strictly São Paulo during launch phase */}
+      {/* National Brasil spotlight — open equally to all states */}
       <button
         type="button"
-        onClick={() => onSelectCategory({ ...BASE_RESET, state: 'SP' })}
+        onClick={() => onSelectCategory(BASE_RESET)}
         className="group relative w-full min-h-[148px] sm:min-h-[164px] rounded-2xl overflow-hidden bg-gradient-to-r from-[#FF416C] via-[#9E1C4A] to-[#1A101C] border border-[#FF5864]/45 hover:border-[#FF5864]/80 text-left p-5 sm:p-6 flex flex-col justify-between transition-all duration-200 active:scale-[0.99] cursor-pointer shadow-lg shadow-black/40"
       >
         {showSpPhoto && (
           <img
             src={exploreSpImg}
-            alt="Só São Paulo — destaque atual do Trisal Brasil"
+            alt="Todo o Brasil — Trisal Brasil sem distinção"
             loading="lazy"
             referrerPolicy="no-referrer"
             onError={() => setFailedImages((prev) => ({ ...prev, sp: true }))}
@@ -404,22 +404,22 @@ export const ExploreHub: React.FC<ExploreHubProps> = ({
         <div className="relative flex items-center justify-between gap-3">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-black/55 backdrop-blur-md border border-[#FF655B]/40 text-xs font-semibold text-[#FF8A80]">
             <MapPin className="w-3.5 h-3.5" />
-            <span>Destaque atual · São Paulo</span>
+            <span>Exclusivo Brasil · Sem distinção</span>
           </div>
-          {renderCountPill(spStats.count, 'São Paulo')}
+          {renderCountPill(allBrazilStats.count, 'Brasil')}
         </div>
 
         <div className="relative flex items-end justify-between gap-4 pt-6">
           <div className="space-y-1 max-w-xl">
             <h2 className="font-display text-xl sm:text-2xl font-bold text-white leading-tight drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
-              Só São Paulo
+              Todo o Brasil
             </h2>
             <p className="text-xs sm:text-sm text-white/85 leading-snug drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
-              Foco de divulgação nesta fase. Qualquer pessoa de outros estados pode se cadastrar e aparecer em Ver todo o Brasil.
+              Todos os estados reunidos em um só lugar, com respeito, discrição e zero privilégio regional.
             </p>
             {renderStatusHint({
-              ...spStats,
-              emptyHint: 'Seja um dos primeiros em São Paulo',
+              ...allBrazilStats,
+              emptyHint: 'Seja um dos primeiros no Brasil',
             })}
           </div>
           <div className="w-10 h-10 rounded-xl tria-gradient flex items-center justify-center text-white shrink-0 shadow-md transition-transform duration-200 group-hover:translate-x-0.5">
@@ -481,7 +481,7 @@ export const ExploreHub: React.FC<ExploreHubProps> = ({
               Traga pessoas reais para a comunidade
             </h2>
             <p className="text-xs text-zinc-300 leading-relaxed">
-              Quanto mais casais, trisais e solteiros de confiança entrarem agora, melhores ficam os matches em São Paulo e no resto do Brasil.
+              Quanto mais casais, trisais e solteiros de confiança entrarem agora, melhores ficam os matches em todo o Brasil.
             </p>
           </div>
           <button
