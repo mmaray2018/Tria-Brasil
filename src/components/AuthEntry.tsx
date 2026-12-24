@@ -17,6 +17,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { PrivacyTrustSection } from './PrivacyTrustSection';
 import { LegalModal, LegalTab } from './LegalModal';
 import { TELEGRAM_CHANNEL_URL, WHATSAPP_COMMUNITY_URL } from './AboutPage';
+import { INCLUSION_STATEMENT } from '../lib/inclusion';
 
 export interface PendingGoogleAuth {
   authUserId: string;
@@ -368,9 +369,13 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({
                       <p className="text-xs text-zinc-400 text-center">
                         Cria sua conta automaticamente ou entra no seu perfil em segundos.
                       </p>
-                      <div className="p-3 rounded-xl bg-[#090A0D] border border-white/[0.08] text-[11px] text-zinc-300 leading-relaxed">
-                        <strong className="text-white">Regra de conduta Trisal Brasil:</strong> respeito,
-                        consentimento, não é não. É proibido vazar foto ou print de outro membro.
+                      <div className="p-3 rounded-xl bg-[#090A0D] border border-white/[0.08] text-[11px] text-zinc-300 leading-relaxed space-y-1">
+                        <p>
+                          <strong className="text-white">Regra de conduta Trisal Brasil:</strong>{' '}
+                          respeito, consentimento, não é não. É proibido vazar foto ou print de outro
+                          membro.
+                        </p>
+                        <p className="text-zinc-200 font-medium">{INCLUSION_STATEMENT}</p>
                       </div>
                     </div>
 
