@@ -4,12 +4,14 @@ import {
   ArrowUpRight,
   EyeOff,
   MessageCircle,
+  Send,
   ShieldCheck,
   Smartphone,
 } from 'lucide-react';
 import { LegalModal, LegalTab } from './LegalModal';
 
 export const WHATSAPP_COMMUNITY_URL = 'https://chat.whatsapp.com/FD07QEijSK54L4O23ANr6a?s=cl&p=a&iam=2';
+export const TELEGRAM_CHANNEL_URL = 'https://t.me/trisalbrasil';
 
 const EMBLEM_IMAGE_URL = '/src/assets/images/about_trisal_emblem_1798067076655.jpg';
 const WHATSAPP_COUPLE_IMAGE_URL = '/src/assets/images/about_whatsapp_couple_1798067078535.jpg';
@@ -246,21 +248,32 @@ export const AboutPage: React.FC<AboutPageProps> = ({
             <div className="p-7 rounded-2xl bg-[#0F1117] border border-white/[0.08] flex flex-col justify-between gap-6">
               <div className="space-y-3">
                 <p className="font-mono-num text-sm font-semibold text-[#FF5864]">02</p>
-                <h3 className="font-display text-xl font-bold text-white">Grupo de conversa</h3>
+                <h3 className="font-display text-xl font-bold text-white">Canais da comunidade</h3>
                 <p className="text-sm text-zinc-400 leading-relaxed">
-                  Comunidade gratuita no WhatsApp para trocar experiências com respeito e acompanhar o
-                  crescimento do beta em São Paulo e no Brasil.
+                  Grupo gratuito no WhatsApp e canal oficial no Telegram para acompanhar novidades,
+                  trocar experiências com respeito e participar do beta no Brasil.
                 </p>
               </div>
-              <a
-                href={WHATSAPP_COMMUNITY_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-sm font-semibold text-[#FF5864] hover:text-[#FF8A80] inline-flex items-center gap-1.5 w-fit transition-colors"
-              >
-                <span>Abrir WhatsApp</span>
-                <ArrowRight className="w-4 h-4" />
-              </a>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                <a
+                  href={WHATSAPP_COMMUNITY_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm font-semibold text-emerald-400 hover:text-emerald-300 inline-flex items-center gap-1.5 w-fit transition-colors"
+                >
+                  <span>WhatsApp</span>
+                  <ArrowRight className="w-4 h-4" />
+                </a>
+                <a
+                  href={TELEGRAM_CHANNEL_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm font-semibold text-[#38BDF8] hover:text-sky-300 inline-flex items-center gap-1.5 w-fit transition-colors"
+                >
+                  <span>Telegram</span>
+                  <ArrowRight className="w-4 h-4" />
+                </a>
+              </div>
             </div>
 
             <div className="p-7 rounded-2xl bg-[#0F1117] border border-white/[0.08] flex flex-col justify-between gap-6">
@@ -289,9 +302,9 @@ export const AboutPage: React.FC<AboutPageProps> = ({
           id="comunidade"
           className="max-w-6xl mx-auto px-5 sm:px-8 py-14 sm:py-20 space-y-6"
         >
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
             {/* Emerald WhatsApp Showcase Card */}
-            <article className="lg:col-span-7 relative rounded-3xl overflow-hidden bg-[#0E1A15] border border-emerald-500/25 min-h-[340px] flex flex-col justify-end">
+            <article className="relative rounded-3xl overflow-hidden bg-[#0E1A15] border border-emerald-500/25 min-h-[340px] flex flex-col justify-end">
               {!failedImages.couple ? (
                 <img
                   src={WHATSAPP_COUPLE_IMAGE_URL}
@@ -325,48 +338,98 @@ export const AboutPage: React.FC<AboutPageProps> = ({
                     className="min-h-[46px] px-5 py-2.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-[#05140D] text-sm font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
                   >
                     <MessageCircle className="w-4 h-4 shrink-0" />
-                    <span>Entrar no nosso grupo</span>
+                    <span>Entrar no grupo</span>
                   </a>
                 </div>
                 <p className="text-[11px] text-zinc-300/90 leading-relaxed max-w-lg">
                   Aviso de discrição: no grupo do WhatsApp, seu número de telefone pode ficar visível
-                  para os participantes. Para sigilo total, converse pelo chat privado do app.
+                  para os participantes. Para sigilo total, use o canal do Telegram ou o chat do app.
                 </p>
               </div>
             </article>
 
-            {/* Discreet Protection Card (clean space ready for Telegram/Facebook later) */}
-            <article className="lg:col-span-5 rounded-3xl bg-[#101219] border border-white/[0.08] p-7 sm:p-9 flex flex-col justify-between gap-6">
-              <div className="space-y-4">
+            {/* Sky-Blue Telegram Channel Showcase Card */}
+            <article className="relative rounded-3xl overflow-hidden bg-[#08131E] border border-sky-400/25 min-h-[340px] flex flex-col justify-between">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-[#38BDF8]/20 blur-3xl"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-24 -left-16 w-64 h-64 rounded-full bg-sky-600/10 blur-3xl"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-7 right-7 w-14 h-14 rounded-2xl bg-[#38BDF8]/12 border border-[#38BDF8]/25 flex items-center justify-center"
+              >
+                <Send className="w-6 h-6 text-[#38BDF8] -rotate-6" />
+              </div>
+
+              <div className="relative p-7 sm:p-9 space-y-2">
                 <p className="text-xs font-semibold text-[#38BDF8]">
-                  Proteção em cada aparelho
+                  Canal oficial · Número oculto
                 </p>
-                <h3 className="font-display text-2xl font-bold text-white tracking-tight leading-snug text-balance">
+                <p className="font-mono-num text-xs text-sky-200/80">@trisalbrasil</p>
+              </div>
+
+              <div className="relative p-7 sm:p-9 pt-0 space-y-4">
+                <h3 className="font-display text-2xl sm:text-3xl font-extrabold text-white tracking-tight text-balance">
+                  Canal no Telegram Trisal Brasil
+                </h3>
+                <p className="text-sm text-zinc-200 leading-relaxed max-w-lg">
+                  Acompanhe avisos do app, novidades do beta em São Paulo e convites com máxima
+                  privacidade — sem spam e sem expor seu contato.
+                </p>
+                <div className="pt-1 flex flex-wrap items-center gap-3">
+                  <a
+                    href={TELEGRAM_CHANNEL_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[46px] px-5 py-2.5 rounded-full bg-[#38BDF8] hover:bg-sky-300 text-[#06131E] text-sm font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Send className="w-4 h-4 shrink-0" />
+                    <span>Entrar no canal</span>
+                    <ArrowUpRight className="w-4 h-4 shrink-0" />
+                  </a>
+                </div>
+                <p className="text-[11px] text-sky-100/75 leading-relaxed max-w-lg">
+                  Sigilo no canal: ninguém vê seu nome, foto ou número de telefone na lista de
+                  inscritos.
+                </p>
+              </div>
+            </article>
+          </div>
+
+          {/* Discreet Protection Strip */}
+          <div className="rounded-3xl bg-[#101219] border border-white/[0.08] p-7 sm:p-8 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold text-[#38BDF8]">Proteção em cada aparelho</p>
+                <h3 className="font-display text-xl sm:text-2xl font-bold text-white tracking-tight">
                   Privacidade que funciona fora da tela também
                 </h3>
-                <ul className="space-y-3.5 pt-2 text-sm text-zinc-300">
-                  <li className="flex items-start gap-3">
-                    <ShieldCheck className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" />
-                    <span>Selo Azul facial ao vivo, sem pedir RG ou CNH.</span>
-                  </li>
-                  <li className="flex items-start gap-3">
-                    <EyeOff className="w-4 h-4 text-[#FF5864] shrink-0 mt-0.5" />
-                    <span>Modo Discreto oculta suas fotos até o match mútuo.</span>
-                  </li>
-                  <li className="flex items-start gap-3">
-                    <Smartphone className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <span>
-                      Ícone Camuflado (Calculadora, Notas, Clima, Treino ou Compras) e alertas que
-                      dizem só “Você tem uma novidade”.
-                    </span>
-                  </li>
-                </ul>
               </div>
-
-              <div className="pt-5 border-t border-white/[0.08] text-xs text-zinc-400 leading-relaxed">
-                Em breve também divulgaremos aqui nossos canais oficiais no Telegram e no Facebook.
+              <p className="text-xs text-zinc-400">
+                Em breve também no Facebook.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-1 text-sm text-zinc-300">
+              <div className="flex items-start gap-3">
+                <ShieldCheck className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" />
+                <span>Selo Azul facial ao vivo, sem pedir RG ou CNH.</span>
               </div>
-            </article>
+              <div className="flex items-start gap-3">
+                <EyeOff className="w-4 h-4 text-[#FF5864] shrink-0 mt-0.5" />
+                <span>Modo Discreto oculta suas fotos até o match mútuo.</span>
+              </div>
+              <div className="flex items-start gap-3">
+                <Smartphone className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <span>
+                  Ícone Camuflado (Calculadora, Notas, Clima, Treino ou Compras) e alertas que dizem
+                  só “Você tem uma novidade”.
+                </span>
+              </div>
+            </div>
           </div>
 
           {/* Full-Width Cinematic Trio App Banner */}
@@ -440,8 +503,8 @@ export const AboutPage: React.FC<AboutPageProps> = ({
               </h2>
               <div className="h-[2px] w-24 bg-gradient-to-r from-[#FD297B] to-[#FF655B]" />
               <p className="text-sm sm:text-base text-zinc-300 leading-relaxed max-w-lg">
-                Entre no aplicativo gratuito ou comece conhecendo a comunidade pelo nosso grupo de
-                conversa no WhatsApp.
+                Entre no aplicativo gratuito ou acompanhe a comunidade pelo nosso grupo no WhatsApp
+                e pelo canal oficial no Telegram.
               </p>
               <div className="flex flex-wrap items-center gap-3 pt-2">
                 <button
@@ -456,9 +519,18 @@ export const AboutPage: React.FC<AboutPageProps> = ({
                   href={WHATSAPP_COMMUNITY_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="min-h-[46px] px-6 py-2.5 rounded-full bg-white hover:bg-zinc-100 text-[#090A0D] text-sm font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+                  className="min-h-[46px] px-5 py-2.5 rounded-full bg-white hover:bg-zinc-100 text-[#090A0D] text-sm font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
                 >
-                  <span>Grupo WhatsApp</span>
+                  <span>WhatsApp</span>
+                </a>
+                <a
+                  href={TELEGRAM_CHANNEL_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[46px] px-5 py-2.5 rounded-full bg-[#38BDF8] hover:bg-sky-300 text-[#06131E] text-sm font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Send className="w-4 h-4 shrink-0" />
+                  <span>Telegram</span>
                 </a>
               </div>
             </div>
@@ -495,6 +567,14 @@ export const AboutPage: React.FC<AboutPageProps> = ({
               className="text-zinc-300 hover:text-white underline underline-offset-2"
             >
               WhatsApp
+            </a>
+            <a
+              href={TELEGRAM_CHANNEL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-zinc-300 hover:text-white underline underline-offset-2"
+            >
+              Telegram
             </a>
             <button
               type="button"

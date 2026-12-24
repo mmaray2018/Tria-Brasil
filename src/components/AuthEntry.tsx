@@ -16,7 +16,7 @@ import { AuthMethod, ProfileType, UserSession } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
 import { PrivacyTrustSection } from './PrivacyTrustSection';
 import { LegalModal, LegalTab } from './LegalModal';
-import { WHATSAPP_COMMUNITY_URL } from './AboutPage';
+import { TELEGRAM_CHANNEL_URL, WHATSAPP_COMMUNITY_URL } from './AboutPage';
 
 export interface PendingGoogleAuth {
   authUserId: string;
@@ -800,6 +800,15 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({
               className="text-emerald-400 hover:text-emerald-300 underline underline-offset-2"
             >
               Comunidade WhatsApp
+            </a>
+            <a
+              href={TELEGRAM_CHANNEL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Canal oficial no Telegram — seu número fica oculto."
+              className="text-[#38BDF8] hover:text-sky-300 underline underline-offset-2"
+            >
+              Canal Telegram
             </a>
             <button
               type="button"
