@@ -146,6 +146,10 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
 
   const currentPhotos = useMemo(() => getProfilePhotos(currentProfile), [currentProfile]);
   const safePhotoIndex = currentPhotos.length > 0 ? Math.min(photoIndex, currentPhotos.length - 1) : 0;
+  const profileReviews = useMemo(
+    () => (currentProfile ? reviews.filter((r) => r.targetProfileId === currentProfile.id) : []),
+    [reviews, currentProfile?.id]
+  );
 
   const regionLabel =
     filters.state !== 'ALL'
@@ -557,8 +561,6 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
     );
   }
 
-  const profileReviews = reviews.filter((r) => r.targetProfileId === currentProfile.id);
-
   // Real-time card drag math (next cards smoothly rise up as active card moves!)
   const dragMagnitude = Math.min(1, Math.hypot(dragOffset.x, dragOffset.y) / 140);
   const nextScale = 0.965 + dragMagnitude * 0.035;
@@ -588,7 +590,11 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
       ? 1
       : Math.min(1, Math.max(0, (-dragOffset.y - 36) / 85 - Math.abs(dragOffset.x) / 160));
 
-  const renderCardMedia = (profile: Profile, photoUrlOverride?: string | null) => {
+  const renderCardMedia = (
+    profile: Profile,
+    photoUrlOverride?: string | null,
+    priority: 'eager' | 'lazy' = 'eager'
+  ) => {
     const src = photoUrlOverride ?? profile.imageUrl;
     const key = src ? `${profile.id}:${src}` : profile.id;
     const showFallback = !src || failedImages[key] || profile.discreetMode;
@@ -600,6 +606,8 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
           alt={`${profile.name}, ${profile.type} em ${profile.city}`}
           referrerPolicy="no-referrer"
           draggable={false}
+          decoding="async"
+          loading={priority}
           onError={() =>
             setFailedImages((prev) => ({
               ...prev,
@@ -683,7 +691,7 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                 transform: `translate3d(0, ${thirdTranslateY}px, 0) scale(${thirdScale})`,
                 transition: isDragging ? 'none' : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
               }}
-              className="absolute inset-0 rounded-[26px] overflow-hidden bg-[#101218] border border-white/[0.05] opacity-40 pointer-events-none"
+              className="absolute inset-0 rounded-[26px] overflow-hidden bg-[#101218] border border-white/[0.05] opacity-40 pointer-events-none will-change-transform"
             />
           )}
 
@@ -695,9 +703,9 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                 transform: `translate3d(0, ${nextTranslateY}px, 0) scale(${nextScale})`,
                 transition: isDragging ? 'none' : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
               }}
-              className="absolute inset-0 rounded-[26px] overflow-hidden bg-[#12141A] border border-white/[0.07] opacity-85 pointer-events-none"
+              className="absolute inset-0 rounded-[26px] overflow-hidden bg-[#12141A] border border-white/[0.07] opacity-85 pointer-events-none will-change-transform"
             >
-              {renderCardMedia(nextProfile)}
+              {renderCardMedia(nextProfile, undefined, 'lazy')}
               <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent" />
             </div>
           )}
@@ -715,7 +723,7 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                 ? 'none'
                 : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1), opacity 190ms ease-out',
             }}
-            className={`absolute inset-0 rounded-[26px] overflow-hidden bg-[#12141A] border border-white/10 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.75)] ${
+            className={`absolute inset-0 rounded-[26px] overflow-hidden bg-[#12141A] border border-white/10 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.75)] will-change-transform ${
               profileExpanded ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
             }`}
           >

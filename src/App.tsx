@@ -1,23 +1,56 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Clock, ShieldCheck } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Clock, Loader2, ShieldCheck } from 'lucide-react';
 import { AboutPage } from './components/AboutPage';
-import { AdminPanel } from './components/AdminPanel';
 import { AuthEntry, PendingGoogleAuth } from './components/AuthEntry';
-import { ExploreHub } from './components/ExploreHub';
-import { FaceVerificationModal } from './components/FaceVerificationModal';
-import { FilterModal } from './components/FilterModal';
 import { Header } from './components/Header';
-import { LikesYouView } from './components/LikesYouView';
 import { LocationGate } from './components/LocationGate';
-import { MatchesChat } from './components/MatchesChat';
-import { MatchModal } from './components/MatchModal';
-import { MyProfile } from './components/MyProfile';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { PlansView } from './components/PlansView';
-import { SafetyReviews, isMatchEligibleForReview } from './components/SafetyReviews';
 import { SwipeDeck } from './components/SwipeDeck';
 import { TinderSidebar } from './components/TinderSidebar';
 import { VerifiedBadge } from './components/VerifiedBadge';
+
+const AdminPanel = lazy(() =>
+  import('./components/AdminPanel').then((m) => ({ default: m.AdminPanel }))
+);
+const ExploreHub = lazy(() =>
+  import('./components/ExploreHub').then((m) => ({ default: m.ExploreHub }))
+);
+const FaceVerificationModal = lazy(() =>
+  import('./components/FaceVerificationModal').then((m) => ({ default: m.FaceVerificationModal }))
+);
+const FilterModal = lazy(() =>
+  import('./components/FilterModal').then((m) => ({ default: m.FilterModal }))
+);
+const LikesYouView = lazy(() =>
+  import('./components/LikesYouView').then((m) => ({ default: m.LikesYouView }))
+);
+const MatchesChat = lazy(() =>
+  import('./components/MatchesChat').then((m) => ({ default: m.MatchesChat }))
+);
+const MatchModal = lazy(() =>
+  import('./components/MatchModal').then((m) => ({ default: m.MatchModal }))
+);
+const MyProfile = lazy(() =>
+  import('./components/MyProfile').then((m) => ({ default: m.MyProfile }))
+);
+const PlansView = lazy(() =>
+  import('./components/PlansView').then((m) => ({ default: m.PlansView }))
+);
+const SafetyReviews = lazy(() =>
+  import('./components/SafetyReviews').then((m) => ({ default: m.SafetyReviews }))
+);
+
+function isMatchEligibleForReview(match: MatchRecord, blockedIds: string[] = []): boolean {
+  if (blockedIds.includes(match.profileId)) return false;
+  return match.messages.some((m) => m.sender === 'me') && match.messages.some((m) => m.sender === 'them');
+}
+
+const TabLoadingFallback = () => (
+  <div className="min-h-[260px] flex items-center justify-center p-8 text-xs text-zinc-400 gap-2">
+    <Loader2 className="w-4 h-4 animate-spin text-[#FF5864]" />
+    <span>Carregando...</span>
+  </div>
+);
 import {
   EXAMPLE_PROFILE,
   EXAMPLE_REVIEW,
@@ -223,7 +256,9 @@ export default function App() {
 
   useEffect(() => {
     if (!session || isFounder || session.verifiedSelfie) return;
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    const id = window.setInterval(() => {
+      if (!document.hidden) setNowMs(Date.now());
+    }, 1000);
     return () => window.clearInterval(id);
   }, [session?.id, session?.verifiedSelfie, isFounder]);
 
@@ -250,7 +285,10 @@ export default function App() {
   }, [session]);
 
   useEffect(() => {
-    window.localStorage.setItem(STORAGE_KEYS.swiped, JSON.stringify(swipedIds));
+    const t = window.setTimeout(() => {
+      window.localStorage.setItem(STORAGE_KEYS.swiped, JSON.stringify(swipedIds));
+    }, 250);
+    return () => window.clearTimeout(t);
   }, [swipedIds]);
 
   const blockedIdsRef = useRef<string[]>(blockedIds);
@@ -260,15 +298,24 @@ export default function App() {
   }, [blockedIds]);
 
   useEffect(() => {
-    window.localStorage.setItem(STORAGE_KEYS.matches, JSON.stringify(matches));
+    const t = window.setTimeout(() => {
+      window.localStorage.setItem(STORAGE_KEYS.matches, JSON.stringify(matches));
+    }, 250);
+    return () => window.clearTimeout(t);
   }, [matches]);
 
   useEffect(() => {
-    window.localStorage.setItem(STORAGE_KEYS.outgoingLikes, JSON.stringify(outgoingLikes));
+    const t = window.setTimeout(() => {
+      window.localStorage.setItem(STORAGE_KEYS.outgoingLikes, JSON.stringify(outgoingLikes));
+    }, 250);
+    return () => window.clearTimeout(t);
   }, [outgoingLikes]);
 
   useEffect(() => {
-    window.localStorage.setItem(STORAGE_KEYS.reviews, JSON.stringify(reviews));
+    const t = window.setTimeout(() => {
+      window.localStorage.setItem(STORAGE_KEYS.reviews, JSON.stringify(reviews));
+    }, 250);
+    return () => window.clearTimeout(t);
   }, [reviews]);
 
   useEffect(() => {
@@ -334,7 +381,7 @@ export default function App() {
     if (!isSupabaseConfigured || !session || isFounder) return;
     if (session.verifiedSelfie || session.selfieStatus !== 'pending') return;
     const timer = window.setInterval(() => {
-      void refreshMySession();
+      if (!document.hidden) void refreshMySession();
     }, 45000);
     return () => window.clearInterval(timer);
   }, [isSupabaseConfigured, session?.id, session?.verifiedSelfie, session?.selfieStatus, isFounder, refreshMySession]);
@@ -397,7 +444,7 @@ export default function App() {
 
     void checkFounderAlerts();
     const id = window.setInterval(() => {
-      void checkFounderAlerts();
+      if (!document.hidden) void checkFounderAlerts();
     }, 45000);
 
     return () => {
@@ -406,18 +453,21 @@ export default function App() {
     };
   }, [isFounder]);
 
+  const didInitialPublicFetchRef = useRef(false);
   useEffect(() => {
     if (!isSupabaseConfigured) return;
+    didInitialPublicFetchRef.current = true;
     void refreshPublicData();
     void recordSiteVisit();
   }, [refreshPublicData]);
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
-    if (session?.id || activeTab === 'explore') {
+    if (!didInitialPublicFetchRef.current) return;
+    if (activeTab === 'explore') {
       void refreshPublicData();
     }
-  }, [session?.id, activeTab, refreshPublicData]);
+  }, [activeTab, refreshPublicData]);
 
   useEffect(() => {
     if (!session?.id) {
@@ -790,8 +840,8 @@ export default function App() {
 
     void syncSocialStateFromSupabase();
     const timer = window.setInterval(() => {
-      void syncSocialStateFromSupabase();
-    }, 20000);
+      if (!document.hidden) void syncSocialStateFromSupabase();
+    }, 25000);
 
     const client = supabase;
     const channel = client
@@ -1488,29 +1538,33 @@ export default function App() {
                     </div>
                   </section>
                 ) : activeTab === 'explore' ? (
-                  <ExploreHub
-                    profiles={enrichedProfiles}
-                    blockedIds={blockedIds}
-                    swipedIds={swipedIds}
-                    myProfileId={session.id}
-                    userState={session.state}
-                    isLoadingProfiles={isSupabaseConfigured && remoteProfiles === null}
-                    onRetryLoad={() => void refreshPublicData()}
-                    onSelectCategory={(nextFilters) => {
-                      setFilters(nextFilters);
-                      setActiveTab('discover');
-                    }}
-                  />
+                  <Suspense fallback={<TabLoadingFallback />}>
+                    <ExploreHub
+                      profiles={enrichedProfiles}
+                      blockedIds={blockedIds}
+                      swipedIds={swipedIds}
+                      myProfileId={session.id}
+                      userState={session.state}
+                      isLoadingProfiles={isSupabaseConfigured && remoteProfiles === null}
+                      onRetryLoad={() => void refreshPublicData()}
+                      onSelectCategory={(nextFilters) => {
+                        setFilters(nextFilters);
+                        setActiveTab('discover');
+                      }}
+                    />
+                  </Suspense>
                 ) : activeTab === 'likes' ? (
-                  <LikesYouView
-                    incomingLikes={incomingLikes}
-                    matches={matches}
-                    profiles={enrichedProfiles}
-                    blockedIds={blockedIds}
-                    onLikeBack={(prof) => handleSwipe(prof, 'right')}
-                    onPassLike={(prof) => handleSwipe(prof, 'left')}
-                    onGoToDiscover={() => setActiveTab('discover')}
-                  />
+                  <Suspense fallback={<TabLoadingFallback />}>
+                    <LikesYouView
+                      incomingLikes={incomingLikes}
+                      matches={matches}
+                      profiles={enrichedProfiles}
+                      blockedIds={blockedIds}
+                      onLikeBack={(prof) => handleSwipe(prof, 'right')}
+                      onPassLike={(prof) => handleSwipe(prof, 'left')}
+                      onGoToDiscover={() => setActiveTab('discover')}
+                    />
+                  </Suspense>
                 ) : activeTab === 'discover' ? (
                   <SwipeDeck
                     profiles={activeDeckProfiles}
@@ -1550,32 +1604,34 @@ export default function App() {
                     onOpenFilters={() => setFilterModalOpen(true)}
                   />
                 ) : (
-                  <MatchesChat
-                    session={session}
-                    matches={matches}
-                    profiles={enrichedProfiles}
-                    incomingLikes={incomingLikes}
-                    outgoingLikes={outgoingLikes}
-                    blockedIds={blockedIds}
-                    partnerTypingIds={partnerTypingIds}
-                    selectedProfileId={selectedChatId}
-                    onSelectMatch={handleSelectMatch}
-                    onLikeBack={(prof) => handleSwipe(prof, 'right')}
-                    onPassLike={(prof) => handleSwipe(prof, 'left')}
-                    onSendMessage={handleSendMessage}
-                    onToggleMessageLike={handleToggleMessageLike}
-                    onTogglePhotoUnlock={handleTogglePhotoUnlock}
-                    onUnmatchProfile={handleUnmatchProfile}
-                    onBlockProfile={handleBlockProfile}
-                    onOpenReviewForProfile={(profileId) => {
-                      setReviewTargetId(profileId);
-                      setActiveTab('reviews');
-                    }}
-                    onUpdateDailyNote={handleUpdateDailyNote}
-                    onUpdatePresenceMode={handleUpdatePresenceMode}
-                    onGoToDiscover={() => setActiveTab('discover')}
-                    compactDesktopSidebar
-                  />
+                  <Suspense fallback={<TabLoadingFallback />}>
+                    <MatchesChat
+                      session={session}
+                      matches={matches}
+                      profiles={enrichedProfiles}
+                      incomingLikes={incomingLikes}
+                      outgoingLikes={outgoingLikes}
+                      blockedIds={blockedIds}
+                      partnerTypingIds={partnerTypingIds}
+                      selectedProfileId={selectedChatId}
+                      onSelectMatch={handleSelectMatch}
+                      onLikeBack={(prof) => handleSwipe(prof, 'right')}
+                      onPassLike={(prof) => handleSwipe(prof, 'left')}
+                      onSendMessage={handleSendMessage}
+                      onToggleMessageLike={handleToggleMessageLike}
+                      onTogglePhotoUnlock={handleTogglePhotoUnlock}
+                      onUnmatchProfile={handleUnmatchProfile}
+                      onBlockProfile={handleBlockProfile}
+                      onOpenReviewForProfile={(profileId) => {
+                        setReviewTargetId(profileId);
+                        setActiveTab('reviews');
+                      }}
+                      onUpdateDailyNote={handleUpdateDailyNote}
+                      onUpdatePresenceMode={handleUpdatePresenceMode}
+                      onGoToDiscover={() => setActiveTab('discover')}
+                      compactDesktopSidebar
+                    />
+                  </Suspense>
                 )}
               </div>
             </div>
@@ -1594,77 +1650,85 @@ export default function App() {
                 onLogout={handleLogout}
               />
             ) : (
-              <SafetyReviews
-                profiles={enrichedProfiles}
-                matches={matches}
-                blockedIds={blockedIds}
-                reviews={reviews}
-                session={session}
-                initialTargetProfileId={reviewTargetId}
-                onAddReview={handleAddReview}
-              />
+              <Suspense fallback={<TabLoadingFallback />}>
+                <SafetyReviews
+                  profiles={enrichedProfiles}
+                  matches={matches}
+                  blockedIds={blockedIds}
+                  reviews={reviews}
+                  session={session}
+                  initialTargetProfileId={reviewTargetId}
+                  onAddReview={handleAddReview}
+                />
+              </Suspense>
             ))}
 
           {activeTab === 'plans' && (
-            <PlansView
-              session={session}
-              orders={orders}
-              onCreateOrder={handleCreateOrder}
-            />
+            <Suspense fallback={<TabLoadingFallback />}>
+              <PlansView
+                session={session}
+                orders={orders}
+                onCreateOrder={handleCreateOrder}
+              />
+            </Suspense>
           )}
 
           {activeTab === 'profile' && (
-            <MyProfile
-              session={session}
-              isFounder={isFounder}
-              authEmail={authEmail}
-              gpsRecord={gpsRecord}
-              onRequestGps={handleRequestGps}
-              onUpdateSession={(nextSession) => {
-                setSession(nextSession);
-                if (isSupabaseConfigured) {
-                  void upsertProfileToSupabase(nextSession);
-                  if (nextSession.presenceMode !== undefined) {
-                    void savePresenceAndNoteInSupabase(nextSession.id, {
-                      presenceMode: nextSession.presenceMode,
-                    });
+            <Suspense fallback={<TabLoadingFallback />}>
+              <MyProfile
+                session={session}
+                isFounder={isFounder}
+                authEmail={authEmail}
+                gpsRecord={gpsRecord}
+                onRequestGps={handleRequestGps}
+                onUpdateSession={(nextSession) => {
+                  setSession(nextSession);
+                  if (isSupabaseConfigured) {
+                    void upsertProfileToSupabase(nextSession);
+                    if (nextSession.presenceMode !== undefined) {
+                      void savePresenceAndNoteInSupabase(nextSession.id, {
+                        presenceMode: nextSession.presenceMode,
+                      });
+                    }
+                    if (
+                      nextSession.photoCaptions !== undefined ||
+                      nextSession.profilePrompts !== undefined
+                    ) {
+                      void savePhotoCaptionsAndPromptsInSupabase(nextSession.id, {
+                        photoCaptions: nextSession.photoCaptions,
+                        profilePrompts: nextSession.profilePrompts,
+                      });
+                    }
+                    if (
+                      nextSession.identityLabel !== undefined ||
+                      nextSession.pronouns !== undefined ||
+                      nextSession.showPrideBadge !== undefined
+                    ) {
+                      void saveIdentitySettingsInSupabase(nextSession.id, {
+                        identityLabel: nextSession.identityLabel,
+                        pronouns: nextSession.pronouns,
+                        showPrideBadge: nextSession.showPrideBadge,
+                      });
+                    }
                   }
-                  if (
-                    nextSession.photoCaptions !== undefined ||
-                    nextSession.profilePrompts !== undefined
-                  ) {
-                    void savePhotoCaptionsAndPromptsInSupabase(nextSession.id, {
-                      photoCaptions: nextSession.photoCaptions,
-                      profilePrompts: nextSession.profilePrompts,
-                    });
-                  }
-                  if (
-                    nextSession.identityLabel !== undefined ||
-                    nextSession.pronouns !== undefined ||
-                    nextSession.showPrideBadge !== undefined
-                  ) {
-                    void saveIdentitySettingsInSupabase(nextSession.id, {
-                      identityLabel: nextSession.identityLabel,
-                      pronouns: nextSession.pronouns,
-                      showPrideBadge: nextSession.showPrideBadge,
-                    });
-                  }
-                }
-              }}
-              onOpenPlans={() => setActiveTab('plans')}
-              onOpenReviews={() => setActiveTab('reviews')}
-              onOpenAdmin={() => setActiveTab('admin')}
-              onLogout={handleLogout}
-              onResetApp={handleResetApp}
-              onDeleteAccount={handleDeleteAccount}
-            />
+                }}
+                onOpenPlans={() => setActiveTab('plans')}
+                onOpenReviews={() => setActiveTab('reviews')}
+                onOpenAdmin={() => setActiveTab('admin')}
+                onLogout={handleLogout}
+                onResetApp={handleResetApp}
+                onDeleteAccount={handleDeleteAccount}
+              />
+            </Suspense>
           )}
 
           {activeTab === 'admin' && (
-            <AdminPanel
-              isFounder={isFounder}
-              onRefreshPublicData={() => void refreshPublicData()}
-            />
+            <Suspense fallback={<TabLoadingFallback />}>
+              <AdminPanel
+                isFounder={isFounder}
+                onRefreshPublicData={() => void refreshPublicData()}
+              />
+            </Suspense>
           )}
         </main>
       )}
@@ -1680,89 +1744,99 @@ export default function App() {
 
       <OfflineIndicator />
 
-      <FilterModal
-        isOpen={filterModalOpen}
-        filters={filters}
-        onChange={setFilters}
-        onReset={() => setFilters(DEFAULT_FILTERS)}
-        onClose={() => setFilterModalOpen(false)}
-      />
+      {filterModalOpen && (
+        <Suspense fallback={null}>
+          <FilterModal
+            isOpen={filterModalOpen}
+            filters={filters}
+            onChange={setFilters}
+            onReset={() => setFilters(DEFAULT_FILTERS)}
+            onClose={() => setFilterModalOpen(false)}
+          />
+        </Suspense>
+      )}
 
-      <MatchModal
-        profile={justMatchedProfile}
-        myName={session?.name}
-        myPhotoUrl={(session && Array.isArray(session.photos) && session.photos[0]) || session?.imageUrl}
-        onStartChat={(profileId) => {
-          setJustMatchedProfile(null);
-          handleSelectMatch(profileId);
-          setActiveTab('matches');
-        }}
-        onSendFirstMessage={(profileId, text) => {
-          handleSendMessage(profileId, text);
-          setJustMatchedProfile(null);
-          handleSelectMatch(profileId);
-          setActiveTab('matches');
-        }}
-        onClose={() => setJustMatchedProfile(null)}
-      />
+      {justMatchedProfile && (
+        <Suspense fallback={null}>
+          <MatchModal
+            profile={justMatchedProfile}
+            myName={session?.name}
+            myPhotoUrl={(session && Array.isArray(session.photos) && session.photos[0]) || session?.imageUrl}
+            onStartChat={(profileId) => {
+              setJustMatchedProfile(null);
+              handleSelectMatch(profileId);
+              setActiveTab('matches');
+            }}
+            onSendFirstMessage={(profileId, text) => {
+              handleSendMessage(profileId, text);
+              setJustMatchedProfile(null);
+              handleSelectMatch(profileId);
+              setActiveTab('matches');
+            }}
+            onClose={() => setJustMatchedProfile(null)}
+          />
+        </Suspense>
+      )}
 
-      {session && (
-        <FaceVerificationModal
-          isOpen={graceFaceModalOpen}
-          profileId={session.id}
-          profileImageUrl={session.imageUrl}
-          onClose={() => setGraceFaceModalOpen(false)}
-          onGoToUploadPhoto={() => setActiveTab('profile')}
-          onSubmitted={(result) => {
-            setSession((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    selfieStatus: result.autoApproved ? 'approved' : 'pending',
-                    verifiedSelfie: result.autoApproved,
-                    faceMatchScore: result.faceMatchScore,
-                    faceLivenessOk: result.faceLivenessOk,
-                    selfieSubmittedAt: result.submittedAt,
+      {session && graceFaceModalOpen && (
+        <Suspense fallback={null}>
+          <FaceVerificationModal
+            isOpen={graceFaceModalOpen}
+            profileId={session.id}
+            profileImageUrl={session.imageUrl}
+            onClose={() => setGraceFaceModalOpen(false)}
+            onGoToUploadPhoto={() => setActiveTab('profile')}
+            onSubmitted={(result) => {
+              setSession((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      selfieStatus: result.autoApproved ? 'approved' : 'pending',
+                      verifiedSelfie: result.autoApproved,
+                      faceMatchScore: result.faceMatchScore,
+                      faceLivenessOk: result.faceLivenessOk,
+                      selfieSubmittedAt: result.submittedAt,
+                    }
+                  : prev
+              );
+              if (result.autoApproved) {
+                const alreadyWelcomed = hasSeenBlueWelcome(session.id);
+                if (!alreadyWelcomed) {
+                  markBlueWelcomeSeen(session.id);
+                  const welcomeEntry = {
+                    kind: 'welcome' as const,
+                    action: 'Boas-vindas Selo Azul',
+                    details: `Auto-aprovação concluída (${result.faceMatchScore ?? 0}%). Mensagem de boas-vindas com filtro exibida.`,
+                  };
+                  appendAgentAuditLog(welcomeEntry);
+                  if (isFounder) {
+                    void insertAgentAuditLog(welcomeEntry);
                   }
-                : prev
-            );
-            if (result.autoApproved) {
-              const alreadyWelcomed = hasSeenBlueWelcome(session.id);
-              if (!alreadyWelcomed) {
-                markBlueWelcomeSeen(session.id);
-                const welcomeEntry = {
-                  kind: 'welcome' as const,
-                  action: 'Boas-vindas Selo Azul',
-                  details: `Auto-aprovação concluída (${result.faceMatchScore ?? 0}%). Mensagem de boas-vindas com filtro exibida.`,
-                };
-                appendAgentAuditLog(welcomeEntry);
-                if (isFounder) {
-                  void insertAgentAuditLog(welcomeEntry);
                 }
+                void showSystemNotification({
+                  title: 'Trisal · Selo azul ativado!',
+                  body: 'Identidade confirmada automaticamente. Use o filtro por cidade ou estado para começar.',
+                  discreetTitle: 'Trisal',
+                  discreetBody: 'Sua verificação foi concluída.',
+                  tag: 'tria-verified',
+                  onClick: () => setActiveTab('discover'),
+                });
+                setExampleNotice(
+                  alreadyWelcomed
+                    ? `Selo azul ativado (${result.faceMatchScore}% de compatibilidade)! Sua selfie não ficou salva.`
+                    : `Selo azul ativado (${result.faceMatchScore}% de compatibilidade)! Todo o Brasil está liberado — use Filtros se quiser ajustar raio ou região.`
+                );
+              } else {
+                setExampleNotice(
+                  result.faceMatchScore !== null
+                    ? `Selfie enviada para revisão humana (${result.faceMatchScore}% de compatibilidade).`
+                    : 'Selfie enviada para revisão humana. O selo azul será liberado após aprovação.'
+                );
               }
-              void showSystemNotification({
-                title: 'Trisal · Selo azul ativado!',
-                body: 'Identidade confirmada automaticamente. Use o filtro por cidade ou estado para começar.',
-                discreetTitle: 'Trisal',
-                discreetBody: 'Sua verificação foi concluída.',
-                tag: 'tria-verified',
-                onClick: () => setActiveTab('discover'),
-              });
-              setExampleNotice(
-                alreadyWelcomed
-                  ? `Selo azul ativado (${result.faceMatchScore}% de compatibilidade)! Sua selfie não ficou salva.`
-                  : `Selo azul ativado (${result.faceMatchScore}% de compatibilidade)! Todo o Brasil está liberado — use Filtros se quiser ajustar raio ou região.`
-              );
-            } else {
-              setExampleNotice(
-                result.faceMatchScore !== null
-                  ? `Selfie enviada para revisão humana (${result.faceMatchScore}% de compatibilidade).`
-                  : 'Selfie enviada para revisão humana. O selo azul será liberado após aprovação.'
-              );
-            }
-            window.setTimeout(() => setExampleNotice(null), 5000);
-          }}
-        />
+              window.setTimeout(() => setExampleNotice(null), 5000);
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

@@ -65,9 +65,15 @@ import {
   appendAgentAuditLog,
   buildFounderRuleAlerts,
 } from '../lib/triaRulesAgent';
-import { BannerAgentPanel } from './BannerAgentPanel';
-import { CampaignKit } from './CampaignKit';
-import { TrendRadarPanel } from './TrendRadarPanel';
+const BannerAgentPanel = React.lazy(() =>
+  import('./BannerAgentPanel').then((m) => ({ default: m.BannerAgentPanel }))
+);
+const CampaignKit = React.lazy(() =>
+  import('./CampaignKit').then((m) => ({ default: m.CampaignKit }))
+);
+const TrendRadarPanel = React.lazy(() =>
+  import('./TrendRadarPanel').then((m) => ({ default: m.TrendRadarPanel }))
+);
 import { VerifiedBadge } from './VerifiedBadge';
 
 type AdminSection =
@@ -2004,29 +2010,58 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           )}
 
           {/* CAMPAIGN / MARKETING KIT */}
-          {section === 'campaign' && <CampaignKit />}
+          {section === 'campaign' && (
+            <React.Suspense
+              fallback={
+                <div className="p-8 rounded-2xl bg-[#12141A] border border-white/[0.08] flex items-center justify-center gap-2 text-xs text-zinc-400">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#FF5864]" />
+                  <span>Carregando Divulgação...</span>
+                </div>
+              }
+            >
+              <CampaignKit />
+            </React.Suspense>
+          )}
 
           {/* FOUNDER-ONLY DAILY BANNER APPROVAL AGENT (01) */}
           {section === 'banner_agent' && (
-            <BannerAgentPanel
-              isFounder={isFounder}
-              profiles={data?.profiles ?? []}
-              pendingSelfiesCount={
-                (data?.profiles ?? []).filter((p) => p.selfieStatus === 'pending').length
+            <React.Suspense
+              fallback={
+                <div className="p-8 rounded-2xl bg-[#12141A] border border-white/[0.08] flex items-center justify-center gap-2 text-xs text-zinc-400">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#FF5864]" />
+                  <span>Carregando Banners...</span>
+                </div>
               }
-              openSecurityCount={kpis.openSecurityAlerts}
-              ruleAlerts={ruleAlerts}
-              externalSelectedBannerId={radarSelectedBannerId}
-              refreshToken={bannerRefreshToken}
-            />
+            >
+              <BannerAgentPanel
+                isFounder={isFounder}
+                profiles={data?.profiles ?? []}
+                pendingSelfiesCount={
+                  (data?.profiles ?? []).filter((p) => p.selfieStatus === 'pending').length
+                }
+                openSecurityCount={kpis.openSecurityAlerts}
+                ruleAlerts={ruleAlerts}
+                externalSelectedBannerId={radarSelectedBannerId}
+                refreshToken={bannerRefreshToken}
+              />
+            </React.Suspense>
           )}
 
           {/* FOUNDER-ONLY TREND RADAR (ZERO BUDGET / ZERO SCRAPING) */}
           {section === 'radar' && (
-            <TrendRadarPanel
-              isFounder={isFounder}
-              onCreateBannerFromRadar={handleCreateBannerFromRadar}
-            />
+            <React.Suspense
+              fallback={
+                <div className="p-8 rounded-2xl bg-[#12141A] border border-white/[0.08] flex items-center justify-center gap-2 text-xs text-zinc-400">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#FF5864]" />
+                  <span>Carregando Radar...</span>
+                </div>
+              }
+            >
+              <TrendRadarPanel
+                isFounder={isFounder}
+                onCreateBannerFromRadar={handleCreateBannerFromRadar}
+              />
+            </React.Suspense>
           )}
         </>
       )}
