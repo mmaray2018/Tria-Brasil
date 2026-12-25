@@ -873,3 +873,306 @@ export async function downloadBannerJpg(record: AgentBannerRecord): Promise<void
   document.body.removeChild(a);
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
+
+export const DAILY_STORY_SAFE_LIMIT = 2;
+const STORY_COUNT_STORAGE_KEY = 'tria_br_ig_stories_log_v1';
+
+export interface StorySafetyCheckItem {
+  label: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface StorySafetyReport {
+  ok: boolean;
+  checks: StorySafetyCheckItem[];
+  publishedToday: number;
+}
+
+const RISKY_META_TERMS = [
+  'sexo explícito',
+  'nudez',
+  'porno',
+  'pornô',
+  'putaria',
+  'garota de programa',
+  'acompanhante',
+  'onlyfans',
+  'privacy',
+  'pix garantido',
+  'dinheiro fácil',
+  'vitalício grátis',
+];
+
+export function getStoriesPublishedToday(todayKey = getTodayDateKey()): number {
+  try {
+    const raw = window.localStorage.getItem(STORY_COUNT_STORAGE_KEY);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw) as Record<string, number>;
+    const count = Number(parsed?.[todayKey] ?? 0);
+    return Number.isFinite(count) && count > 0 ? count : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function recordStoryPublishedToday(todayKey = getTodayDateKey()): number {
+  try {
+    const raw = window.localStorage.getItem(STORY_COUNT_STORAGE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    const next = Math.max(0, Number(parsed[todayKey] ?? 0)) + 1;
+    parsed[todayKey] = next;
+    window.localStorage.setItem(STORY_COUNT_STORAGE_KEY, JSON.stringify(parsed));
+    return next;
+  } catch {
+    return 1;
+  }
+}
+
+export function checkInstagramStorySafety(
+  record: AgentBannerRecord,
+  todayKey = getTodayDateKey()
+): StorySafetyReport {
+  const combined = [record.headline, ...record.options, record.promptCta]
+    .join(' ')
+    .toLowerCase();
+  const matchedRisk = RISKY_META_TERMS.filter((term) => combined.includes(term));
+  const hasExcessExclamation = (combined.match(/!/g) || []).length > 3;
+  const hasLooseUrl = /https?:\/\/\S+/i.test(combined);
+  const publishedToday = getStoriesPublishedToday(todayKey);
+
+  const checks: StorySafetyCheckItem[] = [
+    {
+      label: 'Linguagem segura e respeitosa (Diretrizes da Meta)',
+      passed: matchedRisk.length === 0,
+      detail:
+        matchedRisk.length === 0
+          ? 'Sem termos sensíveis ou explícitos que causam restrição.'
+          : `Evite os termos: ${matchedRisk.join(', ')}.`,
+    },
+    {
+      label: 'Sem cara de spam ou link suspeito na arte',
+      passed: !hasExcessExclamation && !hasLooseUrl,
+      detail:
+        !hasExcessExclamation && !hasLooseUrl
+          ? 'Texto limpo, direto e focado em confiança e diálogo.'
+          : 'Remova URLs soltas ou excesso de exclamações da arte.',
+    },
+    {
+      label: 'Formato oficial Story 9:16 com margens seguras',
+      passed: true,
+      detail: '1080×1920 px com área livre no topo e rodapé para não cobrir o texto.',
+    },
+    {
+      label: `Ritmo saudável hoje (${publishedToday}/${DAILY_STORY_SAFE_LIMIT})`,
+      passed: publishedToday < DAILY_STORY_SAFE_LIMIT,
+      detail:
+        publishedToday < DAILY_STORY_SAFE_LIMIT
+          ? 'Dentro do ritmo recomendado para proteger o alcance da conta.'
+          : 'Você já atingiu o limite seguro de 2 Stories hoje. Volte amanhã!',
+    },
+  ];
+
+  return {
+    ok: checks.every((c) => c.passed),
+    checks,
+    publishedToday,
+  };
+}
+
+/**
+ * Renders an exact Instagram Story 9:16 (1080×1920) high-definition JPG with safe margins
+ * at top (230px) and bottom (260px) so Instagram's UI never covers the text or CTA.
+ */
+export async function renderStoryToJpgBlob(record: AgentBannerRecord): Promise<Blob> {
+  const width = 1080;
+  const height = 1920;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Não foi possível gerar o Story neste navegador.');
+  }
+
+  if (document.fonts?.ready) {
+    try {
+      await document.fonts.ready;
+    } catch {
+      // Proceed with fallback fonts
+    }
+  }
+
+  ctx.fillStyle = '#090A0D';
+  ctx.fillRect(0, 0, width, height);
+
+  const artSrc = BANNER_ART_MAP[record.artKey] || BANNER_ART_MAP.sp;
+  try {
+    const img = await loadImage(artSrc);
+    const scale = Math.max(width / img.width, height / img.height);
+    const drawW = img.width * scale;
+    const drawH = img.height * scale;
+    const offsetX = (width - drawW) / 2;
+    const offsetY = (height - drawH) * 0.2;
+    ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+  } catch {
+    const fallbackGrad = ctx.createLinearGradient(0, 0, width, height);
+    fallbackGrad.addColorStop(0, '#2B1142');
+    fallbackGrad.addColorStop(0.5, '#090A0D');
+    fallbackGrad.addColorStop(1, '#3D0F1E');
+    ctx.fillStyle = fallbackGrad;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  const topScrim = ctx.createLinearGradient(0, 0, 0, 480);
+  topScrim.addColorStop(0, 'rgba(9, 10, 13, 0.90)');
+  topScrim.addColorStop(1, 'rgba(9, 10, 13, 0)');
+  ctx.fillStyle = topScrim;
+  ctx.fillRect(0, 0, width, 480);
+
+  const violetGlow = ctx.createRadialGradient(160, 290, 20, 160, 290, 560);
+  violetGlow.addColorStop(0, 'rgba(168, 85, 247, 0.30)');
+  violetGlow.addColorStop(1, 'rgba(168, 85, 247, 0)');
+  ctx.fillStyle = violetGlow;
+  ctx.fillRect(0, 0, width, height);
+
+  const pinkGlow = ctx.createRadialGradient(width - 120, height - 560, 30, width - 120, height - 560, 620);
+  pinkGlow.addColorStop(0, 'rgba(236, 72, 153, 0.26)');
+  pinkGlow.addColorStop(1, 'rgba(236, 72, 153, 0)');
+  ctx.fillStyle = pinkGlow;
+  ctx.fillRect(0, 0, width, height);
+
+  const bottomScrim = ctx.createLinearGradient(0, 680, 0, height);
+  bottomScrim.addColorStop(0, 'rgba(9, 10, 13, 0)');
+  bottomScrim.addColorStop(0.28, 'rgba(9, 10, 13, 0.72)');
+  bottomScrim.addColorStop(0.58, 'rgba(9, 10, 13, 0.93)');
+  bottomScrim.addColorStop(1, 'rgba(9, 10, 13, 0.99)');
+  ctx.fillStyle = bottomScrim;
+  ctx.fillRect(0, 680, width, height - 680);
+
+  // Subtle frame well inside Story safe zone
+  const frameGrad = ctx.createLinearGradient(0, 0, width, height);
+  frameGrad.addColorStop(0, 'rgba(192, 132, 252, 0.50)');
+  frameGrad.addColorStop(0.5, 'rgba(236, 72, 153, 0.40)');
+  frameGrad.addColorStop(1, 'rgba(255, 69, 58, 0.60)');
+  ctx.strokeStyle = frameGrad;
+  ctx.lineWidth = 8;
+  ctx.strokeRect(28, 28, width - 56, height - 56);
+
+  // Top branding inside safe area (below Instagram profile header)
+  const topY = 230;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '800 50px "Plus Jakarta Sans", "DM Sans", sans-serif';
+  ctx.textBaseline = 'top';
+  ctx.fillText('TRISAL', 80, topY);
+  const triaWidth = ctx.measureText('TRISAL ').width;
+  ctx.fillStyle = '#FF5864';
+  ctx.font = '700 32px "DM Sans", sans-serif';
+  ctx.fillText('BRASIL · 18+', 80 + triaWidth, topY + 12);
+
+  ctx.fillStyle = 'rgba(244, 244, 245, 0.85)';
+  ctx.font = '600 24px "DM Sans", sans-serif';
+  ctx.fillText(`${record.themeLabel.toUpperCase().slice(0, 28)} · STORY`, 80, topY + 66);
+
+  const sidePad = 82;
+  const maxTextW = width - sidePad * 2;
+  // Keep bottom content safely above Instagram's reply/sticker area (~260px from bottom)
+  const footerY = height - 295;
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(sidePad, footerY - 30);
+  ctx.lineTo(width - sidePad, footerY - 30);
+  ctx.stroke();
+
+  ctx.fillStyle = '#F4F4F5';
+  ctx.font = '700 30px "DM Sans", sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('trisalbrasil.com · 18+', sidePad, footerY + 14);
+
+  if (record.includeBlueBadge) {
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#38BDF8';
+    ctx.font = '700 28px "DM Sans", sans-serif';
+    ctx.fillText('✓ Selo Azul', width - sidePad, footerY + 14);
+    ctx.textAlign = 'left';
+  }
+
+  const ctaHeight = 82;
+  const ctaY = footerY - 64 - ctaHeight;
+  const ctaGrad = ctx.createLinearGradient(sidePad, ctaY, width - sidePad, ctaY);
+  ctaGrad.addColorStop(0, '#9333EA');
+  ctaGrad.addColorStop(0.5, '#EC4899');
+  ctaGrad.addColorStop(1, '#FF453A');
+  drawRoundedRect(ctx, sidePad, ctaY, maxTextW, ctaHeight, 22);
+  ctx.fillStyle = ctaGrad;
+  ctx.fill();
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '800 32px "Plus Jakarta Sans", "DM Sans", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('Acesse trisalbrasil.com · Link na bio', width / 2, ctaY + ctaHeight / 2 + 1);
+  ctx.textAlign = 'left';
+
+  const opts = record.options.slice(0, 4);
+  const optH = opts.length <= 2 ? 84 : 74;
+  const optGap = 18;
+  const totalOptsH = opts.length * optH + Math.max(0, opts.length - 1) * optGap;
+  let optY = ctaY - 40 - totalOptsH;
+
+  for (const opt of opts) {
+    drawRoundedRect(ctx, sidePad, optY, maxTextW, optH, 16);
+    ctx.fillStyle = 'rgba(18, 20, 26, 0.90)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(236, 72, 153, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = '#F4F4F5';
+    ctx.font = '700 30px "DM Sans", sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(opt, sidePad + 32, optY + optH / 2 + 1);
+    optY += optH + optGap;
+  }
+
+  ctx.font = '800 66px "Plus Jakarta Sans", "DM Sans", sans-serif';
+  const lines = wrapCanvasText(ctx, record.headline, maxTextW);
+  const lineH = 78;
+  const totalHeadlineH = lines.length * lineH;
+  const headlineStartY = ctaY - 40 - totalOptsH - 42 - totalHeadlineH;
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.textBaseline = 'top';
+  ctx.shadowColor = 'rgba(168, 85, 247, 0.45)';
+  ctx.shadowBlur = 20;
+  lines.forEach((line, idx) => {
+    ctx.fillText(line, sidePad, headlineStartY + idx * lineH);
+  });
+  ctx.shadowBlur = 0;
+
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error('Falha ao exportar JPG do Story.'));
+      },
+      'image/jpeg',
+      0.92
+    );
+  });
+}
+
+export async function downloadStoryJpg(record: AgentBannerRecord): Promise<void> {
+  const blob = await renderStoryToJpgBlob(record);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `trisal-story-${record.dateKey}-${record.themeKey}.jpg`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+

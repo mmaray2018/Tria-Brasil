@@ -102,6 +102,58 @@ export async function uploadProfilePhoto(
   }
 }
 
+export async function uploadFounderStoryJpg(
+  blob: Blob
+): Promise<{ publicUrl: string | null; accessToken: string | null; error: string | null }> {
+  if (!supabase) return { publicUrl: null, accessToken: null, error: 'Banco indisponível.' };
+
+  try {
+    const { data: sessionRes } = await supabase.auth.getSession();
+    const uid = sessionRes.session?.user?.id;
+    const accessToken = sessionRes.session?.access_token ?? null;
+    if (!uid || !accessToken) {
+      return {
+        publicUrl: null,
+        accessToken: null,
+        error: 'Sessão expirada. Entre novamente como fundador.',
+      };
+    }
+
+    const filePath = `${uid}/story-latest.jpg`;
+    const { error: uploadErr } = await supabase.storage
+      .from('profile-photos')
+      .upload(filePath, blob, {
+        contentType: 'image/jpeg',
+        upsert: true,
+        cacheControl: '300',
+      });
+
+    if (uploadErr) {
+      return {
+        publicUrl: null,
+        accessToken: null,
+        error: `Não foi possível hospedar a imagem do Story: ${uploadErr.message}`,
+      };
+    }
+
+    const { data: publicData } = supabase.storage
+      .from('profile-photos')
+      .getPublicUrl(filePath);
+
+    return {
+      publicUrl: `${publicData.publicUrl}?t=${Date.now()}`,
+      accessToken,
+      error: null,
+    };
+  } catch (err) {
+    return {
+      publicUrl: null,
+      accessToken: null,
+      error: err instanceof Error ? err.message : 'Erro ao preparar o Story.',
+    };
+  }
+}
+
 export async function uploadProfileGalleryPhoto(
   file: File,
   profileId: string,

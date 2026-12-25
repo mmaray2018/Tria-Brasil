@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Send,
   Share2,
+  ShieldCheck,
   XCircle,
 } from 'lucide-react';
 import mascot01Img from '../assets/images/tria_agent_mascot_1797836556295.jpg';
@@ -20,19 +21,26 @@ import {
   AgentBannerRecord,
   BannerStatus,
   buildBannerFromTemplate,
+  checkInstagramStorySafety,
+  DAILY_STORY_SAFE_LIMIT,
   downloadBannerJpg,
+  downloadStoryJpg,
   formatDatePtBr,
   generateCanalSpNotice,
   getTodayDateKey,
   loadLocalBanners,
   pickNextTemplateIndex,
+  recordStoryPublishedToday,
   renderBannerToJpgBlob,
+  renderStoryToJpgBlob,
   saveLocalBanners,
 } from '../lib/bannerAgent';
+import { uploadFounderStoryJpg } from '../lib/storage';
 import {
   fetchAgentAuditLog,
   fetchFounderBanners,
   insertAgentAuditLog,
+  supabase,
   upsertFounderBanner,
 } from '../lib/supabase';
 import {
@@ -148,7 +156,18 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
   const [metricsClicks, setMetricsClicks] = useState('0');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [downloadingStory, setDownloadingStory] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [previewFormat, setPreviewFormat] = useState<'feed' | 'story'>('feed');
+  const [storyCountRefresh, setStoryCountRefresh] = useState(0);
+  const [igChecking, setIgChecking] = useState(false);
+  const [igStatus, setIgStatus] = useState<{
+    kind: 'idle' | 'ok' | 'err';
+    message: string;
+    username?: string;
+  }>({ kind: 'idle', message: '' });
+  const [confirmStoryPublish, setConfirmStoryPublish] = useState(false);
+  const [publishingStory, setPublishingStory] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [dbSynced, setDbSynced] = useState(false);
 
@@ -266,7 +285,13 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
     setMetricsSaves(String(activeBanner.metrics?.saves ?? 0));
     setMetricsClicks(String(activeBanner.metrics?.clicks ?? 0));
 
-    void renderBannerToJpgBlob(activeBanner)
+    setConfirmStoryPublish(false);
+    const renderBlob =
+      previewFormat === 'story'
+        ? renderStoryToJpgBlob(activeBanner)
+        : renderBannerToJpgBlob(activeBanner);
+
+    void renderBlob
       .then((blob) => {
         if (cancelled) return;
         createdUrl = URL.createObjectURL(blob);
@@ -283,7 +308,13 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
       cancelled = true;
       if (createdUrl) URL.revokeObjectURL(createdUrl);
     };
-  }, [activeBanner?.id, activeBanner?.headline, activeBanner?.artKey]);
+  }, [activeBanner?.id, activeBanner?.headline, activeBanner?.artKey, previewFormat]);
+
+  const storySafety = useMemo(() => {
+    if (!activeBanner) return null;
+    void storyCountRefresh;
+    return checkInstagramStorySafety(activeBanner, todayKey);
+  }, [activeBanner, todayKey, storyCountRefresh]);
 
   if (!isFounder) return null;
 
@@ -456,6 +487,165 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
     }
   };
 
+  const handleDownloadStoryJpg = async (record: AgentBannerRecord) => {
+    setDownloadingStory(true);
+    try {
+      await downloadStoryJpg(record);
+      flash('Story JPG 1080×1920 (9:16) baixado.');
+    } catch {
+      flash('Não foi possível baixar o Story agora. Tente novamente.');
+    } finally {
+      setDownloadingStory(false);
+    }
+  };
+
+  const handleTestInstagramConnection = async () => {
+    if (!supabase) {
+      setIgStatus({ kind: 'err', message: 'Conexão com Supabase indisponível.' });
+      return;
+    }
+    setIgChecking(true);
+    setIgStatus({ kind: 'idle', message: '' });
+    try {
+      const { data: sessRes } = await supabase.auth.getSession();
+      const accessToken = sessRes.session?.access_token;
+      if (!accessToken) {
+        setIgStatus({ kind: 'err', message: 'Faça login novamente como fundador.' });
+        return;
+      }
+      const res = await fetch('/api/publish-instagram-story', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ action: 'status' }),
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setIgStatus({
+          kind: 'err',
+          message:
+            'Abra o painel em trisalbrasil.com (Vercel) para testar a chave IG_ACCESS_TOKEN.',
+        });
+        return;
+      }
+      const payload = (await res.json()) as {
+        ok?: boolean;
+        username?: string;
+        accountType?: string;
+        error?: string;
+      };
+      if (!res.ok || !payload.ok) {
+        setIgStatus({
+          kind: 'err',
+          message: payload.error || 'Não foi possível conectar ao Instagram.',
+        });
+        return;
+      }
+      const labelUser = payload.username ? `@${payload.username}` : 'Conta conectada';
+      setIgStatus({
+        kind: 'ok',
+        username: payload.username,
+        message: `${labelUser} conectada pela API oficial (${payload.accountType || 'Profissional'}).`,
+      });
+      flash(`Instagram ${labelUser} conectado!`);
+    } catch {
+      setIgStatus({
+        kind: 'err',
+        message: 'Falha ao falar com o servidor da Vercel. Confirme se já publicou o site.',
+      });
+    } finally {
+      setIgChecking(false);
+    }
+  };
+
+  const handlePublishStoryNow = async (record: AgentBannerRecord) => {
+    const check = checkInstagramStorySafety(record, todayKey);
+    if (!check.ok) {
+      flash('Revise o checklist de segurança da Meta antes de publicar.');
+      return;
+    }
+    setPublishingStory(true);
+    setConfirmStoryPublish(false);
+    setIgStatus({ kind: 'idle', message: '' });
+    try {
+      const storyBlob = await renderStoryToJpgBlob(record);
+      const uploaded = await uploadFounderStoryJpg(storyBlob);
+      if (uploaded.error || !uploaded.publicUrl || !uploaded.accessToken) {
+        setIgStatus({
+          kind: 'err',
+          message: uploaded.error || 'Não foi possível preparar a imagem do Story.',
+        });
+        return;
+      }
+
+      const res = await fetch('/api/publish-instagram-story', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${uploaded.accessToken}`,
+        },
+        body: JSON.stringify({
+          action: 'publish',
+          imageUrl: uploaded.publicUrl,
+        }),
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setIgStatus({
+          kind: 'err',
+          message:
+            'Abra o painel em trisalbrasil.com (Vercel) para publicar direto no Story com a chave oficial.',
+        });
+        return;
+      }
+      const payload = (await res.json()) as {
+        ok?: boolean;
+        mediaId?: string;
+        username?: string;
+        error?: string;
+      };
+      if (!res.ok || !payload.ok) {
+        setIgStatus({
+          kind: 'err',
+          message: payload.error || 'A Meta recusou o envio do Story.',
+        });
+        return;
+      }
+
+      const usedToday = recordStoryPublishedToday(todayKey);
+      setStoryCountRefresh((n) => n + 1);
+      const nowIso = new Date().toISOString();
+      updateActive(
+        (b) => ({
+          ...b,
+          status: 'postado',
+          approvedAt: b.approvedAt || nowIso,
+          postedAt: nowIso,
+          updatedAt: nowIso,
+        }),
+        `Story publicado no Instagram${payload.username ? ` (@${payload.username})` : ''}! (${usedToday}/${DAILY_STORY_SAFE_LIMIT} hoje)`,
+        {
+          action: 'Story publicado pela API oficial',
+          details: `"${record.themeLabel}" enviado em 9:16 com aprovação humana (${usedToday}/${DAILY_STORY_SAFE_LIMIT} hoje).`,
+        }
+      );
+      setIgStatus({
+        kind: 'ok',
+        username: payload.username,
+        message: `Story publicado agora${payload.username ? ` em @${payload.username}` : ''}! (${usedToday}/${DAILY_STORY_SAFE_LIMIT} hoje)`,
+      });
+    } catch {
+      setIgStatus({
+        kind: 'err',
+        message: 'Erro ao publicar o Story. Tente novamente em instantes.',
+      });
+    } finally {
+      setPublishingStory(false);
+    }
+  };
+
   const copyToClipboardSilent = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -612,18 +802,48 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
       {/* Active Banner Review Workbench */}
       {activeBanner && (
         <div className="p-5 sm:p-6 rounded-2xl bg-[#12141A] border border-white/[0.08] grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left: Instagram 4:5 Preview */}
+          {/* Left: Instagram 4:5 Feed / 9:16 Story Preview */}
           <div className="lg:col-span-5 space-y-3">
-            <div className="aspect-[4/5] w-full max-w-[380px] mx-auto rounded-2xl overflow-hidden bg-[#090A0D] border border-white/10 flex items-center justify-center">
+            <div className="grid grid-cols-2 p-1 rounded-xl bg-[#090A0D] border border-white/10 max-w-[300px] mx-auto">
+              <button
+                type="button"
+                onClick={() => setPreviewFormat('feed')}
+                className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  previewFormat === 'feed'
+                    ? 'bg-[#FF453A] text-white'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                Feed 4:5
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewFormat('story')}
+                className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  previewFormat === 'story'
+                    ? 'bg-[#FF453A] text-white'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                Story 9:16
+              </button>
+            </div>
+            <div
+              className={`${
+                previewFormat === 'story' ? 'aspect-[9/16] max-w-[290px]' : 'aspect-[4/5] max-w-[380px]'
+              } w-full mx-auto rounded-2xl overflow-hidden bg-[#090A0D] border border-white/10 flex items-center justify-center transition-all`}
+            >
               {previewLoading ? (
                 <div className="flex flex-col items-center gap-2 text-xs text-zinc-400">
                   <Loader2 className="w-6 h-6 animate-spin text-[#FF453A]" />
-                  <span>Gerando prévia 4:5...</span>
+                  <span>
+                    {previewFormat === 'story' ? 'Gerando Story 9:16...' : 'Gerando prévia 4:5...'}
+                  </span>
                 </div>
               ) : previewUrl ? (
                 <img
                   src={previewUrl}
-                  alt={`Prévia Instagram 4:5 - ${activeBanner.themeLabel}`}
+                  alt={`Prévia Instagram ${previewFormat === 'story' ? '9:16 Story' : '4:5'} - ${activeBanner.themeLabel}`}
                   className="w-full h-full object-cover"
                 />
               ) : (
@@ -631,7 +851,9 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
               )}
             </div>
             <p className="text-[11px] text-zinc-500 text-center">
-              Prévia fiel do Instagram 4:5 · Exporta em JPG 1080×1350 · Sem fotos reais de usuários
+              {previewFormat === 'story'
+                ? 'Prévia fiel do Story 9:16 · Exporta em JPG 1080×1920 · Margens livres topo/rodapé'
+                : 'Prévia fiel do Instagram 4:5 · Exporta em JPG 1080×1350 · Sem fotos reais de usuários'}
             </p>
           </div>
 
@@ -883,7 +1105,17 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
                   className="min-h-[42px] px-4 py-2 rounded-xl bg-[#1A1E27] hover:bg-[#242938] border border-white/10 disabled:opacity-60 text-zinc-100 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
                 >
                   <Download className="w-4 h-4 text-[#FF453A]" />
-                  <span>{downloading ? 'Gerando JPG...' : 'Baixar JPG 1080×1350'}</span>
+                  <span>{downloading ? 'Gerando JPG...' : 'Baixar Feed 4:5'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={downloadingStory}
+                  onClick={() => void handleDownloadStoryJpg(activeBanner)}
+                  className="min-h-[42px] px-4 py-2 rounded-xl bg-[#1A1E27] hover:bg-[#242938] border border-white/10 disabled:opacity-60 text-zinc-100 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                >
+                  <Download className="w-4 h-4 text-[#38BDF8]" />
+                  <span>{downloadingStory ? 'Gerando Story...' : 'Baixar Story 9:16'}</span>
                 </button>
 
                 {activeBanner.status === 'aprovado' && (
@@ -902,6 +1134,118 @@ export const BannerAgentPanel: React.FC<BannerAgentPanelProps> = ({
                 banner anexado — só escolher Instagram e colar a legenda.
               </p>
             </div>
+
+            {/* Official Instagram Stories Publisher (Meta Graph API + Safety Checklist) */}
+            {storySafety && (
+              <div className="p-4 rounded-xl bg-gradient-to-br from-fuchsia-500/10 via-[#090A0D] to-[#38BDF8]/10 border border-fuchsia-400/25 space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex items-center gap-2 text-xs font-bold text-white">
+                    <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                    <span>Publicar Story direto (API oficial da Meta)</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={igChecking}
+                    onClick={() => void handleTestInstagramConnection()}
+                    className="min-h-[32px] px-3 py-1 rounded-lg bg-[#181B23] hover:bg-[#232836] border border-white/10 text-[11px] font-semibold text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    {igChecking ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#38BDF8]" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5 text-[#38BDF8]" />
+                    )}
+                    <span>Testar conexão</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {storySafety.checks.map((item) => (
+                    <div
+                      key={item.label}
+                      className={`p-2.5 rounded-lg border text-[11px] flex items-start gap-2 ${
+                        item.passed
+                          ? 'bg-emerald-500/5 border-emerald-400/20 text-zinc-200'
+                          : 'bg-amber-500/10 border-amber-400/30 text-amber-100'
+                      }`}
+                    >
+                      {item.passed ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                      ) : (
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
+                      )}
+                      <div className="min-w-0">
+                        <p className="font-semibold leading-snug">{item.label}</p>
+                        <p className="text-[10px] text-zinc-400 leading-snug mt-0.5">{item.detail}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {igStatus.kind !== 'idle' && (
+                  <p
+                    className={`text-xs px-3 py-2 rounded-lg border ${
+                      igStatus.kind === 'ok'
+                        ? 'bg-emerald-500/10 border-emerald-400/30 text-emerald-300'
+                        : 'bg-[#FF453A]/10 border-[#FF453A]/30 text-[#FF8A84]'
+                    }`}
+                  >
+                    {igStatus.message}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {confirmStoryPublish ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={publishingStory}
+                        onClick={() => void handlePublishStoryNow(activeBanner)}
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-gradient-to-r from-fuchsia-600 via-pink-500 to-[#FF453A] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+                      >
+                        {publishingStory ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Send className="w-4 h-4" />
+                        )}
+                        <span>
+                          {publishingStory ? 'Publicando no Story...' : 'Confirmar e publicar agora'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmStoryPublish(false)}
+                        className="min-h-[42px] px-3 py-2 rounded-xl bg-[#181B23] text-xs text-zinc-300 cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!storySafety.ok || publishingStory}
+                      onClick={() => {
+                        setPreviewFormat('story');
+                        setConfirmStoryPublish(true);
+                      }}
+                      className="min-h-[42px] px-4 py-2 rounded-xl bg-gradient-to-r from-fuchsia-600 via-pink-500 to-[#FF453A] hover:brightness-105 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                    >
+                      <Send className="w-4 h-4" />
+                      <span>
+                        {storySafety.ok
+                          ? 'Aprovar e publicar no Story (9:16)'
+                          : 'Limite diário ou ajuste pendente'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                <p className="text-[10px] text-zinc-500 leading-relaxed">
+                  Usa a variável <strong className="text-zinc-300">IG_ACCESS_TOKEN</strong> salva
+                  só no servidor da Vercel (nunca exposta no site). Lembrete: tokens da Meta
+                  precisam ser renovados a cada 60 dias.
+                </p>
+              </div>
+            )}
           </div>
         </div>
       )}
