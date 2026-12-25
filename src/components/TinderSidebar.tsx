@@ -22,6 +22,7 @@ import {
   Profile,
   UserSession,
 } from '../types';
+import { ChristmasWreathBow } from './ChristmasWreathBow';
 import { DailyNotesStrip } from './DailyNotesStrip';
 import { PendingLikesBubbles } from './PendingLikesBubbles';
 
@@ -158,7 +159,10 @@ export const TinderSidebar: React.FC<TinderSidebarProps> = ({
             <p className="font-display text-sm font-bold text-white truncate leading-tight group-hover:underline">
               {session.name.split(' ')[0]}
             </p>
-            <p className="text-[11px] text-white/80 truncate leading-tight">Trisal Brasil</p>
+            <p className="text-[11px] text-white/85 truncate leading-tight inline-flex items-center gap-1">
+              <ChristmasWreathBow size="xs" />
+              <span>Trisal Brasil</span>
+            </p>
           </div>
         </button>
 

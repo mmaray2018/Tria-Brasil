@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Compass,
   Flame,
@@ -9,7 +9,9 @@ import {
   User,
 } from 'lucide-react';
 import { BETA_FREE_MODE } from '../config';
+import { DISGUISE_EVENT_NAME, isDisguiseActive } from '../lib/appDisguise';
 import { AppTab, UserSession } from '../types';
+import { ChristmasWreathBow } from './ChristmasWreathBow';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderProps {
@@ -33,15 +35,32 @@ export const Header: React.FC<HeaderProps> = ({
   unreadMatchesCount,
   incomingLikesCount = 0,
 }) => {
+  const [isDisguised, setIsDisguised] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return isDisguiseActive();
+  });
+
+  useEffect(() => {
+    const sync = () => setIsDisguised(isDisguiseActive());
+    sync();
+    window.addEventListener(DISGUISE_EVENT_NAME, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(DISGUISE_EVENT_NAME, sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+
   if (!session) {
     return (
       <header className="sticky top-0 z-40 h-14 md:h-16 bg-[#090A0D]/90 backdrop-blur-md border-b border-white/[0.08]">
         <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sm:gap-8">
           <a
             href="#top"
-            className="font-display text-lg sm:text-xl font-bold tracking-tight text-white whitespace-nowrap shrink-0"
+            className="font-display text-lg sm:text-xl font-bold tracking-tight text-white whitespace-nowrap shrink-0 inline-flex items-center gap-2"
           >
-            Trisal Brasil
+            {!isDisguised && <ChristmasWreathBow size="sm" />}
+            <span>Trisal Brasil</span>
           </a>
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-zinc-400">
@@ -156,7 +175,11 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={() => onSelectTab('discover')}
             className="font-display text-xl font-extrabold tracking-tight tria-gradient-text whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5"
           >
-            <Flame className="w-5 h-5 text-[#FD297B] fill-[#FD297B]" />
+            {!isDisguised ? (
+              <ChristmasWreathBow size="sm" />
+            ) : (
+              <Flame className="w-5 h-5 text-[#FD297B] fill-[#FD297B]" />
+            )}
             <span>Trisal Brasil</span>
           </button>
 
