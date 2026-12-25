@@ -75,13 +75,12 @@ function buildDisguisedHtml(baseHtml: string, id: DisguiseKey): string {
     /<link\s+rel="apple-touch-icon"[^>]*\/?>/i,
     `<link rel="apple-touch-icon" href="/disguise/${id}/apple-touch-icon.png" />`
   );
-  html = html.replace(
-    /<link\s+rel="icon"[^>]*\/?>/i,
-    `<link rel="icon" type="image/png" href="/disguise/${id}/icon-192.png" />`
-  );
+  html = html.replace(/\s*<link\s+rel="shortcut\s+icon"[^>]*\/?>/gi, '');
+  html = html.replace(/\s*<link\s+rel="icon"[^>]*\/?>/gi, '');
 
-  // Inject robots noindex/nofollow, disguise manifest, and synchronous localStorage boot script
+  // Inject robots noindex/nofollow, disguise icon, disguise manifest, and synchronous localStorage boot script
   const injectedHead = `    <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" type="image/png" href="/disguise/${id}/icon-192.png" />
     <link rel="manifest" href="/manifest-${id}.webmanifest" />
     <script>(function(){try{localStorage.setItem('tria_br_app_disguise_v1','${id}');}catch(e){}document.documentElement.style.backgroundColor='${spec.themeColor}';})();</script>`;
   html = html.replace('</head>', `${injectedHead}\n  </head>`);
@@ -102,7 +101,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: ['favicon.ico', 'favicon-48x48.png', 'favicon-96x96.png', 'icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
           name: 'Trisal Brasil',
