@@ -136,41 +136,101 @@ async function verifyFounderJwt(authHeader: string): Promise<{
   return { ok: true, status: 200 };
 }
 
+function cleanSecret(raw: string | undefined): string {
+  if (!raw) return '';
+  return raw
+    .trim()
+    .replace(/^["'`]+|["'`]+$/g, '')
+    .replace(/\s+/g, '');
+}
+
+function classifyTokenKind(token: string): 'instagram' | 'facebook' | 'unknown' {
+  if (/^IG/i.test(token)) return 'instagram';
+  if (/^EAA/i.test(token)) return 'facebook';
+  return 'unknown';
+}
+
 async function fetchIgProfile(
   igToken: string
-): Promise<{ id: string; username: string; accountType: string }> {
-  const url = `${IG_GRAPH_BASE}/me?fields=id,username,account_type&access_token=${encodeURIComponent(
-    igToken
-  )}`;
-  const res = await fetch(url, { method: 'GET' });
+): Promise<{ id: string; username: string; accountType: string; graphBase: string }> {
+  const tokenKind = classifyTokenKind(igToken);
+
+  // If the user generated a Facebook Login token (EAA...), resolve IG account via graph.facebook.com
+  if (tokenKind === 'facebook') {
+    const fbRes = await fetch(
+      'https://graph.facebook.com/v22.0/me/accounts?fields=id,name,instagram_business_account{id,username}',
+      {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${igToken}` },
+      }
+    );
+    const fbData = (await fbRes.json()) as {
+      data?: Array<{
+        instagram_business_account?: { id?: string; username?: string };
+      }>;
+      error?: { message?: string };
+    };
+    const linkedIg = fbData.data?.find((p) => p.instagram_business_account?.id)
+      ?.instagram_business_account;
+    if (fbRes.ok && linkedIg?.id) {
+      return {
+        id: String(linkedIg.id),
+        username: String(linkedIg.username || ''),
+        accountType: 'PROFISSIONAL',
+        graphBase: 'https://graph.facebook.com/v22.0',
+      };
+    }
+    throw new Error(
+      'Você colou um token do Facebook (EAA...), mas nenhuma conta do Instagram vinculada a uma Página do Facebook foi encontrada. Use o token gerado em "API com login do Instagram" (começa com IG...).'
+    );
+  }
+
+  const url = `${IG_GRAPH_BASE}/me?fields=user_id,id,username,account_type`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${igToken}` },
+  });
   const data = (await res.json()) as {
     id?: string;
+    user_id?: string;
     username?: string;
     account_type?: string;
-    error?: { message?: string };
+    error?: { message?: string; code?: number };
   };
 
-  if (!res.ok || !data.id) {
-    const msg = data.error?.message || 'Não foi possível validar o token no Instagram.';
-    throw new Error(sanitizeErrorText(msg, igToken));
+  if (!res.ok || (!data.user_id && !data.id)) {
+    const rawMsg = data.error?.message || 'Não foi possível validar o token no Instagram.';
+    if (/active access token/i.test(rawMsg) || data.error?.code === 190 || data.error?.code === 2500) {
+      throw new Error(
+        `O token em IG_ACCESS_TOKEN foi recusado pela Meta (inativo, expirado ou copiado incompleto; início detectado: ${
+          tokenKind === 'instagram' ? 'IG...' : 'formato diferente de IG...'
+        }). Gere um novo token em "API com login do Instagram", atualize na Vercel e faça Redeploy.`
+      );
+    }
+    throw new Error(sanitizeErrorText(rawMsg, igToken));
   }
 
   return {
-    id: String(data.id),
+    id: String(data.user_id || data.id),
     username: String(data.username || ''),
     accountType: String(data.account_type || ''),
+    graphBase: IG_GRAPH_BASE,
   };
 }
 
 async function waitForContainerReady(
+  graphBase: string,
   containerId: string,
   igToken: string
 ): Promise<{ ready: boolean; error?: string }> {
   for (let attempt = 0; attempt < 6; attempt += 1) {
-    const checkUrl = `${IG_GRAPH_BASE}/${encodeURIComponent(
+    const checkUrl = `${graphBase}/${encodeURIComponent(
       containerId
-    )}?fields=status_code,status&access_token=${encodeURIComponent(igToken)}`;
-    const checkRes = await fetch(checkUrl, { method: 'GET' });
+    )}?fields=status_code,status`;
+    const checkRes = await fetch(checkUrl, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${igToken}` },
+    });
     if (!checkRes.ok) {
       return { ready: true };
     }
@@ -206,7 +266,7 @@ export default async function handler(req: ServerlessRequest, res: ServerlessRes
     return;
   }
 
-  const igToken = (process.env.IG_ACCESS_TOKEN || '').trim();
+  const igToken = cleanSecret(process.env.IG_ACCESS_TOKEN);
   if (!igToken) {
     res.status(503).json({
       ok: false,
@@ -257,7 +317,8 @@ export default async function handler(req: ServerlessRequest, res: ServerlessRes
       return;
     }
 
-    const igUserId = (process.env.IG_USER_ID || '').trim() || profile.id;
+    const igUserId = cleanSecret(process.env.IG_USER_ID) || profile.id;
+    const graphBase = profile.graphBase;
 
     // Step 1: Create Instagram Story media container
     const createBody = new URLSearchParams({
@@ -266,7 +327,7 @@ export default async function handler(req: ServerlessRequest, res: ServerlessRes
       access_token: igToken,
     });
     const createRes = await fetch(
-      `${IG_GRAPH_BASE}/${encodeURIComponent(igUserId)}/media`,
+      `${graphBase}/${encodeURIComponent(igUserId)}/media`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -287,7 +348,7 @@ export default async function handler(req: ServerlessRequest, res: ServerlessRes
     }
 
     // Step 2: Ensure container is ready before publishing
-    const readiness = await waitForContainerReady(createData.id, igToken);
+    const readiness = await waitForContainerReady(graphBase, createData.id, igToken);
     if (!readiness.ready) {
       res.status(502).json({
         ok: false,
@@ -302,7 +363,7 @@ export default async function handler(req: ServerlessRequest, res: ServerlessRes
       access_token: igToken,
     });
     const publishRes = await fetch(
-      `${IG_GRAPH_BASE}/${encodeURIComponent(igUserId)}/media_publish`,
+      `${graphBase}/${encodeURIComponent(igUserId)}/media_publish`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
