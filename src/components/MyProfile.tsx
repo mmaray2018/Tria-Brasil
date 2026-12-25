@@ -43,6 +43,13 @@ import {
 import { PresenceMode, ProfilePromptItem, ProfileType, UserSession, IdentityLabel } from '../types';
 import { AppDisguiseSettingsCard } from './AppDisguiseSettingsCard';
 import { FaceVerificationModal } from './FaceVerificationModal';
+import {
+  FOUNDER_VIP_LIMIT,
+  formatFounderVipExpiry,
+  getFounderVipPhrase,
+  isFounderVipActive,
+} from '../lib/founderVip';
+import { FounderVipBadge } from './FounderVipBadge';
 import { LegalModal, LegalTab } from './LegalModal';
 import { NotificationSettingsCard } from './NotificationSettingsCard';
 import { PrideBadge } from './PrideBadge';
@@ -64,6 +71,7 @@ interface MyProfileProps {
   onOpenPlans: () => void;
   onOpenReviews?: () => void;
   onOpenAdmin?: () => void;
+  onOpenFounderVip?: () => void;
   onLogout: () => void;
   onResetApp: () => void;
   onDeleteAccount: () => Promise<{ error: string | null }>;
@@ -113,6 +121,7 @@ export const MyProfile: React.FC<MyProfileProps> = ({
   onOpenPlans,
   onOpenReviews,
   onOpenAdmin,
+  onOpenFounderVip,
   onLogout,
   onResetApp,
   onDeleteAccount,
@@ -440,6 +449,7 @@ export const MyProfile: React.FC<MyProfileProps> = ({
             <h1 className="font-display text-2xl font-bold text-white flex items-center gap-2 truncate">
               <span className="truncate">{session.name}</span>
               {session.verifiedSelfie && <VerifiedBadge label="" size="md" />}
+              <FounderVipBadge record={session} size="sm" showNumber />
             </h1>
             <p className="text-xs text-zinc-400 truncate">
               {isFounder ? 'Criador e Fundador · ' : ''}
@@ -553,6 +563,7 @@ export const MyProfile: React.FC<MyProfileProps> = ({
                 </h2>
                 <span className="font-mono-num text-xl text-zinc-200 shrink-0">{ages || session.ages}</span>
                 {session.verifiedSelfie && <VerifiedBadge label="" size="sm" />}
+                <FounderVipBadge record={session} size="sm" />
                 {showPrideBadge && <PrideBadge size="sm" />}
               </div>
               <p className="text-xs text-zinc-200 flex items-center gap-1.5">
@@ -593,6 +604,44 @@ export const MyProfile: React.FC<MyProfileProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left: 6-Photo Tinder Grid + Verification & Account */}
           <div className="lg:col-span-5 space-y-5">
+            {isFounderVipActive(session) && (
+              <div className="p-5 rounded-2xl bg-gradient-to-br from-amber-500/15 via-[#151519] to-yellow-500/10 border border-amber-400/40 space-y-3 shadow-lg">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-10 h-10 rounded-xl bg-amber-400/20 border border-amber-300/40 flex items-center justify-center shrink-0">
+                      <Crown className="w-5 h-5 text-amber-300 fill-amber-300/25" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                        Passaporte VIP Fundador
+                      </p>
+                      <h2 className="font-display text-sm font-extrabold text-white">
+                        {session.founderVipNumber
+                          ? `Vaga #${session.founderVipNumber} de ${FOUNDER_VIP_LIMIT}`
+                          : `Primeiros ${FOUNDER_VIP_LIMIT}`}
+                        {' · '}1 ano grátis
+                      </h2>
+                    </div>
+                  </div>
+                  <span className="font-mono-num text-[11px] font-semibold text-amber-200 shrink-0">
+                    até {formatFounderVipExpiry(session.founderVipExpiresAt)}
+                  </span>
+                </div>
+                <p className="text-xs text-amber-100/95 leading-relaxed bg-black/25 border border-amber-400/20 rounded-xl p-3">
+                  “{(session.founderVipPhrase && session.founderVipPhrase.trim()) || getFounderVipPhrase(session.founderVipNumber)}”
+                </p>
+                {onOpenFounderVip && (
+                  <button
+                    type="button"
+                    onClick={onOpenFounderVip}
+                    className="w-full min-h-[38px] px-3 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-xs font-bold text-amber-200 transition-colors cursor-pointer"
+                  >
+                    Ver minha homenagem VIP
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* Subtle Profile Completeness & Weekly Highlight */}
             <div className="p-5 rounded-2xl bg-[#12141A] border border-white/[0.08] space-y-3">
               <div className="flex items-center justify-between gap-2">

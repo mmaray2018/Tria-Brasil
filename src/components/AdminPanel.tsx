@@ -14,6 +14,7 @@ import {
   Link2,
   Loader2,
   Lock,
+  Mail,
   MapPin,
   Megaphone,
   MessageSquare,
@@ -42,9 +43,18 @@ import {
   founderUnblockAccount,
   founderUpdateOrderStatus,
   founderUpdateProfile,
+  grantFounderVipSingleInSupabase,
+  grantFounderVipToEarlyUsersInSupabase,
   insertAgentAuditLog,
   upsertFounderBanner,
 } from '../lib/supabase';
+import {
+  buildFounderVipShareMessage,
+  FOUNDER_VIP_LIMIT,
+  formatFounderVipExpiry,
+  getFounderVipPhrase,
+  isFounderVipActive,
+} from '../lib/founderVip';
 import { isPrejudiceReportReason } from '../lib/inclusion';
 import { deletePrivateSelfie, getFounderSelfieSignedUrl } from '../lib/storage';
 import { describeMatchScore } from '../lib/faceVerify';
@@ -74,6 +84,7 @@ const CampaignKit = React.lazy(() =>
 const TrendRadarPanel = React.lazy(() =>
   import('./TrendRadarPanel').then((m) => ({ default: m.TrendRadarPanel }))
 );
+import { FounderVipBadge } from './FounderVipBadge';
 import { VerifiedBadge } from './VerifiedBadge';
 
 type AdminSection =
@@ -651,6 +662,68 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     await loadDashboard();
   };
 
+  const founderVipStats = useMemo(() => {
+    const profiles = data?.profiles ?? [];
+    const activeVips = profiles.filter((p) => isFounderVipActive(p));
+    const eligibleNotVip = profiles.filter(
+      (p) =>
+        p.role !== 'founder' &&
+        (p.email ?? '').toLowerCase() !== FOUNDER_EMAIL.toLowerCase() &&
+        !isFounderVipActive(p)
+    );
+    return {
+      used: activeVips.length,
+      remaining: Math.max(0, FOUNDER_VIP_LIMIT - activeVips.length),
+      eligibleCount: eligibleNotVip.length,
+    };
+  }, [data]);
+
+  const handleGrantFounderVipBatch = async () => {
+    setBusyKey('vip_batch');
+    setErrorMsg(null);
+    const { granted, error } = await grantFounderVipToEarlyUsersInSupabase();
+    setBusyKey(null);
+    if (error) {
+      setErrorMsg(error);
+      return;
+    }
+    showNotice(
+      granted > 0
+        ? `${granted} ${granted === 1 ? 'pessoa coroada' : 'pessoas coroadas'} com Passaporte VIP Fundador (1 ano)!`
+        : 'Todos os cadastrados elegíveis já possuem VIP Fundador (ou limite de 100 atingido).'
+    );
+    await loadDashboard();
+    onRefreshPublicData?.();
+  };
+
+  const handleGrantFounderVipSingle = async (profile: AdminProfileRow) => {
+    setBusyKey(`vip_${profile.id}`);
+    setErrorMsg(null);
+    const res = await grantFounderVipSingleInSupabase(profile.id);
+    setBusyKey(null);
+    if (res.error) {
+      setErrorMsg(res.error);
+      return;
+    }
+    showNotice(
+      res.alreadyVip
+        ? `${profile.name} já possui o Passaporte VIP Fundador #${res.vipNumber ?? ''}.`
+        : `${profile.name} coroado(a) com VIP Fundador #${res.vipNumber ?? ''} (1 ano grátis)!`
+    );
+    await loadDashboard();
+    onRefreshPublicData?.();
+  };
+
+  const handleCopyVipMessage = async (profile: AdminProfileRow) => {
+    const msg = buildFounderVipShareMessage({
+      name: profile.name,
+      vipNumber: profile.founderVipNumber,
+      phrase: profile.founderVipPhrase || getFounderVipPhrase(profile.founderVipNumber),
+      expiresAt: profile.founderVipExpiresAt,
+    });
+    await handleCopyShareText(`vip_msg_${profile.id}`, msg, `Mensagem VIP de ${profile.name}`);
+  };
+
   if (!isFounder) {
     return (
       <section className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
@@ -1113,6 +1186,58 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           {/* USERS / SIGNUPS */}
           {section === 'users' && (
             <div className="space-y-6">
+              {/* Passaporte VIP Fundador (Primeiros 100) */}
+              <div className="rounded-2xl bg-gradient-to-br from-amber-500/15 via-[#12141A] to-yellow-500/10 border border-amber-400/35 p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <h2 className="font-display text-base font-extrabold text-amber-200 flex items-center gap-2">
+                      <Crown className="w-5 h-5 text-amber-300 fill-amber-300/25" />
+                      <span>Passaporte VIP Fundador · {founderVipStats.used}/{FOUNDER_VIP_LIMIT} vagas</span>
+                    </h2>
+                    <p className="text-xs text-zinc-300 leading-relaxed max-w-2xl">
+                      Coroa automaticamente todos os usuários cadastrados (exceto você, fundador) com
+                      <strong className="text-amber-200"> 1 ano grátis</strong>, selo dourado no app,
+                      modal especial na próxima entrada e <strong className="text-amber-200">uma frase única</strong> para cada pessoa.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyKey === 'vip_batch' || founderVipStats.remaining === 0}
+                    onClick={() => void handleGrantFounderVipBatch()}
+                    className="min-h-[42px] px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 disabled:opacity-50 text-[#0B0C10] font-display text-xs font-extrabold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer hover:brightness-105 transition"
+                  >
+                    {busyKey === 'vip_batch' ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Crown className="w-4 h-4" />
+                    )}
+                    <span>
+                      {founderVipStats.remaining === 0
+                        ? '100 vagas preenchidas'
+                        : founderVipStats.eligibleCount > 0
+                          ? `Coroar todos (${founderVipStats.eligibleCount} disponíveis)`
+                          : 'Coroar novos cadastrados (até 100)'}
+                    </span>
+                  </button>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="h-2 rounded-full bg-black/40 border border-white/[0.06] overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-amber-500 to-yellow-300 rounded-full transition-all"
+                      style={{
+                        width: `${Math.min(100, Math.round((founderVipStats.used / FOUNDER_VIP_LIMIT) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-zinc-400">
+                    Para envios fora do app (WhatsApp, Instagram ou e-mail), clique em{' '}
+                    <strong className="text-zinc-200">Copiar msg VIP</strong> em cada pessoa — ainda
+                    não há disparo automático de SMS/e-mail pago conectado.
+                  </p>
+                </div>
+              </div>
+
               {/* Profiles grouped by State (UF) */}
               <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] p-5 space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1262,6 +1387,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <div className="flex flex-wrap items-center gap-2 text-sm">
                               <span className="font-display font-bold text-white">{p.name}</span>
                               {p.verifiedSelfie && <VerifiedBadge label="" size="sm" />}
+                              <FounderVipBadge record={p} size="sm" showNumber />
                               <span className="text-zinc-500">·</span>
                               <span className="font-semibold text-emerald-400 text-xs">
                                 {p.state} · {p.city} (DDD {p.ddd})
@@ -1329,10 +1455,75 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               {' · Cadastro: '}
                               {formatDateTime(p.createdAt)}
                             </p>
+                            {isFounderVipActive(p) && (
+                              <p className="text-[11px] text-amber-200/95 bg-amber-500/10 border border-amber-400/25 rounded-lg px-2.5 py-1.5 leading-snug max-w-xl">
+                                <span className="font-bold text-amber-300">
+                                  VIP #{p.founderVipNumber ?? '—'} (até{' '}
+                                  {formatFounderVipExpiry(p.founderVipExpiresAt)}):
+                                </span>{' '}
+                                “{p.founderVipPhrase || getFounderVipPhrase(p.founderVipNumber)}”
+                                {p.founderVipSeenAt ? ' · Já viu a coroação no app' : ' · Verá na próxima entrada'}
+                              </p>
+                            )}
                           </div>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {p.role !== 'founder' &&
+                            (p.email ?? '').toLowerCase() !== FOUNDER_EMAIL.toLowerCase() &&
+                            (isFounderVipActive(p) ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCopyVipMessage(p)}
+                                  className="min-h-[38px] px-3 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-xs font-semibold text-amber-200 inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  {copiedLinkKey === `vip_msg_${p.id}` ? (
+                                    <Check className="w-3.5 h-3.5 text-emerald-300" />
+                                  ) : (
+                                    <Copy className="w-3.5 h-3.5" />
+                                  )}
+                                  <span>
+                                    {copiedLinkKey === `vip_msg_${p.id}` ? 'Copiada!' : 'Copiar msg VIP'}
+                                  </span>
+                                </button>
+                                {p.email && (
+                                  <a
+                                    href={`mailto:${encodeURIComponent(p.email)}?subject=${encodeURIComponent(
+                                      `Seu Passaporte VIP Fundador #${p.founderVipNumber ?? ''} no Trisal Brasil`
+                                    )}&body=${encodeURIComponent(
+                                      buildFounderVipShareMessage({
+                                        name: p.name,
+                                        vipNumber: p.founderVipNumber,
+                                        phrase:
+                                          p.founderVipPhrase ||
+                                          getFounderVipPhrase(p.founderVipNumber),
+                                        expiresAt: p.founderVipExpiresAt,
+                                      }).replace(/\*/g, '')
+                                    )}`}
+                                    className="min-h-[38px] px-3 py-1 rounded-lg bg-[#181B23] hover:bg-amber-500/20 border border-white/10 text-xs font-medium text-amber-100 inline-flex items-center gap-1.5 cursor-pointer"
+                                    title={`Abrir e-mail para ${p.email}`}
+                                  >
+                                    <Mail className="w-3.5 h-3.5" />
+                                    <span>E-mail</span>
+                                  </a>
+                                )}
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={
+                                  busyKey === `vip_${p.id}` || founderVipStats.remaining === 0
+                                }
+                                onClick={() => void handleGrantFounderVipSingle(p)}
+                                className="min-h-[38px] px-3 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-50 border border-amber-400/35 text-xs font-semibold text-amber-200 inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Crown className="w-3.5 h-3.5" />
+                                <span>
+                                  {busyKey === `vip_${p.id}` ? 'Coroando...' : 'Coroar VIP'}
+                                </span>
+                              </button>
+                            ))}
                           <select
                             aria-label={`Plano de ${p.name}`}
                             value={p.planTier}

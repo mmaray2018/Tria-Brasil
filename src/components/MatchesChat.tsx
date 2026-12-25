@@ -43,6 +43,7 @@ import {
 } from '../lib/inclusion';
 import { DailyNotesStrip } from './DailyNotesStrip';
 import { PendingLikesBubbles } from './PendingLikesBubbles';
+import { FounderVipBadge } from './FounderVipBadge';
 import { PrideBadge } from './PrideBadge';
 import { VerifiedBadge } from './VerifiedBadge';
 
@@ -365,6 +366,7 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
               </h3>
               <span className="font-mono-num text-lg text-zinc-300">{activeProfile.ages}</span>
               {activeProfile.verifiedSelfie && <VerifiedBadge label="" size="sm" />}
+              <FounderVipBadge record={activeProfile} size="sm" showNumber />
               {activeProfile.showPrideBadge && <PrideBadge size="sm" />}
             </div>
             <p className="text-xs text-zinc-400 flex items-center gap-1.5">
@@ -383,6 +385,18 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
               </span>
             </p>
           </div>
+
+          {activeProfile.isFounderVip && activeProfile.founderVipPhrase && (
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/30 space-y-0.5">
+              <p className="text-[10px] font-bold text-amber-300">
+                Passaporte VIP Fundador
+                {activeProfile.founderVipNumber ? ` · #${activeProfile.founderVipNumber} de 100` : ''}
+              </p>
+              <p className="text-xs text-amber-100/95 leading-snug">
+                “{activeProfile.founderVipPhrase}”
+              </p>
+            </div>
+          )}
 
           {activeNoteVisible && activeProfile.dailyNote && (
             <div className="p-3 rounded-xl bg-[#161A26] border border-[#FF5864]/25 space-y-0.5">

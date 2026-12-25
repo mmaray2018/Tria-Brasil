@@ -134,6 +134,10 @@ export interface Profile {
   identityLabel?: IdentityLabel | '';
   pronouns?: string;
   showPrideBadge?: boolean;
+  isFounderVip?: boolean;
+  founderVipNumber?: number | null;
+  founderVipExpiresAt?: string | null;
+  founderVipPhrase?: string | null;
 }
 
 export type SelfieStatus = 'none' | 'pending' | 'approved' | 'rejected';
@@ -186,6 +190,11 @@ export interface UserSession {
   identityLabel?: IdentityLabel | '';
   pronouns?: string;
   showPrideBadge?: boolean;
+  isFounderVip?: boolean;
+  founderVipNumber?: number | null;
+  founderVipExpiresAt?: string | null;
+  founderVipPhrase?: string | null;
+  founderVipSeenAt?: string | null;
   createdAt: string;
 }
 
@@ -260,6 +269,11 @@ export interface AdminProfileRow {
   faceMatchScore?: number | null;
   faceLivenessOk?: boolean;
   selfieSubmittedAt?: string | null;
+  isFounderVip?: boolean;
+  founderVipNumber?: number | null;
+  founderVipExpiresAt?: string | null;
+  founderVipPhrase?: string | null;
+  founderVipSeenAt?: string | null;
   createdAt: string;
 }
 

@@ -33,6 +33,7 @@ import {
   ProfileType,
   SafetyReview,
 } from '../types';
+import { FounderVipBadge } from './FounderVipBadge';
 import { PrideBadge } from './PrideBadge';
 import { VerifiedBadge } from './VerifiedBadge';
 
@@ -838,6 +839,7 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                       {currentProfile.verifiedSelfie && (
                         <VerifiedBadge label="" size="md" className="shrink-0" />
                       )}
+                      <FounderVipBadge record={currentProfile} size="sm" className="shrink-0" />
                       {currentProfile.showPrideBadge && (
                         <PrideBadge size="md" className="shrink-0" />
                       )}
@@ -951,6 +953,7 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                         {currentProfile.ages}
                       </span>
                       {currentProfile.verifiedSelfie && <VerifiedBadge label="Selo Azul" size="sm" />}
+                      <FounderVipBadge record={currentProfile} size="md" showNumber />
                       {currentProfile.showPrideBadge && <PrideBadge size="sm" showLabel />}
                     </div>
                     <p className="text-xs text-zinc-400 mt-1 flex items-center gap-1.5">
@@ -969,6 +972,20 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                       </span>
                     </p>
                   </div>
+
+                  {currentProfile.isFounderVip && currentProfile.founderVipPhrase && (
+                    <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-400/30 space-y-1">
+                      <p className="text-[11px] font-bold text-amber-300">
+                        Passaporte VIP Fundador
+                        {currentProfile.founderVipNumber
+                          ? ` · #${currentProfile.founderVipNumber} de 100`
+                          : ''}
+                      </p>
+                      <p className="text-xs text-amber-100/95 leading-snug">
+                        “{currentProfile.founderVipPhrase}”
+                      </p>
+                    </div>
+                  )}
 
                   {currentProfile.bio && (
                     <div className="space-y-1.5 pt-3 border-t border-white/[0.07]">

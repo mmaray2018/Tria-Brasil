@@ -210,6 +210,14 @@ export async function fetchMyProfileByAuthUserId(
       identityLabel: sanitizeIdentityLabel(data.identity_label),
       pronouns: sanitizePronouns(data.pronouns),
       showPrideBadge: Boolean(data.show_pride_badge),
+      isFounderVip: Boolean(data.is_founder_vip),
+      founderVipNumber:
+        data.founder_vip_number !== null && data.founder_vip_number !== undefined
+          ? Number(data.founder_vip_number)
+          : null,
+      founderVipExpiresAt: data.founder_vip_expires_at ? String(data.founder_vip_expires_at) : null,
+      founderVipPhrase: data.founder_vip_phrase ? String(data.founder_vip_phrase) : null,
+      founderVipSeenAt: data.founder_vip_seen_at ? String(data.founder_vip_seen_at) : null,
       createdAt: String(data.created_at ?? new Date().toISOString()),
     };
   } catch {
@@ -323,7 +331,7 @@ export async function fetchProfilesFromSupabase(): Promise<Profile[] | null> {
       supabase
         .from('profiles')
         .select(
-          `${baseSelect}, photos, presence_mode, daily_note, daily_note_at, photo_captions, profile_prompts, identity_label, pronouns, show_pride_badge`
+          `${baseSelect}, photos, presence_mode, daily_note, daily_note_at, photo_captions, profile_prompts, identity_label, pronouns, show_pride_badge, is_founder_vip, founder_vip_number, founder_vip_expires_at, founder_vip_phrase`
         )
         .order('created_at', { ascending: false })
         .limit(50),
@@ -332,6 +340,18 @@ export async function fetchProfilesFromSupabase(): Promise<Profile[] | null> {
 
     let data = profilesRes.data as Array<Record<string, unknown>> | null;
     let error = profilesRes.error;
+    if (error) {
+      // Fallback if Aba 23 (VIP Fundador) isn't executed yet
+      const withAba22Res = await supabase
+        .from('profiles')
+        .select(
+          `${baseSelect}, photos, presence_mode, daily_note, daily_note_at, photo_captions, profile_prompts, identity_label, pronouns, show_pride_badge`
+        )
+        .order('created_at', { ascending: false })
+        .limit(50);
+      data = withAba22Res.data as Array<Record<string, unknown>> | null;
+      error = withAba22Res.error;
+    }
     if (error) {
       // Fallback if Aba 22 (`identity_label`/`pronouns`/`show_pride_badge`) isn't executed yet
       const withAba21Res = await supabase
@@ -453,6 +473,13 @@ export async function fetchProfilesFromSupabase(): Promise<Profile[] | null> {
         identityLabel: sanitizeIdentityLabel(row.identity_label),
         pronouns: sanitizePronouns(row.pronouns),
         showPrideBadge: Boolean(row.show_pride_badge),
+        isFounderVip: Boolean(row.is_founder_vip),
+        founderVipNumber:
+          row.founder_vip_number !== null && row.founder_vip_number !== undefined
+            ? Number(row.founder_vip_number)
+            : null,
+        founderVipExpiresAt: row.founder_vip_expires_at ? String(row.founder_vip_expires_at) : null,
+        founderVipPhrase: row.founder_vip_phrase ? String(row.founder_vip_phrase) : null,
       };
     });
   } catch {
@@ -1087,6 +1114,14 @@ export async function fetchFounderDashboardData(): Promise<{
             : null,
         faceLivenessOk: Boolean(row.face_liveness_ok),
         selfieSubmittedAt: row.selfie_submitted_at ? String(row.selfie_submitted_at) : null,
+        isFounderVip: Boolean(row.is_founder_vip),
+        founderVipNumber:
+          row.founder_vip_number !== null && row.founder_vip_number !== undefined
+            ? Number(row.founder_vip_number)
+            : null,
+        founderVipExpiresAt: row.founder_vip_expires_at ? String(row.founder_vip_expires_at) : null,
+        founderVipPhrase: row.founder_vip_phrase ? String(row.founder_vip_phrase) : null,
+        founderVipSeenAt: row.founder_vip_seen_at ? String(row.founder_vip_seen_at) : null,
         createdAt: String(row.created_at),
       };
     });
@@ -1678,5 +1713,89 @@ export async function saveIdentitySettingsInSupabase(
   }
 }
 
+export async function markFounderVipSeenInSupabase(profileId: string): Promise<void> {
+  if (!supabase || !profileId) return;
+  try {
+    await supabase.rpc('mark_founder_vip_seen', { p_profile_id: profileId });
+  } catch {
+    // Graceful non-blocking fallback if Aba 23 SQL hasn't been executed yet
+  }
+}
 
+export async function grantFounderVipToEarlyUsersInSupabase(): Promise<{
+  granted: number;
+  error: string | null;
+}> {
+  if (!supabase) return { granted: 0, error: 'Conexão com o banco não configurada.' };
+  const { data: userRes } = await supabase.auth.getUser();
+  if (!isFounderEmail(userRes.user?.email)) {
+    return { granted: 0, error: 'Acesso exclusivo do Criador e Fundador.' };
+  }
+  const { data, error } = await supabase.rpc('grant_founder_vip_to_early_users');
+  if (error) {
+    return {
+      granted: 0,
+      error: error.message.includes('Could not find the function')
+        ? 'Execute primeiro o arquivo /supabase/23_vip_fundador_100.sql no SQL Editor do Supabase.'
+        : error.message,
+    };
+  }
+  return { granted: Number(data ?? 0), error: null };
+}
 
+export async function grantFounderVipSingleInSupabase(
+  profileId: string,
+  phrase?: string
+): Promise<{
+  vipNumber: number | null;
+  expiresAt: string | null;
+  phrase: string | null;
+  alreadyVip: boolean;
+  error: string | null;
+}> {
+  if (!supabase) {
+    return {
+      vipNumber: null,
+      expiresAt: null,
+      phrase: null,
+      alreadyVip: false,
+      error: 'Conexão não configurada.',
+    };
+  }
+  const { data: userRes } = await supabase.auth.getUser();
+  if (!isFounderEmail(userRes.user?.email)) {
+    return {
+      vipNumber: null,
+      expiresAt: null,
+      phrase: null,
+      alreadyVip: false,
+      error: 'Acesso exclusivo do Criador e Fundador.',
+    };
+  }
+  const { data, error } = await supabase.rpc('grant_founder_vip_single', {
+    p_profile_id: profileId,
+    p_phrase: phrase ?? null,
+  });
+  if (error) {
+    return {
+      vipNumber: null,
+      expiresAt: null,
+      phrase: null,
+      alreadyVip: false,
+      error: error.message.includes('Could not find the function')
+        ? 'Execute primeiro o arquivo /supabase/23_vip_fundador_100.sql no SQL Editor do Supabase.'
+        : error.message,
+    };
+  }
+  const payload = (data ?? {}) as Record<string, unknown>;
+  return {
+    vipNumber:
+      payload.vip_number !== undefined && payload.vip_number !== null
+        ? Number(payload.vip_number)
+        : null,
+    expiresAt: payload.expires_at ? String(payload.expires_at) : null,
+    phrase: payload.phrase ? String(payload.phrase) : null,
+    alreadyVip: Boolean(payload.already_vip),
+    error: null,
+  };
+}

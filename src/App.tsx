@@ -21,6 +21,9 @@ const FaceVerificationModal = lazy(() =>
 const FilterModal = lazy(() =>
   import('./components/FilterModal').then((m) => ({ default: m.FilterModal }))
 );
+const FounderVipModal = lazy(() =>
+  import('./components/FounderVipModal').then((m) => ({ default: m.FounderVipModal }))
+);
 const LikesYouView = lazy(() =>
   import('./components/LikesYouView').then((m) => ({ default: m.LikesYouView }))
 );
@@ -73,6 +76,11 @@ import {
   showSystemNotification,
 } from './lib/notifications';
 import {
+  hasSeenFounderVipModalLocally,
+  isFounderVipActive,
+  markFounderVipModalSeenLocally,
+} from './lib/founderVip';
+import {
   checkMatchExistsInSupabase,
   createBoostOrderInSupabase,
   createMatchInSupabase,
@@ -90,6 +98,7 @@ import {
   insertAgentAuditLog,
   isFounderEmail,
   isSupabaseConfigured,
+  markFounderVipSeenInSupabase,
   markMatchMessagesReadInSupabase,
   recordBlockInSupabase,
   recordSwipeInSupabase,
@@ -207,10 +216,30 @@ export default function App() {
   const [isFounder, setIsFounder] = useState(false);
   const [authEmail, setAuthEmail] = useState<string | null>(null);
   const [graceFaceModalOpen, setGraceFaceModalOpen] = useState(false);
+  const [founderVipModalOpen, setFounderVipModalOpen] = useState(false);
   const [showAboutPage, setShowAboutPage] = useState<boolean>(
     () => typeof window !== 'undefined' && /^\/sobre\/?$/i.test(window.location.pathname)
   );
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!session || isFounder || session.role === 'founder') return;
+    if (!isFounderVipActive(session)) return;
+    if (session.founderVipSeenAt) return;
+    if (hasSeenFounderVipModalLocally(session.id)) return;
+    setFounderVipModalOpen(true);
+  }, [session, isFounder]);
+
+  const handleCloseFounderVipModal = useCallback(() => {
+    setFounderVipModalOpen(false);
+    if (!session) return;
+    const seenAt = new Date().toISOString();
+    markFounderVipModalSeenLocally(session.id);
+    setSession((prev) => (prev ? { ...prev, founderVipSeenAt: seenAt } : prev));
+    if (isSupabaseConfigured) {
+      void markFounderVipSeenInSupabase(session.id);
+    }
+  }, [session]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -1715,6 +1744,7 @@ export default function App() {
                 onOpenPlans={() => setActiveTab('plans')}
                 onOpenReviews={() => setActiveTab('reviews')}
                 onOpenAdmin={() => setActiveTab('admin')}
+                onOpenFounderVip={() => setFounderVipModalOpen(true)}
                 onLogout={handleLogout}
                 onResetApp={handleResetApp}
                 onDeleteAccount={handleDeleteAccount}
@@ -1835,6 +1865,18 @@ export default function App() {
               }
               window.setTimeout(() => setExampleNotice(null), 5000);
             }}
+          />
+        </Suspense>
+      )}
+      {session && founderVipModalOpen && isFounderVipActive(session) && (
+        <Suspense fallback={null}>
+          <FounderVipModal
+            isOpen={founderVipModalOpen}
+            name={session.name}
+            vipNumber={session.founderVipNumber}
+            expiresAt={session.founderVipExpiresAt}
+            phrase={session.founderVipPhrase}
+            onClose={handleCloseFounderVipModal}
           />
         </Suspense>
       )}
