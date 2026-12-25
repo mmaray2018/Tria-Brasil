@@ -299,79 +299,143 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
   };
 
   const renderQuickFilters = () => (
-    <div className="w-full max-w-[460px] mx-auto mb-3.5 space-y-2">
-      <div className="flex items-center justify-between gap-2 overflow-x-auto pb-0.5">
-        <div className="flex items-center gap-1.5 shrink-0">
+    <div className="w-full max-w-[440px] mx-auto mb-2 lg:mb-3 shrink-0">
+      {/* Mobile / tablet: single clean scrollable row (no duplicate Filtros button, no scrollbar) */}
+      <div
+        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 lg:hidden"
+        aria-label="Filtrar descoberta"
+      >
+        <button
+          type="button"
+          onClick={() => onChangeStateFilter('ALL')}
+          className={`min-h-[32px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 cursor-pointer ${
+            filters.state === 'ALL'
+              ? 'bg-white/15 border-white/25 text-white'
+              : 'bg-[#12141A] border-white/[0.08] text-zinc-400 hover:text-white'
+          }`}
+        >
+          <MapPin className="w-3 h-3 shrink-0 text-[#FF5864]" />
+          <span>Todo o Brasil</span>
+        </button>
+        {filters.state !== 'ALL' && (
           <button
             type="button"
             onClick={() => onChangeStateFilter('ALL')}
-            className={`min-h-[34px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap inline-flex items-center gap-1 cursor-pointer ${
-              filters.state === 'ALL'
-                ? 'bg-white/15 border-white/25 text-white'
-                : 'bg-[#12141A] border-white/[0.08] text-zinc-400 hover:text-white'
-            }`}
+            title="Limpar filtro de estado e voltar para todo o Brasil"
+            className="min-h-[32px] px-3 py-1 rounded-full text-xs font-semibold border border-[#FF5864]/50 bg-[#FF5864]/15 text-white whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <MapPin className="w-3 h-3 shrink-0 text-[#FF5864]" />
-            <span>Todo o Brasil</span>
+            {STATE_NAMES[filters.state] ?? filters.state} ×
           </button>
-          {filters.state !== 'ALL' && (
+        )}
+        {onChangeProfileTypes && (
+          <>
+            <span aria-hidden="true" className="w-px h-4 bg-white/12 shrink-0 mx-0.5" />
+            <button
+              type="button"
+              onClick={() => onChangeProfileTypes([])}
+              className={`min-h-[32px] px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                filters.profileTypes.length === 0
+                  ? 'bg-white/15 border-white/25 text-white'
+                  : 'bg-[#12141A] border-white/[0.08] text-zinc-400 hover:text-white'
+              }`}
+            >
+              Todos
+            </button>
+            {QUICK_DISCOVERY_TYPES.map((item) => {
+              const active = filters.profileTypes.includes(item.value);
+              return (
+                <button
+                  key={item.value}
+                  type="button"
+                  onClick={() => toggleQuickProfileType(item.value)}
+                  className={`min-h-[32px] px-3 py-1 rounded-full text-[11px] font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'bg-[#FF5864]/20 border-[#FF5864] text-white'
+                      : 'bg-[#12141A] border-white/[0.08] text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </>
+        )}
+      </div>
+
+      {/* Desktop (lg+): 2 neat rows since top Header is hidden */}
+      <div className="hidden lg:block space-y-2">
+        <div className="flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => onChangeStateFilter('ALL')}
-              title="Limpar filtro de estado e voltar para todo o Brasil"
-              className="min-h-[34px] px-3 py-1 rounded-full text-xs font-semibold border border-[#FF5864]/50 bg-[#FF5864]/15 text-white whitespace-nowrap cursor-pointer"
+              className={`min-h-[34px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap inline-flex items-center gap-1 cursor-pointer ${
+                filters.state === 'ALL'
+                  ? 'bg-white/15 border-white/25 text-white'
+                  : 'bg-[#12141A] border-white/[0.08] text-zinc-400 hover:text-white'
+              }`}
             >
-              {STATE_NAMES[filters.state] ?? filters.state} ×
+              <MapPin className="w-3 h-3 shrink-0 text-[#FF5864]" />
+              <span>Todo o Brasil</span>
             </button>
-          )}
-        </div>
+            {filters.state !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => onChangeStateFilter('ALL')}
+                title="Limpar filtro de estado e voltar para todo o Brasil"
+                className="min-h-[34px] px-3 py-1 rounded-full text-xs font-semibold border border-[#FF5864]/50 bg-[#FF5864]/15 text-white whitespace-nowrap cursor-pointer"
+              >
+                {STATE_NAMES[filters.state] ?? filters.state} ×
+              </button>
+            )}
+          </div>
 
-        <button
-          type="button"
-          onClick={onOpenFilters}
-          className="min-h-[34px] px-3 py-1 rounded-full bg-[#12141A] hover:bg-[#1B1F2A] border border-white/[0.08] text-xs font-medium text-zinc-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <SlidersHorizontal className="w-3.5 h-3.5 text-[#FF5864]" />
-          <span>Filtros</span>
-        </button>
-      </div>
-
-      {/* Optional inclusive profile/couple type strip — empty means everyone is shown */}
-      {onChangeProfileTypes && (
-        <div
-          className="flex items-center gap-1.5 overflow-x-auto pb-0.5"
-          aria-label="Filtrar por tipo de perfil ou casal"
-        >
           <button
             type="button"
-            onClick={() => onChangeProfileTypes([])}
-            className={`min-h-[32px] px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              filters.profileTypes.length === 0
-                ? 'bg-white/15 border-white/25 text-white'
-                : 'bg-[#12141A] border-white/[0.08] text-zinc-400 hover:text-white'
-            }`}
+            onClick={onOpenFilters}
+            className="min-h-[34px] px-3 py-1 rounded-full bg-[#12141A] hover:bg-[#1B1F2A] border border-white/[0.08] text-xs font-medium text-zinc-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Todos
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[#FF5864]" />
+            <span>Filtros</span>
           </button>
-          {QUICK_DISCOVERY_TYPES.map((item) => {
-            const active = filters.profileTypes.includes(item.value);
-            return (
-              <button
-                key={item.value}
-                type="button"
-                onClick={() => toggleQuickProfileType(item.value)}
-                className={`min-h-[32px] px-3 py-1 rounded-full text-[11px] font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  active
-                    ? 'bg-[#FF5864]/20 border-[#FF5864] text-white'
-                    : 'bg-[#12141A] border-white/[0.08] text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
         </div>
-      )}
+
+        {onChangeProfileTypes && (
+          <div
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+            aria-label="Filtrar por tipo de perfil ou casal"
+          >
+            <button
+              type="button"
+              onClick={() => onChangeProfileTypes([])}
+              className={`min-h-[32px] px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                filters.profileTypes.length === 0
+                  ? 'bg-white/15 border-white/25 text-white'
+                  : 'bg-[#12141A] border-white/[0.08] text-zinc-400 hover:text-white'
+              }`}
+            >
+              Todos
+            </button>
+            {QUICK_DISCOVERY_TYPES.map((item) => {
+              const active = filters.profileTypes.includes(item.value);
+              return (
+                <button
+                  key={item.value}
+                  type="button"
+                  onClick={() => toggleQuickProfileType(item.value)}
+                  className={`min-h-[32px] px-3 py-1 rounded-full text-[11px] font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'bg-[#FF5864]/20 border-[#FF5864] text-white'
+                      : 'bg-[#12141A] border-white/[0.08] text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 
@@ -497,10 +561,10 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
 
   // Real-time card drag math (next cards smoothly rise up as active card moves!)
   const dragMagnitude = Math.min(1, Math.hypot(dragOffset.x, dragOffset.y) / 140);
-  const nextScale = 0.96 + dragMagnitude * 0.04;
-  const nextTranslateY = 10 - dragMagnitude * 10;
-  const thirdScale = 0.92 + dragMagnitude * 0.04;
-  const thirdTranslateY = 20 - dragMagnitude * 10;
+  const nextScale = 0.965 + dragMagnitude * 0.035;
+  const nextTranslateY = 6 - dragMagnitude * 6;
+  const thirdScale = 0.93 + dragMagnitude * 0.035;
+  const thirdTranslateY = 12 - dragMagnitude * 6;
 
   const computedTransform = (() => {
     if (exitDirection === 'right') {
@@ -555,13 +619,13 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
       .join('');
 
     return (
-      <div className="w-full h-full bg-gradient-to-br from-[#211526] via-[#12141B] to-[#0B0C10] flex flex-col items-center justify-center p-8 text-center select-none">
-        <div className="w-24 h-24 rounded-full border border-white/15 bg-[#1D202C] flex items-center justify-center mb-5">
-          <span className="font-display text-2xl font-bold text-zinc-200 tracking-wider">
+      <div className="w-full h-full bg-gradient-to-br from-[#211526] via-[#12141B] to-[#0B0C10] flex flex-col items-center justify-center px-6 pt-6 pb-32 sm:pb-36 text-center select-none">
+        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full border border-white/15 bg-[#1D202C] flex items-center justify-center mb-4">
+          <span className="font-display text-xl sm:text-2xl font-bold text-zinc-200 tracking-wider">
             {initials || 'TR'}
           </span>
         </div>
-        <div className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-200 mb-2">
+        <div className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-200 mb-1.5">
           <EyeOff className="w-4 h-4 text-[#FF5864]" />
           <span>Modo Discreto Ativo</span>
         </div>
@@ -573,11 +637,11 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
   };
 
   return (
-    <section className="min-h-[calc(100vh-3.25rem)] lg:min-h-screen flex flex-col items-center justify-center px-3 sm:px-6 pt-3 pb-20 lg:py-6">
+    <section className="h-[calc(100dvh-52px-56px)] md:h-[calc(100dvh-64px)] lg:h-screen min-h-[500px] flex flex-col items-center px-3 sm:px-6 pt-2 pb-2.5 md:py-4 lg:py-5">
       {renderQuickFilters()}
 
       {!showingExample && profiles.length <= 3 && !notifyRegionalNew && (
-        <div className="w-full max-w-[460px] mb-3 px-3.5 py-2.5 rounded-2xl bg-[#12141A] border border-[#38BDF8]/25 flex items-center justify-between gap-3 text-[11px]">
+        <div className="w-full max-w-[440px] mb-2 px-3 py-2 rounded-2xl bg-[#12141A] border border-[#38BDF8]/25 flex items-center justify-between gap-2.5 text-[11px] shrink-0">
           <span className="text-zinc-200 leading-snug">
             Poucos perfis em <strong className="text-white">{regionLabel}</strong>. Quer aviso
             discreto quando entrarem novos?
@@ -586,7 +650,7 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
             type="button"
             disabled={alertBusy}
             onClick={() => void handleActivateRegionalAlert()}
-            className="min-h-[30px] px-2.5 py-1 rounded-full bg-[#38BDF8] hover:bg-[#56CCF8] text-[#090A0D] font-bold whitespace-nowrap cursor-pointer shrink-0"
+            className="min-h-[28px] px-2.5 py-1 rounded-full bg-[#38BDF8] hover:bg-[#56CCF8] text-[#090A0D] font-bold whitespace-nowrap cursor-pointer shrink-0"
           >
             {alertBusy ? '...' : 'Ativar'}
           </button>
@@ -594,7 +658,7 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
       )}
 
       {showingExample && currentProfile.isExample && (
-        <div className="w-full max-w-[460px] mb-3 px-3.5 py-2 rounded-2xl bg-[#161922] border border-amber-400/30 flex items-center justify-between gap-3 text-xs">
+        <div className="w-full max-w-[440px] mb-2 px-3.5 py-1.5 rounded-2xl bg-[#161922] border border-amber-400/30 flex items-center justify-between gap-3 text-xs shrink-0">
           <span className="text-zinc-200">
             Visualizando <strong className="text-amber-300">perfil de exemplo</strong>
           </span>
@@ -609,8 +673,8 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
       )}
 
       {/* Main Centered Tinder Stage */}
-      <div className="relative w-full max-w-[420px] sm:max-w-[440px]">
-        <div className="relative w-full h-[520px] sm:h-[600px] lg:h-[min(640px,calc(100vh-145px))] select-none touch-none">
+      <div className="relative w-full max-w-[420px] sm:max-w-[440px] flex-1 min-h-0 flex flex-col">
+        <div className="relative w-full flex-1 min-h-[280px] lg:max-h-[640px] select-none touch-none mb-1">
           {/* 3rd card peeking at bottom */}
           {thirdProfile && (
             <div
@@ -727,8 +791,8 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                 </div>
 
                 {/* Card Bottom Info */}
-                <div className="absolute bottom-0 left-0 right-0 px-5 pb-12 sm:pb-14 pt-6 flex items-end justify-between gap-3">
-                  <div className="min-w-0 space-y-1.5 pointer-events-none">
+                <div className="absolute bottom-0 left-0 right-0 px-4 sm:px-5 pb-4 sm:pb-5 pt-6 flex items-end justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-1.5 pointer-events-none">
                     {currentProfile.isExample && (
                       <p className="text-[11px] font-semibold text-amber-300">
                         Perfil de exemplo
@@ -784,18 +848,27 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                       </span>
                     </p>
 
-                    <div className="flex items-center gap-2.5 text-xs text-zinc-300 flex-wrap">
-                      <span className="inline-flex items-center gap-1 font-mono-num">
-                        <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-                        <span>{currentProfile.safety.overall.toFixed(1)}</span>
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="truncate">
-                        {isNoteActive(currentProfile.dailyNote, currentProfile.dailyNoteAt)
-                          ? `“${currentProfile.dailyNote}”`
-                          : currentProfile.headline || currentProfile.bio}
-                      </span>
-                    </div>
+                    {(() => {
+                      const subtext = isNoteActive(currentProfile.dailyNote, currentProfile.dailyNoteAt)
+                        ? `“${currentProfile.dailyNote}”`
+                        : (currentProfile.headline || currentProfile.bio || '').trim();
+                      return (
+                        <div className="flex items-center gap-2 text-xs text-zinc-300 flex-nowrap min-w-0">
+                          <span className="inline-flex items-center gap-1 font-mono-num shrink-0">
+                            <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+                            <span>{currentProfile.safety.overall.toFixed(1)}</span>
+                          </span>
+                          {subtext && (
+                            <>
+                              <span aria-hidden="true" className="shrink-0">
+                                ·
+                              </span>
+                              <span className="truncate min-w-0 flex-1">{subtext}</span>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Classic Tinder "i" / Expand Profile button */}
@@ -844,7 +917,7 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                   </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto px-5 pb-16 pt-2 space-y-5">
+                <div className="flex-1 overflow-y-auto px-5 pb-6 pt-2 space-y-5">
                   <div className="space-y-1.5">
                     {(() => {
                       const presence = getReciprocalPresenceBadge(
@@ -1071,15 +1144,15 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
           </div>
         </div>
 
-        {/* Iconic 5-Button Floating Tinder Action Bar */}
-        <div className="relative z-10 -mt-8 px-4 flex items-center justify-between max-w-[390px] mx-auto">
+        {/* Iconic 5-Button Action Bar cleanly below card (never overlaps text or clips behind bottom nav) */}
+        <div className="relative z-10 mt-3 shrink-0 w-full max-w-[360px] mx-auto px-1 flex items-center justify-between">
           <button
             type="button"
             onClick={onUndo}
             disabled={!canUndo}
             aria-label="Voltar último perfil"
             title="Voltar"
-            className={`w-12 h-12 rounded-full border shadow-xl flex items-center justify-center transition-all active:scale-90 ${
+            className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full border shadow-xl flex items-center justify-center transition-all active:scale-90 ${
               canUndo
                 ? 'bg-[#12141A] hover:bg-[#1D212D] border-amber-400/50 text-amber-400 cursor-pointer'
                 : 'bg-[#101218] border-white/10 text-zinc-600 cursor-not-allowed'
@@ -1093,9 +1166,9 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
             onClick={() => triggerSwipe('left')}
             aria-label="Passar"
             title="Passar (←)"
-            className="w-[60px] h-[60px] rounded-full bg-[#12141A] hover:bg-[#261418] border border-[#FF453A]/60 text-[#FF453A] shadow-xl flex items-center justify-center transition-all hover:scale-105 active:scale-90 cursor-pointer"
+            className="w-14 h-14 sm:w-[60px] sm:h-[60px] rounded-full bg-[#12141A] hover:bg-[#261418] border border-[#FF453A]/60 text-[#FF453A] shadow-xl flex items-center justify-center transition-all hover:scale-105 active:scale-90 cursor-pointer"
           >
-            <X className="w-8 h-8 stroke-[2.5]" />
+            <X className="w-7 h-7 sm:w-8 sm:h-8 stroke-[2.5]" />
           </button>
 
           <button
@@ -1103,7 +1176,7 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
             onClick={() => triggerSwipe('super')}
             aria-label="Super Like"
             title="Super Like (↑)"
-            className="w-12 h-12 rounded-full bg-[#12141A] hover:bg-[#142333] border border-[#38BDF8]/60 text-[#38BDF8] shadow-xl flex items-center justify-center transition-all hover:scale-105 active:scale-90 cursor-pointer"
+            className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#12141A] hover:bg-[#142333] border border-[#38BDF8]/60 text-[#38BDF8] shadow-xl flex items-center justify-center transition-all hover:scale-105 active:scale-90 cursor-pointer"
           >
             <Star className="w-5 h-5 fill-[#38BDF8]" />
           </button>
@@ -1113,9 +1186,9 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
             onClick={() => triggerSwipe('right')}
             aria-label="Curtir"
             title="Curtir (→)"
-            className="w-[60px] h-[60px] rounded-full bg-[#12141A] hover:bg-[#10261F] border border-emerald-400/65 text-emerald-400 shadow-xl flex items-center justify-center transition-all hover:scale-105 active:scale-90 cursor-pointer"
+            className="w-14 h-14 sm:w-[60px] sm:h-[60px] rounded-full bg-[#12141A] hover:bg-[#10261F] border border-emerald-400/65 text-emerald-400 shadow-xl flex items-center justify-center transition-all hover:scale-105 active:scale-90 cursor-pointer"
           >
-            <Heart className="w-8 h-8 fill-emerald-400" />
+            <Heart className="w-7 h-7 sm:w-8 sm:h-8 fill-emerald-400" />
           </button>
 
           <button
@@ -1123,14 +1196,14 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
             onClick={() => onBoostClick?.()}
             aria-label="Boost"
             title="Boost (em breve no pós-Beta)"
-            className="w-12 h-12 rounded-full bg-[#12141A] hover:bg-[#211531] border border-purple-400/55 text-purple-400 shadow-xl flex items-center justify-center transition-all hover:scale-105 active:scale-90 cursor-pointer"
+            className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#12141A] hover:bg-[#211531] border border-purple-400/55 text-purple-400 shadow-xl flex items-center justify-center transition-all hover:scale-105 active:scale-90 cursor-pointer"
           >
             <Zap className="w-5 h-5 fill-purple-400" />
           </button>
         </div>
 
         {/* Classic Tinder Web Keyboard Shortcuts Legend */}
-        <div className="hidden lg:flex items-center justify-center gap-3.5 text-[11px] text-zinc-500 mt-4">
+        <div className="hidden lg:flex items-center justify-center gap-3.5 text-[11px] text-zinc-500 mt-3 shrink-0">
           <span>
             <kbd className="px-1.5 py-0.5 rounded border border-white/15 bg-white/[0.04] text-zinc-300 font-mono-num">
               ←
@@ -1162,7 +1235,7 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
             Foto
           </span>
         </div>
-        <p className="text-[11px] text-zinc-400 text-center leading-relaxed mt-3 px-2">
+        <p className="hidden lg:block text-[11px] text-zinc-400 text-center leading-relaxed mt-2 px-2 shrink-0">
           {INCLUSION_STATEMENT}
         </p>
       </div>
