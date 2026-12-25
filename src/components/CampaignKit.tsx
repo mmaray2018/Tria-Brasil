@@ -1,8 +1,84 @@
 import React, { useState } from 'react';
-import { BadgeCheck, Check, Copy, Download, Megaphone } from 'lucide-react';
+import { BadgeCheck, Check, Copy, Download, Film, FileText, Image as ImageIcon, Megaphone } from 'lucide-react';
 import feedImage from '../assets/images/tria_v2_feed_1797728641913.jpg';
 import storiesImage from '../assets/images/tria_v2_stories_1797728643077.jpg';
 import bannerImage from '../assets/images/tria_v2_banner_1797728642711.jpg';
+
+const INSTA_REEL_VIDEO_URL = '/kit-instagram/trisal_brasil_insta_reel.mp4';
+const INSTA_REEL_POSTER_URL = '/kit-instagram/01_capa_trisal.png';
+
+const INSTA_SLIDES = [
+  {
+    id: 'slide_01',
+    title: '01 · Capa + Modo Discreto',
+    filename: '01_capa_trisal.png',
+    src: '/kit-instagram/01_capa_trisal.png',
+  },
+  {
+    id: 'slide_02',
+    title: '02 · Sigilo & Ícone Camuflado',
+    filename: '02_sigilo_discreto.png',
+    src: '/kit-instagram/02_sigilo_discreto.png',
+  },
+  {
+    id: 'slide_03',
+    title: '03 · Segurança & Selo Azul',
+    filename: '03_seguranca_selo_azul.png',
+    src: '/kit-instagram/03_seguranca_selo_azul.png',
+  },
+  {
+    id: 'slide_04',
+    title: '04 · Todas as formas de amar',
+    filename: '04_todas_formas_de_amar.png',
+    src: '/kit-instagram/04_todas_formas_de_amar.png',
+  },
+  {
+    id: 'slide_05',
+    title: '05 · WhatsApp & Telegram',
+    filename: '05_comunidade_canais.png',
+    src: '/kit-instagram/05_comunidade_canais.png',
+  },
+  {
+    id: 'slide_06',
+    title: '06 · 100 Fundadores (1 ano grátis)',
+    filename: '06_100_fundadores_cta.png',
+    src: '/kit-instagram/06_100_fundadores_cta.png',
+  },
+];
+
+const INSTA_LAUNCH_CAPTION = `Chega de perfil falso, exposição e falta de respeito. 🇧🇷✨
+
+O Trisal Brasil foi criado para maiores de 18 anos em todo o Brasil, sem distinção de estado, com foco em sigilo real, segurança e todas as formas de amar:
+🔒 Modo Discreto + Ícone Camuflado no celular
+💙 Selo Azul facial ao vivo (sem pedir RG/CNH e sem guardar sua selfie)
+🌈 Todos os gêneros e comunidade LGBT+ são bem-vindos — preconceito aqui é banimento
+📲 Comunidade no WhatsApp e Canal no Telegram (número oculto)
+
+Os 100 primeiros fundadores (10 vagas de cada categoria) ganham 1 ano inteiro 100% grátis.
+Acesse trisalbrasil.com e mande esse post pra quem precisa conhecer.
+
+#TrisalBrasil #TodasAsFormasDeAmar #RelacionamentoBrasil #SigiloESeguranca #ComunidadeLGBT #AppBrasileiro`;
+
+const INSTA_RECORDING_SCRIPT = `[0–6s · Tela inicial — trisalbrasil.com]
+"Se você já cansou de app cheio de perfil falso, gente sem respeito e medo de alguém descobrir... olha o que a gente construiu no Brasil."
+
+[6–18s · Feed no Modo Discreto]
+"Esse é o Trisal Brasil — exclusivo pra maiores de 18, do Brasil inteiro, sem distinção de estado. Aqui sua privacidade vem primeiro: com o Modo Discreto, sua foto fica protegida até dar match mútuo."
+
+[18–30s · Perfil → Ícone Camuflado]
+"E olha o nível de sigilo: você pode disfarçar o app na tela do celular como Calculadora, Notas, Clima, Treino ou Compras, com notificações neutras. Sua vida pessoal continua só sua."
+
+[30–44s · Selo Azul e Segurança]
+"Pra acabar com fake: Selo Azul com verificação facial ao vivo — sem pedir RG, sem pedir CNH e sem guardar sua selfie depois da aprovação. Localização aproximada (~5 km) e avaliações reais pós-encontro."
+
+[44–56s · Todas as formas de amar]
+"Todas as formas de amar são bem-vindas: todos os gêneros, casais, singles e comunidade LGBT+. Você escolhe como se identificar, seus pronomes e se quer mostrar o Selo Orgulho ou não. Preconceito aqui é banimento."
+
+[56–68s · Página /sobre → Comunidade]
+"E fora do app ainda tem nosso grupo no WhatsApp e o canal no Telegram, onde seu número e seu nome ficam ocultos."
+
+[68–80s · Chamada final → 100 primeiros fundadores]
+"Pode desinstalar os outros apps e ficar num lugar feito pra te respeitar de verdade. Os 100 primeiros fundadores — 10 de cada categoria — ganham 1 ano inteiro de acesso total grátis. Entra agora em trisalbrasil.com e manda esse vídeo pra quem precisa conhecer."`;
 
 const SITE_URL = 'https://www.trisalbrasil.com/';
 
@@ -130,7 +206,163 @@ export const CampaignKit: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
+      {/* NEW: Ready Instagram Reels MP4 + 6 Vertical Slides + Caption + Script */}
+      <div className="rounded-2xl bg-[#12141A] border border-[#FF5864]/35 p-5 sm:p-6 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+          <div className="space-y-1">
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#FF655B]">
+              <Film className="w-4 h-4 shrink-0" />
+              <span>Novo · Kit Instagram Reels & Stories (9:16 · 1080×1920)</span>
+            </p>
+            <h2 className="font-display text-lg sm:text-xl font-bold text-white">
+              Vídeo pronto + 6 imagens + legenda e roteiro
+            </h2>
+            <p className="text-xs text-zinc-400">
+              Vídeo sem áudio (34s) para colocar música em alta no Instagram ou narrar com o roteiro abaixo.
+            </p>
+          </div>
+          <a
+            href={INSTA_REEL_VIDEO_URL}
+            download="trisal_brasil_insta_reel.mp4"
+            className="min-h-[42px] px-4 py-2 rounded-xl tria-gradient text-white text-xs font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 hover:opacity-95 transition-opacity"
+          >
+            <Download className="w-4 h-4" />
+            <span>Baixar vídeo MP4</span>
+          </a>
+        </div>
+
+        {/* Video player + Caption & Script side-by-side */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-4 rounded-2xl overflow-hidden bg-[#090A0D] border border-white/10 p-3 space-y-2.5">
+            <video
+              controls
+              playsInline
+              preload="metadata"
+              poster={INSTA_REEL_POSTER_URL}
+              className="w-full max-w-[260px] mx-auto aspect-[9/16] rounded-xl bg-black object-cover"
+            >
+              <source src={INSTA_REEL_VIDEO_URL} type="video/mp4" />
+              Seu navegador não suporta reprodução de vídeo MP4.
+            </video>
+            <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-zinc-400">
+              <span>1080×1920 · 34s · H.264</span>
+              <a
+                href={INSTA_REEL_VIDEO_URL}
+                download="trisal_brasil_insta_reel.mp4"
+                className="text-[#FF655B] font-semibold hover:underline"
+              >
+                Salvar vídeo
+              </a>
+            </div>
+          </div>
+
+          <div className="lg:col-span-8 space-y-4">
+            {/* Caption */}
+            <div className="rounded-xl bg-[#090A0D] border border-white/[0.08] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display text-sm font-bold text-white flex items-center gap-2">
+                  <Megaphone className="w-4 h-4 text-[#FF655B]" />
+                  <span>Legenda pronta pro Instagram</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => void handleCopy('insta_launch_caption', INSTA_LAUNCH_CAPTION)}
+                  className="min-h-[34px] px-3 py-1 rounded-lg bg-[#181B23] hover:bg-[#232836] border border-white/10 text-xs font-semibold text-zinc-100 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {copiedId === 'insta_launch_caption' ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Copiado</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5 text-[#FF655B]" />
+                      <span>Copiar legenda</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              <pre className="whitespace-pre-wrap font-sans text-xs text-zinc-300 leading-relaxed max-h-48 overflow-y-auto pr-1">
+                {INSTA_LAUNCH_CAPTION}
+              </pre>
+            </div>
+
+            {/* Recording script */}
+            <div className="rounded-xl bg-[#090A0D] border border-white/[0.08] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display text-sm font-bold text-white flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-[#38BDF8]" />
+                  <span>Roteiro para gravar a tela / narrar (~80s)</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => void handleCopy('insta_recording_script', INSTA_RECORDING_SCRIPT)}
+                  className="min-h-[34px] px-3 py-1 rounded-lg bg-[#181B23] hover:bg-[#232836] border border-white/10 text-xs font-semibold text-zinc-100 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {copiedId === 'insta_recording_script' ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Copiado</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5 text-[#38BDF8]" />
+                      <span>Copiar roteiro</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              <pre className="whitespace-pre-wrap font-sans text-xs text-zinc-300 leading-relaxed max-h-56 overflow-y-auto pr-1">
+                {INSTA_RECORDING_SCRIPT}
+              </pre>
+            </div>
+          </div>
+        </div>
+
+        {/* 6 Downloadable PNG Slides */}
+        <div className="space-y-3 pt-2 border-t border-white/[0.07]">
+          <h3 className="font-display text-sm font-bold text-white flex items-center gap-2">
+            <ImageIcon className="w-4 h-4 text-amber-400" />
+            <span>6 imagens 1080×1920 (Carrossel / Stories)</span>
+          </h3>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            {INSTA_SLIDES.map((slide) => (
+              <div
+                key={slide.id}
+                className="rounded-xl bg-[#090A0D] border border-white/[0.08] overflow-hidden flex flex-col justify-between"
+              >
+                <a
+                  href={slide.src}
+                  download={slide.filename}
+                  title={`Baixar ${slide.title}`}
+                  className="block p-1.5"
+                >
+                  <img
+                    src={slide.src}
+                    alt={slide.title}
+                    className="w-full aspect-[9/16] object-cover rounded-lg"
+                  />
+                </a>
+                <div className="p-2 border-t border-white/[0.07] space-y-1.5">
+                  <p className="text-[10px] font-semibold text-zinc-200 leading-tight line-clamp-2">
+                    {slide.title}
+                  </p>
+                  <a
+                    href={slide.src}
+                    download={slide.filename}
+                    className="w-full min-h-[30px] px-2 py-1 rounded-lg bg-[#181B23] hover:bg-[#FF453A] text-zinc-100 hover:text-white text-[10px] font-semibold inline-flex items-center justify-center gap-1 transition-colors"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>Baixar</span>
+                  </a>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
       {/* Updated Hero Banner inside Founder Panel */}
       <div className="relative rounded-2xl overflow-hidden border border-white/10 bg-[#090A0D]">
         <div className="relative h-48 sm:h-64 lg:h-72 w-full">
