@@ -764,7 +764,7 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                     }}
                     title="Denunciar este perfil (sigiloso · não é não)"
                     aria-label="Denunciar este perfil"
-                    className="absolute top-5 right-3 z-20 min-h-[34px] px-2.5 rounded-full bg-black/55 hover:bg-[#FF453A]/85 border border-white/20 text-[11px] font-semibold text-white backdrop-blur-sm inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    className="absolute top-5 right-3 z-20 min-h-[34px] px-3 rounded-full bg-[#1C1216]/85 hover:bg-[#FF453A] border border-[#FF5864]/60 text-[11px] font-bold text-white shadow-lg backdrop-blur-sm inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                   >
                     <Flag className="w-3.5 h-3.5 text-[#FF6961]" />
                     <span>Denunciar</span>

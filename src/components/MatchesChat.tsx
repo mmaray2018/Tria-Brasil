@@ -970,10 +970,10 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
                   }}
                   aria-label="Denunciar este perfil"
                   title="Denúncia confidencial (não é não)"
-                  className="min-h-[36px] px-2.5 rounded-full bg-[#1C1216] hover:bg-[#FF453A]/25 border border-[#FF453A]/35 text-[#FF8A84] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                  className="min-h-[36px] px-3 rounded-full bg-[#2A1418] hover:bg-[#FF453A]/30 border border-[#FF5864]/55 text-[#FF9B95] text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
                 >
                   <Flag className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Denunciar</span>
+                  <span>Denunciar</span>
                 </button>
                 <button
                   type="button"
