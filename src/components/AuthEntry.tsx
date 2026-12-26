@@ -17,7 +17,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { PrivacyTrustSection } from './PrivacyTrustSection';
 import { LegalModal, LegalTab } from './LegalModal';
 import { TELEGRAM_CHANNEL_URL, WHATSAPP_COMMUNITY_URL } from './AboutPage';
-import { ChristmasWreathBow } from './ChristmasWreathBow';
+import { FlamingHeartLogo } from './FlamingHeartLogo';
 import { INCLUSION_STATEMENT } from '../lib/inclusion';
 
 export interface PendingGoogleAuth {
@@ -305,7 +305,7 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({
                 <div className="w-full h-full bg-gradient-to-br from-[#161922] via-[#101218] to-[#090A0D] flex items-center justify-center p-8">
                   <div className="text-center space-y-2">
                     <p className="font-display text-2xl font-bold text-white inline-flex items-center justify-center gap-2">
-                      <ChristmasWreathBow size="sm" />
+                      <FlamingHeartLogo size="sm" />
                       <span>Trisal Brasil</span>
                     </p>
                     <p className="text-sm text-zinc-400">
@@ -339,7 +339,7 @@ export const AuthEntry: React.FC<AuthEntryProps> = ({
                       <span>
                         {step === 'profile' ? 'Finalize seu perfil' : 'Entrar no Trisal Brasil'}
                       </span>
-                      {step !== 'profile' && <ChristmasWreathBow size="sm" />}
+                      {step !== 'profile' && <FlamingHeartLogo size="sm" />}
                     </h2>
                     <p className="text-sm text-zinc-400 mt-1">
                       {step === 'credentials' &&

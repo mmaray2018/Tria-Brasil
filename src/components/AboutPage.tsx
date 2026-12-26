@@ -8,7 +8,7 @@ import {
   ShieldCheck,
   Smartphone,
 } from 'lucide-react';
-import { ChristmasWreathBow } from './ChristmasWreathBow';
+import { FlamingHeartLogo } from './FlamingHeartLogo';
 import { LegalModal, LegalTab } from './LegalModal';
 
 export const WHATSAPP_COMMUNITY_URL = 'https://chat.whatsapp.com/FD07QEijSK54L4O23ANr6a?s=cl&p=a&iam=2';
@@ -69,9 +69,9 @@ export const AboutPage: React.FC<AboutPageProps> = ({
           <button
             type="button"
             onClick={onBackToApp}
-            className="font-display text-lg sm:text-xl font-extrabold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-2"
+            className="font-display text-lg sm:text-xl font-extrabold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5"
           >
-            <ChristmasWreathBow size="sm" />
+            <FlamingHeartLogo size="sm" />
             <span>
               Trisal <span className="text-[#FF5864]">Brasil</span>
             </span>

@@ -11,7 +11,7 @@ import {
 import { BETA_FREE_MODE } from '../config';
 import { canUseAppDisguise, DISGUISE_EVENT_NAME, isDisguiseActive } from '../lib/appDisguise';
 import { AppTab, UserSession } from '../types';
-import { ChristmasWreathBow } from './ChristmasWreathBow';
+import { FlamingHeartLogo } from './FlamingHeartLogo';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderProps {
@@ -57,9 +57,9 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sm:gap-8">
           <a
             href="#top"
-            className="font-display text-lg sm:text-xl font-bold tracking-tight text-white whitespace-nowrap shrink-0 inline-flex items-center gap-2"
+            className="font-display text-lg sm:text-xl font-bold tracking-tight text-white whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
           >
-            {!isDisguised && <ChristmasWreathBow size="sm" />}
+            {!isDisguised && <FlamingHeartLogo size="sm" />}
             <span>Trisal Brasil</span>
           </a>
 
@@ -176,7 +176,7 @@ export const Header: React.FC<HeaderProps> = ({
             className="font-display text-xl font-extrabold tracking-tight tria-gradient-text whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5"
           >
             {!isDisguised ? (
-              <ChristmasWreathBow size="sm" />
+              <FlamingHeartLogo size="sm" />
             ) : (
               <Flame className="w-5 h-5 text-[#FD297B] fill-[#FD297B]" />
             )}
