@@ -88,6 +88,7 @@ const TrendRadarPanel = React.lazy(() =>
   import('./TrendRadarPanel').then((m) => ({ default: m.TrendRadarPanel }))
 );
 import { FounderVipBadge } from './FounderVipBadge';
+import { OfficialEmailModal } from './OfficialEmailModal';
 import { VerifiedBadge } from './VerifiedBadge';
 
 export type AdminSection =
@@ -182,6 +183,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [radarSelectedBannerId, setRadarSelectedBannerId] = useState<string | null>(null);
   const [bannerRefreshToken, setBannerRefreshToken] = useState(0);
   const [prejudiceReportsOnly, setPrejudiceReportsOnly] = useState(false);
+  const [emailModalTarget, setEmailModalTarget] = useState<{
+    profile: AdminProfileRow;
+    mode: 'vip_coronation' | 'custom';
+  } | null>(null);
   const [mediaPreview, setMediaPreview] = useState<{
     kind: 'selfie' | 'photo';
     profileId: string;
@@ -1657,41 +1662,48 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                   </span>
                                 </button>
                                 {p.email && (
-                                  <a
-                                    href={`mailto:${encodeURIComponent(p.email)}?subject=${encodeURIComponent(
-                                      `Seu Passaporte VIP Fundador #${p.founderVipNumber ?? ''} no Trisal Brasil`
-                                    )}&body=${encodeURIComponent(
-                                      buildFounderVipShareMessage({
-                                        name: p.name,
-                                        vipNumber: p.founderVipNumber,
-                                        phrase:
-                                          p.founderVipPhrase ||
-                                          getFounderVipPhrase(p.founderVipNumber),
-                                        expiresAt: p.founderVipExpiresAt,
-                                      }).replace(/\*/g, '')
-                                    )}`}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setEmailModalTarget({ profile: p, mode: 'vip_coronation' })
+                                    }
                                     className="min-h-[38px] px-3 py-1 rounded-lg bg-[#181B23] hover:bg-amber-500/20 border border-white/10 text-xs font-medium text-amber-100 inline-flex items-center gap-1.5 cursor-pointer"
-                                    title={`Abrir e-mail para ${p.email}`}
+                                    title={`Enviar e-mail oficial (contato@trisalbrasil.com) para ${p.email}`}
                                   >
                                     <Mail className="w-3.5 h-3.5" />
-                                    <span>E-mail</span>
-                                  </a>
+                                    <span>E-mail oficial</span>
+                                  </button>
                                 )}
                               </>
                             ) : (
-                              <button
-                                type="button"
-                                disabled={
-                                  busyKey === `vip_${p.id}` || founderVipStats.remaining === 0
-                                }
-                                onClick={() => void handleGrantFounderVipSingle(p)}
-                                className="min-h-[38px] px-3 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-50 border border-amber-400/35 text-xs font-semibold text-amber-200 inline-flex items-center gap-1.5 cursor-pointer"
-                              >
-                                <Crown className="w-3.5 h-3.5" />
-                                <span>
-                                  {busyKey === `vip_${p.id}` ? 'Coroando...' : 'Coroar VIP'}
-                                </span>
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={
+                                    busyKey === `vip_${p.id}` || founderVipStats.remaining === 0
+                                  }
+                                  onClick={() => void handleGrantFounderVipSingle(p)}
+                                  className="min-h-[38px] px-3 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-50 border border-amber-400/35 text-xs font-semibold text-amber-200 inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <Crown className="w-3.5 h-3.5" />
+                                  <span>
+                                    {busyKey === `vip_${p.id}` ? 'Coroando...' : 'Coroar VIP'}
+                                  </span>
+                                </button>
+                                {p.email && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setEmailModalTarget({ profile: p, mode: 'custom' })
+                                    }
+                                    className="min-h-[38px] px-3 py-1 rounded-lg bg-[#181B23] hover:bg-white/10 border border-white/10 text-xs font-medium text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
+                                    title={`Enviar e-mail oficial (contato@trisalbrasil.com) para ${p.email}`}
+                                  >
+                                    <Mail className="w-3.5 h-3.5" />
+                                    <span>E-mail oficial</span>
+                                  </button>
+                                )}
+                              </>
                             ))}
                           <select
                             aria-label={`Plano de ${p.name}`}
@@ -2657,6 +2669,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           </div>
         );
       })()}
+      {emailModalTarget && (
+        <OfficialEmailModal
+          profile={emailModalTarget.profile}
+          initialMode={emailModalTarget.mode}
+          onClose={() => setEmailModalTarget(null)}
+          onSent={(msg) => showNotice(msg)}
+        />
+      )}
     </section>
   );
 };
