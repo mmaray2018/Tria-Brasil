@@ -1,3 +1,5 @@
+import { isFounderVipActive } from './founderVip';
+
 export type AppDisguiseId =
   | 'default'
   | 'calculadora'
@@ -24,6 +26,24 @@ export interface AppDisguiseOption {
 export const DISGUISE_STORAGE_KEY = 'tria_br_app_disguise_v1';
 export const DISGUISE_EVENT_NAME = 'tria:disguise-changed';
 export const DISGUISE_INSTALL_QUERY = 'instalar';
+
+/**
+ * Ícone Camuflado (Privacidade) é liberado exclusivamente para:
+ * - Fundador
+ * - Primeiros 100 VIP Fundadores ativos
+ * - Planos pagos futuros (Trisal Plus / Trisal Black)
+ */
+export function canUseAppDisguise(params: {
+  isFounder?: boolean;
+  isFounderVip?: boolean;
+  founderVipExpiresAt?: string | null;
+  planTier?: string | null;
+}): boolean {
+  if (params.isFounder) return true;
+  if (isFounderVipActive(params)) return true;
+  if (params.planTier === 'plus' || params.planTier === 'black') return true;
+  return false;
+}
 
 export const APP_DISGUISES: AppDisguiseOption[] = [
   {

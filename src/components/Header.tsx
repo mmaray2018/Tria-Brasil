@@ -9,7 +9,7 @@ import {
   User,
 } from 'lucide-react';
 import { BETA_FREE_MODE } from '../config';
-import { DISGUISE_EVENT_NAME, isDisguiseActive } from '../lib/appDisguise';
+import { canUseAppDisguise, DISGUISE_EVENT_NAME, isDisguiseActive } from '../lib/appDisguise';
 import { AppTab, UserSession } from '../types';
 import { ChristmasWreathBow } from './ChristmasWreathBow';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -210,7 +210,15 @@ export const Header: React.FC<HeaderProps> = ({
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
-            <PWAInstallButton variant="header" />
+            <PWAInstallButton
+              variant="header"
+              canUseDisguise={canUseAppDisguise({
+                isFounder,
+                isFounderVip: session.isFounderVip,
+                founderVipExpiresAt: session.founderVipExpiresAt,
+                planTier: session.planTier,
+              })}
+            />
             {isFounder && (
               <button
                 type="button"

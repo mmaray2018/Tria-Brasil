@@ -16,12 +16,14 @@ interface PWAInstallButtonProps {
   variant?: 'primary' | 'subtle' | 'full' | 'header';
   label?: string;
   className?: string;
+  canUseDisguise?: boolean;
 }
 
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   variant = 'subtle',
   label = 'Baixar app',
   className = '',
+  canUseDisguise = false,
 }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showDisguisePicker, setShowDisguisePicker] = useState(false);
@@ -79,6 +81,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         onTriggerNativeInstall={install}
         mode="install"
         initialSelectedId={autoSelectedId}
+        canUseDisguise={canUseDisguise}
       />
     </>
   );

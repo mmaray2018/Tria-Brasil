@@ -760,10 +760,45 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         (p.email ?? '').toLowerCase() !== FOUNDER_EMAIL.toLowerCase() &&
         !isFounderVipActive(p)
     );
+    const quotas = [
+      {
+        key: 'couples',
+        label: 'Casais (H+M, M+M, H+H)',
+        target: 45,
+        used: activeVips.filter(
+          (p) => p.type === 'Casal H+M' || p.type === 'Casal M+M' || p.type === 'Casal H+H'
+        ).length,
+      },
+      {
+        key: 'women',
+        label: 'Mulheres Single',
+        target: 25,
+        used: activeVips.filter((p) => p.type === 'Mulher Single').length,
+      },
+      {
+        key: 'trisais',
+        label: 'Trisais',
+        target: 15,
+        used: activeVips.filter((p) => p.type === 'Trisal').length,
+      },
+      {
+        key: 'nb',
+        label: 'Não-Binárias',
+        target: 8,
+        used: activeVips.filter((p) => p.type === 'Pessoa Não-Binária').length,
+      },
+      {
+        key: 'men',
+        label: 'Homens Single',
+        target: 7,
+        used: activeVips.filter((p) => p.type === 'Homem Single').length,
+      },
+    ];
     return {
       used: activeVips.length,
       remaining: Math.max(0, FOUNDER_VIP_LIMIT - activeVips.length),
       eligibleCount: eligibleNotVip.length,
+      quotas,
     };
   }, [data]);
 
@@ -1320,10 +1355,49 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     />
                   </div>
                   <p className="text-[11px] text-zinc-400">
-                    Para envios fora do app (WhatsApp, Instagram ou e-mail), clique em{' '}
-                    <strong className="text-zinc-200">Copiar msg VIP</strong> em cada pessoa — ainda
-                    não há disparo automático de SMS/e-mail pago conectado.
+                    Para equilibrar os 100 por tipo (priorizando casais e mulheres), use o botão{' '}
+                    <strong className="text-zinc-200">Coroar VIP</strong> em cada perfil. O{' '}
+                    <strong className="text-amber-200">Ícone Camuflado</strong> já está liberado só
+                    para Fundador, VIP 100 e planos pagos futuros.
                   </p>
+                </div>
+
+                {/* Curated VIP 100 distribution */}
+                <div className="pt-2 border-t border-amber-400/20 space-y-2">
+                  <p className="text-[11px] font-bold text-amber-200">
+                    Distribuição sugerida das 100 vagas (equilíbrio de comunidade)
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+                    {founderVipStats.quotas.map((q) => {
+                      const pct = Math.min(100, Math.round((q.used / q.target) * 100));
+                      const over = q.used > q.target;
+                      return (
+                        <div
+                          key={q.key}
+                          className="rounded-xl bg-black/35 border border-white/[0.08] px-3 py-2 space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="font-semibold text-zinc-200 truncate">{q.label}</span>
+                            <span
+                              className={`font-mono-num font-bold shrink-0 ${
+                                over ? 'text-amber-300' : 'text-white'
+                              }`}
+                            >
+                              {q.used}/{q.target}
+                            </span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                over ? 'bg-amber-400' : 'bg-emerald-400'
+                              }`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Shield, Smartphone } from 'lucide-react';
+import { Crown, Lock, Shield, Smartphone } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
   DISGUISE_EVENT_NAME,
@@ -8,7 +8,13 @@ import {
 } from '../lib/appDisguise';
 import { AppDisguiseModal } from './AppDisguiseModal';
 
-export const AppDisguiseSettingsCard: React.FC = () => {
+interface AppDisguiseSettingsCardProps {
+  canUseDisguise: boolean;
+}
+
+export const AppDisguiseSettingsCard: React.FC<AppDisguiseSettingsCardProps> = ({
+  canUseDisguise,
+}) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [disguise, setDisguise] = useState<AppDisguiseOption>(() => getStoredDisguise());
   const [modalOpen, setModalOpen] = useState(false);
@@ -36,13 +42,20 @@ export const AppDisguiseSettingsCard: React.FC = () => {
               <span>Ícone camuflado na tela inicial</span>
             </h3>
           </div>
-          <span
-            className={`text-[11px] font-semibold shrink-0 ${
-              disguise.isCamouflaged ? 'text-emerald-400' : 'text-zinc-400'
-            }`}
-          >
-            {disguise.isCamouflaged ? 'Camuflado' : 'Normal'}
-          </span>
+          {canUseDisguise ? (
+            <span
+              className={`text-[11px] font-semibold shrink-0 ${
+                disguise.isCamouflaged ? 'text-emerald-400' : 'text-amber-300'
+              }`}
+            >
+              {disguise.isCamouflaged ? 'Camuflado' : 'Liberado'}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300 shrink-0">
+              <Lock className="w-3 h-3" />
+              <span>VIP 100</span>
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-3 p-3 rounded-xl bg-[#090A0D] border border-white/[0.07]">
@@ -54,12 +67,25 @@ export const AppDisguiseSettingsCard: React.FC = () => {
           <div className="min-w-0">
             <p className="text-sm font-bold text-white truncate">{disguise.name}</p>
             <p className="text-[11px] text-zinc-400 leading-snug mt-0.5">
-              {disguise.isCamouflaged
-                ? 'Notificações mostram apenas "Você tem uma novidade".'
-                : 'Toque abaixo para escolher Calculadora, Notas, Clima, Treino ou Compras.'}
+              {canUseDisguise
+                ? disguise.isCamouflaged
+                  ? 'Notificações mostram apenas "Você tem uma novidade".'
+                  : 'Liberado para sua conta: escolha Calculadora, Notas, Clima, Treino ou Compras.'
+                : 'Recurso exclusivo do Fundador, dos Primeiros 100 VIP Fundadores e (em breve) de planos pagos.'}
             </p>
           </div>
         </div>
+
+        {!canUseDisguise && (
+          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/25 text-[11px] text-amber-100 leading-snug flex items-start gap-2">
+            <Crown className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+            <span>
+              Quem entra nos <strong className="text-amber-200">Primeiros 100 VIP Fundadores</strong>{' '}
+              recebe o Ícone Camuflado grátis por 1 ano. Depois do lançamento, ele fará parte dos
+              planos pagos.
+            </span>
+          </div>
+        )}
 
         <p className="text-[11px] text-zinc-400 leading-relaxed">
           Aviso honesto: para mudar o <strong className="text-zinc-200">nome ou o ícone</strong> que
@@ -70,10 +96,24 @@ export const AppDisguiseSettingsCard: React.FC = () => {
         <button
           type="button"
           onClick={() => setModalOpen(true)}
-          className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#181B23] hover:bg-[#222634] border border-white/10 text-zinc-100 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+            canUseDisguise
+              ? 'bg-[#181B23] hover:bg-[#222634] border-white/10 text-zinc-100'
+              : 'bg-amber-500/10 hover:bg-amber-500/20 border-amber-400/30 text-amber-200'
+          }`}
         >
-          <Smartphone className="w-4 h-4 text-[#FF453A]" />
-          <span>Trocar ícone do app</span>
+          {canUseDisguise ? (
+            <Smartphone className="w-4 h-4 text-[#FF453A]" />
+          ) : (
+            <Lock className="w-4 h-4 text-amber-300" />
+          )}
+          <span>
+            {canUseDisguise
+              ? 'Trocar ícone do app'
+              : disguise.isCamouflaged
+                ? 'Voltar ao ícone normal'
+                : 'Ver opções (Exclusivo VIP 100 / Pago)'}
+          </span>
         </button>
       </div>
 
@@ -85,6 +125,7 @@ export const AppDisguiseSettingsCard: React.FC = () => {
         isInstalled={isInstalled}
         onTriggerNativeInstall={install}
         mode="settings"
+        canUseDisguise={canUseDisguise}
       />
     </>
   );

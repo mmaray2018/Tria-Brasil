@@ -41,6 +41,7 @@ import {
   saveLocalIdentitySettings,
 } from '../lib/inclusion';
 import { PresenceMode, ProfilePromptItem, ProfileType, UserSession, IdentityLabel } from '../types';
+import { canUseAppDisguise } from '../lib/appDisguise';
 import { AppDisguiseSettingsCard } from './AppDisguiseSettingsCard';
 import { FaceVerificationModal } from './FaceVerificationModal';
 import {
@@ -958,7 +959,14 @@ export const MyProfile: React.FC<MyProfileProps> = ({
               )}
             </div>
 
-            <AppDisguiseSettingsCard />
+            <AppDisguiseSettingsCard
+              canUseDisguise={canUseAppDisguise({
+                isFounder,
+                isFounderVip: session.isFounderVip,
+                founderVipExpiresAt: session.founderVipExpiresAt,
+                planTier: session.planTier,
+              })}
+            />
             <NotificationSettingsCard isFounder={isFounder} />
             <PrivacyTrustSection variant="compact" />
 
@@ -969,7 +977,15 @@ export const MyProfile: React.FC<MyProfileProps> = ({
                   ? `Conectado como ${authEmail}`
                   : 'Conecte com Google para sincronizar sua conta.'}
               </p>
-              <PWAInstallButton variant="full" />
+              <PWAInstallButton
+                variant="full"
+                canUseDisguise={canUseAppDisguise({
+                  isFounder,
+                  isFounderVip: session.isFounderVip,
+                  founderVipExpiresAt: session.founderVipExpiresAt,
+                  planTier: session.planTier,
+                })}
+              />
               <button
                 type="button"
                 onClick={onLogout}

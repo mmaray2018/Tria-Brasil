@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react';
 import {
   Check,
   Clock,
+  Crown,
   Download,
   Image as ImageIcon,
+  Lock,
   Settings,
   Share,
   Shield,
@@ -30,6 +32,7 @@ interface AppDisguiseModalProps {
   onTriggerNativeInstall: () => Promise<boolean>;
   mode?: 'install' | 'settings';
   initialSelectedId?: AppDisguiseId;
+  canUseDisguise?: boolean;
 }
 
 export const AppDisguiseModal: React.FC<AppDisguiseModalProps> = ({
@@ -41,6 +44,7 @@ export const AppDisguiseModal: React.FC<AppDisguiseModalProps> = ({
   onTriggerNativeInstall,
   mode = 'install',
   initialSelectedId,
+  canUseDisguise = false,
 }) => {
   const [selectedId, setSelectedId] = useState<AppDisguiseId>(() =>
     initialSelectedId ?? getStoredDisguiseId()
@@ -51,12 +55,13 @@ export const AppDisguiseModal: React.FC<AppDisguiseModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    const current = initialSelectedId ?? getStoredDisguiseId();
-    setSelectedId(current);
+    const raw = initialSelectedId ?? getStoredDisguiseId();
+    const opt = getDisguiseOption(raw);
+    setSelectedId(opt.isCamouflaged && !canUseDisguise ? 'default' : raw);
     setShowInstructions(false);
     setFeedback(null);
     setBusy(false);
-  }, [isOpen, initialSelectedId]);
+  }, [isOpen, initialSelectedId, canUseDisguise]);
 
   if (!isOpen) return null;
 
@@ -65,6 +70,13 @@ export const AppDisguiseModal: React.FC<AppDisguiseModalProps> = ({
   const canInstallNow = onTargetEntry && isInstallable;
 
   const handleSelect = (id: AppDisguiseId) => {
+    const opt = getDisguiseOption(id);
+    if (opt.isCamouflaged && !canUseDisguise) {
+      setFeedback(
+        'O ícone camuflado é exclusivo do Fundador, dos Primeiros 100 VIP Fundadores e (quando os planos abrirem) dos assinantes pagos.'
+      );
+      return;
+    }
     setSelectedId(id);
     setFeedback(null);
     setShowInstructions(false);
@@ -72,6 +84,14 @@ export const AppDisguiseModal: React.FC<AppDisguiseModalProps> = ({
 
   const handlePrimaryAction = async () => {
     setFeedback(null);
+
+    if (selected.isCamouflaged && !canUseDisguise) {
+      setSelectedId('default');
+      setFeedback(
+        'Recurso exclusivo do Fundador, dos Primeiros 100 VIP Fundadores e de planos pagos futuros.'
+      );
+      return;
+    }
 
     // Save immediately so title, favicon, and discreet notifications match
     saveDisguiseId(selected.id);
@@ -236,6 +256,7 @@ export const AppDisguiseModal: React.FC<AppDisguiseModalProps> = ({
           >
             {APP_DISGUISES.map((item) => {
               const active = item.id === selected.id;
+              const locked = item.isCamouflaged && !canUseDisguise;
               return (
                 <button
                   key={item.id}
@@ -244,37 +265,70 @@ export const AppDisguiseModal: React.FC<AppDisguiseModalProps> = ({
                   aria-checked={active}
                   onClick={() => handleSelect(item.id)}
                   className={`relative min-h-[68px] p-2.5 rounded-2xl border text-left flex items-center gap-2.5 transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#1D1014] border-[#FF453A] text-white'
-                      : 'bg-[#141318] border-white/[0.08] text-zinc-300 hover:border-white/25 hover:bg-[#191820]'
+                    locked
+                      ? 'bg-[#111015] border-amber-400/20 text-zinc-400 opacity-80 hover:border-amber-400/45'
+                      : active
+                        ? 'bg-[#1D1014] border-[#FF453A] text-white'
+                        : 'bg-[#141318] border-white/[0.08] text-zinc-300 hover:border-white/25 hover:bg-[#191820]'
                   }`}
                 >
                   <img
                     src={item.icon192}
                     alt=""
-                    className="w-11 h-11 rounded-xl shrink-0 bg-[#090A0D]"
+                    className={`w-11 h-11 rounded-xl shrink-0 bg-[#090A0D] ${locked ? 'grayscale opacity-70' : ''}`}
                     loading="eager"
                   />
                   <div className="min-w-0 flex-1 pr-3">
                     <p className="text-xs font-bold leading-tight truncate text-white">
                       {item.name}
                     </p>
-                    <p className="text-[10px] text-zinc-400 mt-0.5 truncate">
-                      {item.isCamouflaged ? 'Camuflado' : 'Normal'}
+                    <p
+                      className={`text-[10px] mt-0.5 truncate inline-flex items-center gap-1 ${
+                        locked ? 'text-amber-300 font-semibold' : 'text-zinc-400'
+                      }`}
+                    >
+                      {locked ? (
+                        <>
+                          <Crown className="w-2.5 h-2.5" />
+                          <span>VIP 100 / Pago</span>
+                        </>
+                      ) : item.isCamouflaged ? (
+                        'Camuflado'
+                      ) : (
+                        'Normal'
+                      )}
                     </p>
                   </div>
-                  {active && (
+                  {locked ? (
+                    <span
+                      className="w-5 h-5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 flex items-center justify-center absolute top-2 right-2"
+                      aria-hidden="true"
+                    >
+                      <Lock className="w-2.5 h-2.5" />
+                    </span>
+                  ) : active ? (
                     <span
                       className="w-5 h-5 rounded-full bg-[#FF453A] text-white flex items-center justify-center absolute top-2 right-2"
                       aria-hidden="true"
                     >
                       <Check className="w-3 h-3 stroke-[3]" />
                     </span>
-                  )}
+                  ) : null}
                 </button>
               );
             })}
           </div>
+          {!canUseDisguise && (
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/30 text-[11px] text-amber-100 leading-snug flex items-start gap-2">
+              <Crown className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+              <span>
+                Os ícones camuflados (Calculadora, Notas, Clima, Treino e Compras) são exclusivos do{' '}
+                <strong className="text-white">Fundador</strong>, dos{' '}
+                <strong className="text-amber-200">Primeiros 100 VIP Fundadores</strong> e, após o
+                Beta gratuito, dos planos pagos.
+              </span>
+            </div>
+          )}
 
           {/* Step-by-step instructions when native prompt is unavailable or on iOS */}
           {(showInstructions || (isIOS && onTargetEntry)) && (
