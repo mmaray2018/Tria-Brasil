@@ -4,15 +4,16 @@ import { DISGUISE_EVENT_NAME, isDisguiseActive } from '../lib/appDisguise';
 interface FlamingHeartLogoProps {
   size?: 'xs' | 'sm' | 'md' | 'lg';
   onGradient?: boolean;
+  ignoreDisguise?: boolean;
   className?: string;
   decorative?: boolean;
 }
 
 const SIZE_CLASSES: Record<NonNullable<FlamingHeartLogoProps['size']>, string> = {
-  xs: 'w-5 h-6 -mt-1',
-  sm: 'w-7 h-8 -mt-1',
-  md: 'w-9 h-11 -mt-1',
-  lg: 'w-16 h-20',
+  xs: 'w-6 h-7 -mt-1',
+  sm: 'w-9 h-10 -mt-1.5',
+  md: 'w-11 h-12 -mt-1.5',
+  lg: 'w-28 h-32',
 };
 
 /**
@@ -22,6 +23,7 @@ const SIZE_CLASSES: Record<NonNullable<FlamingHeartLogoProps['size']>, string> =
 export const FlamingHeartLogo: React.FC<FlamingHeartLogoProps> = ({
   size = 'sm',
   onGradient = false,
+  ignoreDisguise = false,
   className = '',
   decorative = true,
 }) => {
@@ -44,7 +46,7 @@ export const FlamingHeartLogo: React.FC<FlamingHeartLogoProps> = ({
     };
   }, []);
 
-  if (isDisguised) {
+  if (isDisguised && !ignoreDisguise) {
     return null;
   }
 
@@ -68,7 +70,7 @@ export const FlamingHeartLogo: React.FC<FlamingHeartLogoProps> = ({
         viewBox="0 0 64 78"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="w-full h-full overflow-visible"
+        className="w-full h-full overflow-visible drop-shadow-[0_0_8px_rgba(255,107,43,0.58)]"
         focusable="false"
       >
         <defs>

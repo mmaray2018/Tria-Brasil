@@ -159,9 +159,11 @@ export const TinderSidebar: React.FC<TinderSidebarProps> = ({
             <p className="font-display text-sm font-bold text-white truncate leading-tight group-hover:underline">
               {session.name.split(' ')[0]}
             </p>
-            <p className="text-[11px] text-white/90 whitespace-nowrap leading-tight inline-flex items-center gap-1 overflow-visible">
-              <FlamingHeartLogo size="xs" onGradient />
-              <span className="truncate">Trisal Brasil</span>
+            <p className="text-[11px] text-white/95 whitespace-nowrap leading-tight inline-flex items-center gap-1.5 overflow-visible mt-0.5">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#090A0D]/80 ring-1 ring-white/25 overflow-visible shrink-0">
+                <FlamingHeartLogo size="xs" />
+              </span>
+              <span className="truncate font-semibold">Trisal Brasil</span>
             </p>
           </div>
         </button>
