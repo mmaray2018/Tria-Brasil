@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Crown, Lock, Shield, Smartphone } from 'lucide-react';
+import { CheckCircle2, Crown, Lock, Shield, Smartphone } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
   DISGUISE_EVENT_NAME,
@@ -18,9 +18,13 @@ export const AppDisguiseSettingsCard: React.FC<AppDisguiseSettingsCardProps> = (
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [disguise, setDisguise] = useState<AppDisguiseOption>(() => getStoredDisguise());
   const [modalOpen, setModalOpen] = useState(false);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    const sync = () => setDisguise(getStoredDisguise());
+    const sync = () => {
+      const next = getStoredDisguise();
+      setDisguise(next);
+    };
     window.addEventListener(DISGUISE_EVENT_NAME, sync);
     window.addEventListener('storage', sync);
     return () => {
@@ -87,6 +91,17 @@ export const AppDisguiseSettingsCard: React.FC<AppDisguiseSettingsCardProps> = (
           </div>
         )}
 
+        {savedNotice && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-xs text-emerald-100 leading-snug flex items-start gap-2"
+          >
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+            <span>{savedNotice}</span>
+          </div>
+        )}
+
         <p className="text-[11px] text-zinc-400 leading-relaxed">
           Aviso honesto: para mudar o <strong className="text-zinc-200">nome ou o ícone</strong> que
           já está na tela inicial do celular, é preciso desinstalar o atalho antigo e instalar o
@@ -126,6 +141,15 @@ export const AppDisguiseSettingsCard: React.FC<AppDisguiseSettingsCardProps> = (
         onTriggerNativeInstall={install}
         mode="settings"
         canUseDisguise={canUseDisguise}
+        onDisguiseChanged={(opt) => {
+          setDisguise(opt);
+          setSavedNotice(
+            opt.isCamouflaged
+              ? `Ícone alterado para "${opt.name}"! As notificações agora são discretas ("Você tem uma novidade").`
+              : 'Ícone voltou ao normal (Trisal Brasil)! O coração em chamas está ativo.'
+          );
+          window.setTimeout(() => setSavedNotice(null), 8000);
+        }}
       />
     </>
   );

@@ -26,6 +26,7 @@ export interface AppDisguiseOption {
 export const DISGUISE_STORAGE_KEY = 'tria_br_app_disguise_v1';
 export const DISGUISE_EVENT_NAME = 'tria:disguise-changed';
 export const DISGUISE_INSTALL_QUERY = 'instalar';
+const DISGUISE_NOTICE_KEY = 'tria_br_disguise_changed_notice_v1';
 
 /**
  * Ícone Camuflado (Privacidade) é liberado exclusivamente para:
@@ -158,7 +159,16 @@ export function detectDisguiseFromPath(pathname?: string): AppDisguiseId | null 
 export function getStoredDisguiseId(): AppDisguiseId {
   if (typeof window === 'undefined') return 'default';
 
-  // If opened from a dedicated /d/<disguise>.html entry point, prioritize and sync it.
+  try {
+    const raw = window.localStorage.getItem(DISGUISE_STORAGE_KEY);
+    if (isValidDisguiseId(raw)) {
+      return raw;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+
+  // Fallback when first opening a dedicated /d/<disguise>.html entry point without stored preference.
   const fromPath = detectDisguiseFromPath(window.location.pathname);
   if (fromPath) {
     try {
@@ -169,14 +179,6 @@ export function getStoredDisguiseId(): AppDisguiseId {
     return fromPath;
   }
 
-  try {
-    const raw = window.localStorage.getItem(DISGUISE_STORAGE_KEY);
-    if (isValidDisguiseId(raw)) {
-      return raw;
-    }
-  } catch {
-    // Ignore storage errors
-  }
   return 'default';
 }
 
@@ -186,6 +188,30 @@ export function getStoredDisguise(): AppDisguiseOption {
 
 export function isDisguiseActive(): boolean {
   return getStoredDisguise().isCamouflaged;
+}
+
+export function markDisguiseChangedNotice(id: AppDisguiseId): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(DISGUISE_NOTICE_KEY, id);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function consumeDisguiseChangedNotice(): AppDisguiseOption | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(DISGUISE_NOTICE_KEY);
+    if (!raw) return null;
+    window.sessionStorage.removeItem(DISGUISE_NOTICE_KEY);
+    if (isValidDisguiseId(raw)) {
+      return getDisguiseOption(raw);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return null;
 }
 
 export function saveDisguiseId(id: AppDisguiseId): AppDisguiseOption {
@@ -284,6 +310,7 @@ export function clearDisguiseInstallQuery(): void {
 export function navigateToDisguisePage(id: AppDisguiseId, openInstallPrompt = true): void {
   if (typeof window === 'undefined') return;
   const option = saveDisguiseId(id);
+  markDisguiseChangedNotice(option.id);
   const target = openInstallPrompt
     ? `${option.entryPath}?${DISGUISE_INSTALL_QUERY}=1`
     : option.entryPath;

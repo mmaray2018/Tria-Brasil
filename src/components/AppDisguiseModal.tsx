@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Check,
+  CheckCircle2,
   Clock,
   Crown,
   Download,
@@ -15,10 +16,13 @@ import {
 import {
   APP_DISGUISES,
   AppDisguiseId,
+  AppDisguiseOption,
+  consumeDisguiseChangedNotice,
   DISGUISE_COPY_SUBTITLE,
   getDisguiseOption,
   getStoredDisguiseId,
   isOnDisguiseEntry,
+  markDisguiseChangedNotice,
   navigateToDisguisePage,
   saveDisguiseId,
 } from '../lib/appDisguise';
@@ -33,6 +37,7 @@ interface AppDisguiseModalProps {
   mode?: 'install' | 'settings';
   initialSelectedId?: AppDisguiseId;
   canUseDisguise?: boolean;
+  onDisguiseChanged?: (option: AppDisguiseOption) => void;
 }
 
 export const AppDisguiseModal: React.FC<AppDisguiseModalProps> = ({
@@ -45,41 +50,95 @@ export const AppDisguiseModal: React.FC<AppDisguiseModalProps> = ({
   mode = 'install',
   initialSelectedId,
   canUseDisguise = false,
+  onDisguiseChanged,
 }) => {
   const [selectedId, setSelectedId] = useState<AppDisguiseId>(() =>
     initialSelectedId ?? getStoredDisguiseId()
   );
+  const [savedId, setSavedId] = useState<AppDisguiseId>(() => getStoredDisguiseId());
   const [showInstructions, setShowInstructions] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ kind: 'success' | 'info' | 'warning'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    const pending = consumeDisguiseChangedNotice();
+    if (!pending) return;
+    const msg = pending.isCamouflaged
+      ? `Ícone trocado para "${pending.name}"! As notificações agora aparecem como "Você tem uma novidade".`
+      : 'Ícone trocado para o normal (Trisal Brasil)! O coração em chamas está de volta.';
+    setToast(msg);
+    setFeedback({ kind: 'success', text: msg });
+    const timer = window.setTimeout(() => setToast(null), 6500);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
-    const raw = initialSelectedId ?? getStoredDisguiseId();
+    const current = getStoredDisguiseId();
+    const raw = initialSelectedId ?? current;
     const opt = getDisguiseOption(raw);
+    setSavedId(current);
     setSelectedId(opt.isCamouflaged && !canUseDisguise ? 'default' : raw);
     setShowInstructions(false);
-    setFeedback(null);
+    setFeedback((prev) => (prev?.kind === 'success' && toast ? prev : null));
     setBusy(false);
   }, [isOpen, initialSelectedId, canUseDisguise]);
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    if (!toast) return null;
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="fixed top-16 left-1/2 -translate-x-1/2 z-[90] w-[calc(100%-24px)] max-w-md rounded-2xl bg-[#0D1A14] border border-emerald-400/50 px-4 py-3 shadow-2xl flex items-start gap-2.5 text-xs text-emerald-100"
+      >
+        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+        <span className="flex-1 leading-snug font-medium">{toast}</span>
+        <button
+          type="button"
+          onClick={() => setToast(null)}
+          aria-label="Fechar confirmação"
+          className="text-emerald-300/80 hover:text-white shrink-0 cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+    );
+  }
 
   const selected = getDisguiseOption(selectedId);
   const onTargetEntry = isOnDisguiseEntry(selected.id);
   const canInstallNow = onTargetEntry && isInstallable;
 
+  const showConfirmationToast = (opt: AppDisguiseOption) => {
+    const message = opt.isCamouflaged
+      ? `Ícone trocado para "${opt.name}"! As notificações agora aparecem como "Você tem uma novidade".`
+      : 'Ícone trocado para o normal (Trisal Brasil)! O coração em chamas está de volta.';
+    setToast(message);
+    window.setTimeout(() => setToast(null), 6500);
+    onDisguiseChanged?.(opt);
+  };
+
   const handleSelect = (id: AppDisguiseId) => {
     const opt = getDisguiseOption(id);
     if (opt.isCamouflaged && !canUseDisguise) {
-      setFeedback(
-        'O ícone camuflado é exclusivo do Fundador, dos Primeiros 100 VIP Fundadores e (quando os planos abrirem) dos assinantes pagos.'
-      );
+      setFeedback({
+        kind: 'warning',
+        text: 'O ícone camuflado é exclusivo do Fundador, dos Primeiros 100 VIP Fundadores e (quando os planos abrirem) dos assinantes pagos.',
+      });
       return;
     }
     setSelectedId(id);
-    setFeedback(null);
     setShowInstructions(false);
+    setFeedback(
+      id !== savedId
+        ? {
+            kind: 'info',
+            text: `Você escolheu "${opt.name}". Toque no botão abaixo para confirmar e aplicar a troca.`,
+          }
+        : null
+    );
   };
 
   const handlePrimaryAction = async () => {
@@ -87,29 +146,40 @@ export const AppDisguiseModal: React.FC<AppDisguiseModalProps> = ({
 
     if (selected.isCamouflaged && !canUseDisguise) {
       setSelectedId('default');
-      setFeedback(
-        'Recurso exclusivo do Fundador, dos Primeiros 100 VIP Fundadores e de planos pagos futuros.'
-      );
+      setFeedback({
+        kind: 'warning',
+        text: 'Recurso exclusivo do Fundador, dos Primeiros 100 VIP Fundadores e de planos pagos futuros.',
+      });
       return;
     }
 
     // Save immediately so title, favicon, and discreet notifications match
-    saveDisguiseId(selected.id);
+    const saved = saveDisguiseId(selected.id);
+    setSavedId(saved.id);
+    showConfirmationToast(saved);
 
     // If the user is choosing a different disguise page than the current HTML entry,
     // navigate to /d/<id>.html?instalar=1 so the browser reads the native HTML manifest,
     // apple-touch-icon, title, and neutral theme-color directly with zero flash.
     if (!onTargetEntry && (!isInstalled || mode === 'install')) {
-      navigateToDisguisePage(selected.id, true);
+      setFeedback({
+        kind: 'success',
+        text: `Ícone confirmado: "${saved.name}". Abrindo versão ${saved.shortName}...`,
+      });
+      markDisguiseChangedNotice(saved.id);
+      window.setTimeout(() => {
+        navigateToDisguisePage(saved.id, true);
+      }, 380);
       return;
     }
 
     if (mode === 'settings' && isInstalled) {
-      setFeedback(
-        selected.isCamouflaged
-          ? `Disfarce "${selected.name}" salvo! As notificações já usam "Você tem uma novidade". Para mudar o ícone/nome na tela inicial, desinstale o atalho antigo e instale o novo.`
-          : 'Ícone normal salvo! Para mudar o ícone/nome na tela inicial, desinstale o atalho antigo e instale novamente.'
-      );
+      setFeedback({
+        kind: 'success',
+        text: saved.isCamouflaged
+          ? `Troca confirmada! Disfarce "${saved.name}" ativado. As notificações já usam "Você tem uma novidade". Para mudar o ícone na tela inicial, desinstale o atalho antigo e instale o novo.`
+          : 'Troca confirmada! Ícone normal (Trisal Brasil) ativado. Para mudar o ícone na tela inicial, desinstale o atalho antigo e instale novamente.',
+      });
       return;
     }
 
@@ -128,20 +198,49 @@ export const AppDisguiseModal: React.FC<AppDisguiseModalProps> = ({
       return;
     }
 
+    setFeedback({
+      kind: 'success',
+      text: saved.isCamouflaged
+        ? `Troca confirmada para "${saved.name}"! Siga o passo a passo acima para adicionar o atalho na tela inicial.`
+        : 'Troca confirmada para o ícone normal (Trisal Brasil)!',
+    });
     setShowInstructions(true);
   };
 
   const handleSaveOnlyInSettings = () => {
-    saveDisguiseId(selected.id);
-    setFeedback(
-      selected.isCamouflaged
-        ? `Preferência "${selected.name}" salva neste aparelho! As notificações já vão aparecer apenas como "Você tem uma novidade". Para trocar o ícone na tela inicial, desinstale o atalho antigo e instale o novo.`
-        : 'Preferência normal (Trisal Brasil) salva. Para voltar o ícone na tela inicial, desinstale o atalho antigo e instale novamente.'
-    );
+    if (selected.isCamouflaged && !canUseDisguise) {
+      setFeedback({
+        kind: 'warning',
+        text: 'Recurso exclusivo do Fundador, dos Primeiros 100 VIP Fundadores e de planos pagos futuros.',
+      });
+      return;
+    }
+    const saved = saveDisguiseId(selected.id);
+    setSavedId(saved.id);
+    showConfirmationToast(saved);
+    setFeedback({
+      kind: 'success',
+      text: saved.isCamouflaged
+        ? `Confirmado! "${saved.name}" salvo neste aparelho. As notificações já vão aparecer como "Você tem uma novidade".`
+        : 'Confirmado! Ícone normal (Trisal Brasil) salvo neste aparelho.',
+    });
   };
 
   const handleReinstallWithDisguise = () => {
-    navigateToDisguisePage(selected.id, true);
+    if (selected.isCamouflaged && !canUseDisguise) {
+      setFeedback({
+        kind: 'warning',
+        text: 'Recurso exclusivo do Fundador, dos Primeiros 100 VIP Fundadores e de planos pagos futuros.',
+      });
+      return;
+    }
+    setFeedback({
+      kind: 'success',
+      text: `Confirmado! Abrindo instalador com ícone "${selected.name}"...`,
+    });
+    window.setTimeout(() => {
+      navigateToDisguisePage(selected.id, true);
+    }, 350);
   };
 
   return (
@@ -390,18 +489,35 @@ export const AppDisguiseModal: React.FC<AppDisguiseModalProps> = ({
             iguais.
           </p>
 
-          {feedback && (
-            <p
-              role="status"
-              className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-200 leading-relaxed"
-            >
-              {feedback}
-            </p>
-          )}
         </div>
 
-        {/* Footer Actions */}
-        <div className="p-4 border-t border-white/[0.08] bg-[#0B090B] space-y-2">
+        {/* Footer Actions + Pinned Confirmation Notice (always visible on mobile!) */}
+        <div className="p-4 border-t border-white/[0.08] bg-[#0B090B] space-y-2.5">
+          {feedback && (
+            <div
+              role="status"
+              aria-live="polite"
+              className={`p-3 rounded-xl border text-xs leading-snug flex items-start gap-2 ${
+                feedback.kind === 'success'
+                  ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-100'
+                  : feedback.kind === 'warning'
+                    ? 'bg-amber-500/15 border-amber-400/40 text-amber-100'
+                    : 'bg-sky-500/12 border-sky-400/35 text-sky-100'
+              }`}
+            >
+              <CheckCircle2
+                className={`w-4 h-4 shrink-0 mt-0.5 ${
+                  feedback.kind === 'success'
+                    ? 'text-emerald-400'
+                    : feedback.kind === 'warning'
+                      ? 'text-amber-300'
+                      : 'text-sky-300'
+                }`}
+              />
+              <span>{feedback.text}</span>
+            </div>
+          )}
+
           <button
             type="button"
             disabled={busy}
@@ -413,14 +529,14 @@ export const AppDisguiseModal: React.FC<AppDisguiseModalProps> = ({
               {busy
                 ? 'Abrindo instalação...'
                 : !onTargetEntry && (!isInstalled || mode === 'install')
-                  ? `Continuar com ícone ${selected.shortName}`
+                  ? `Confirmar e trocar para ${selected.shortName}`
                   : canInstallNow
                     ? `Instalar como ${selected.shortName}`
                     : isIOS
-                      ? `Ver passo a passo (${selected.shortName})`
+                      ? `Confirmar ${selected.shortName} (ver passo a passo)`
                       : mode === 'settings' && isInstalled
-                        ? 'Salvar preferência'
-                        : `Instalar como ${selected.shortName}`}
+                        ? `Confirmar e salvar ${selected.shortName}`
+                        : `Confirmar ícone ${selected.shortName}`}
             </span>
           </button>
 
