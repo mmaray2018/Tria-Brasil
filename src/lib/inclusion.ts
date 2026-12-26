@@ -25,10 +25,11 @@ export const PRONOUN_SUGGESTIONS: string[] = [
 export const PREJUDICE_REPORT_REASON = 'Preconceito / discriminação';
 
 export const STANDARD_REPORT_REASONS: string[] = [
+  'Não respeitou o "não" / insistência',
   PREJUDICE_REPORT_REASON,
   'Assédio ou desrespeito',
-  'Perfil falso ou golpe',
   'Vazamento de foto ou print',
+  'Perfil falso ou golpe',
   'Menor de 18 anos / conteúdo ilegal',
   'Outro motivo',
 ];

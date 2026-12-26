@@ -116,6 +116,7 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [safetyAction, setSafetyAction] = useState<'none' | 'block' | 'report' | 'unmatch'>('none');
   const [reportReason, setReportReason] = useState<string>(CHAT_REPORT_REASONS[0]);
+  const [reportDetails, setReportDetails] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [panelPhotoIdx, setPanelPhotoIdx] = useState(0);
   const [remoteTypingActive, setRemoteTypingActive] = useState(false);
@@ -962,6 +963,20 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
+                  onClick={() => {
+                    setReportReason(CHAT_REPORT_REASONS[0]);
+                    setReportDetails('');
+                    setSafetyAction('report');
+                  }}
+                  aria-label="Denunciar este perfil"
+                  title="Denúncia confidencial (não é não)"
+                  className="min-h-[36px] px-2.5 rounded-full bg-[#1C1216] hover:bg-[#FF453A]/25 border border-[#FF453A]/35 text-[#FF8A84] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                >
+                  <Flag className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Denunciar</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setDrawerOpen(true)}
                   aria-label="Ver perfil e segurança"
                   className="xl:hidden w-9 h-9 rounded-full bg-[#171A24] hover:bg-[#222736] border border-white/10 text-zinc-200 flex items-center justify-center cursor-pointer"
@@ -1038,37 +1053,68 @@ export const MatchesChat: React.FC<MatchesChatProps> = ({
             )}
 
             {safetyAction === 'report' && (
-              <div className="px-4 sm:px-6 py-3 bg-[#1A1215] border-b border-[#FF453A]/30 flex flex-wrap items-center gap-2.5 text-xs">
-                <span className="text-zinc-200 font-medium">Motivo:</span>
-                <select
-                  aria-label="Motivo da denúncia no chat"
-                  value={reportReason}
-                  onChange={(e) => setReportReason(e.target.value)}
-                  className="flex-1 min-w-[180px] px-3 py-1.5 rounded-lg bg-[#090A0D] border border-white/10 text-zinc-100 text-xs focus:border-[#FF5864] focus:outline-none"
-                >
-                  {CHAT_REPORT_REASONS.map((reason) => (
-                    <option key={reason} value={reason} className="bg-[#12141A]">
-                      {reason}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={() => setSafetyAction('none')}
-                  className="min-h-[34px] px-3 py-1 rounded-lg bg-[#1A1E27] text-zinc-300 cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onBlockProfile(activeProfile.id, `Denúncia no chat: ${reportReason}`);
-                    setSafetyAction('none');
-                  }}
-                  className="min-h-[34px] px-3 py-1 rounded-lg bg-[#FF453A] text-white font-semibold cursor-pointer whitespace-nowrap"
-                >
-                  Denunciar e bloquear
-                </button>
+              <div className="px-4 sm:px-6 py-3.5 bg-[#1A1215] border-b border-[#FF453A]/35 space-y-2.5 text-xs">
+                <div className="space-y-0.5">
+                  <p className="font-bold text-white inline-flex items-center gap-1.5">
+                    <Flag className="w-3.5 h-3.5 text-[#FF5864]" />
+                    <span>Não é não · Denúncia confidencial</span>
+                  </p>
+                  <p className="text-[11px] text-zinc-300 leading-snug">
+                    Não toleramos nenhum desconforto ou desrespeito. Sua denúncia é sigilosa e levada
+                    muito a sério — a pessoa é bloqueada imediatamente para você.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Motivo da denúncia no chat"
+                    value={reportReason}
+                    onChange={(e) => setReportReason(e.target.value)}
+                    className="flex-1 min-w-[200px] min-h-[36px] px-3 py-1.5 rounded-lg bg-[#090A0D] border border-white/15 text-zinc-100 text-xs focus:border-[#FF5864] focus:outline-none"
+                  >
+                    {CHAT_REPORT_REASONS.map((reason) => (
+                      <option key={reason} value={reason} className="bg-[#12141A]">
+                        {reason}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <textarea
+                  rows={2}
+                  maxLength={220}
+                  value={reportDetails}
+                  onChange={(e) => setReportDetails(e.target.value)}
+                  placeholder="Conte em poucas palavras o que aconteceu (opcional)..."
+                  className="w-full px-3 py-2 rounded-lg bg-[#090A0D] border border-white/15 text-zinc-100 text-xs focus:border-[#FF5864] focus:outline-none resize-none"
+                />
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSafetyAction('none');
+                      setReportDetails('');
+                    }}
+                    className="min-h-[34px] px-3 py-1 rounded-lg bg-[#1A1E27] text-zinc-300 cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const detail = reportDetails.trim();
+                      onBlockProfile(
+                        activeProfile.id,
+                        detail
+                          ? `Denúncia no chat: ${reportReason} — ${detail}`
+                          : `Denúncia no chat: ${reportReason}`
+                      );
+                      setSafetyAction('none');
+                      setReportDetails('');
+                    }}
+                    className="min-h-[34px] px-3.5 py-1 rounded-lg bg-[#FF453A] hover:bg-[#FF5B52] text-white font-bold cursor-pointer whitespace-nowrap"
+                  >
+                    Denunciar e bloquear
+                  </button>
+                </div>
               </div>
             )}
 

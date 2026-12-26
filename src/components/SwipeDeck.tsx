@@ -140,6 +140,7 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
   const [blockConfirmId, setBlockConfirmId] = useState<string | null>(null);
   const [reportOpenId, setReportOpenId] = useState<string | null>(null);
   const [reportReason, setReportReason] = useState<string>(REPORT_REASONS[0]);
+  const [reportDetails, setReportDetails] = useState('');
   const [alertBusy, setAlertBusy] = useState(false);
 
   const startPosRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
@@ -170,6 +171,7 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
     setPhotoIndex(0);
     setBlockConfirmId(null);
     setReportOpenId(null);
+    setReportDetails('');
   }, [currentProfile?.id]);
 
   const triggerSwipe = (direction: 'left' | 'right' | 'super') => {
@@ -748,6 +750,98 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                   )}
                 </div>
 
+                {/* Quick-tap confidential report button right on the card */}
+                {!currentProfile.isExample && (
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setBlockConfirmId(null);
+                      setReportReason(REPORT_REASONS[0]);
+                      setReportDetails('');
+                      setReportOpenId(currentProfile.id);
+                    }}
+                    title="Denunciar este perfil (sigiloso · não é não)"
+                    aria-label="Denunciar este perfil"
+                    className="absolute top-5 right-3 z-20 min-h-[34px] px-2.5 rounded-full bg-black/55 hover:bg-[#FF453A]/85 border border-white/20 text-[11px] font-semibold text-white backdrop-blur-sm inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <Flag className="w-3.5 h-3.5 text-[#FF6961]" />
+                    <span>Denunciar</span>
+                  </button>
+                )}
+
+                {/* Inline confidential report modal directly over the card */}
+                {reportOpenId === currentProfile.id && (
+                  <div
+                    role="dialog"
+                    aria-label="Denúncia confidencial"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => e.stopPropagation()}
+                    className="absolute inset-0 z-30 bg-[#090A0D]/92 backdrop-blur-md p-5 flex flex-col justify-center gap-3 text-xs"
+                  >
+                    <div className="space-y-1">
+                      <p className="font-display text-base font-extrabold text-white inline-flex items-center gap-2">
+                        <Flag className="w-4 h-4 text-[#FF5864]" />
+                        <span>Não é não · Denúncia confidencial</span>
+                      </p>
+                      <p className="text-[11px] text-zinc-300 leading-snug">
+                        Não toleramos nenhum tipo de desconforto ou desrespeito. Sua denúncia é
+                        totalmente sigilosa, levada muito a sério e o perfil deixa de aparecer para você.
+                      </p>
+                    </div>
+                    <select
+                      aria-label="Motivo da denúncia"
+                      value={reportReason}
+                      onChange={(e) => setReportReason(e.target.value)}
+                      className="w-full min-h-[40px] px-3 rounded-xl bg-[#12141A] border border-white/15 text-zinc-100 text-xs focus:border-[#FF5864] focus:outline-none"
+                    >
+                      {REPORT_REASONS.map((r) => (
+                        <option key={r} value={r} className="bg-[#12141A]">
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                    <textarea
+                      rows={3}
+                      maxLength={220}
+                      value={reportDetails}
+                      onChange={(e) => setReportDetails(e.target.value)}
+                      placeholder="Conte em poucas palavras o que aconteceu (opcional)..."
+                      className="w-full px-3 py-2 rounded-xl bg-[#12141A] border border-white/15 text-zinc-100 text-xs focus:border-[#FF5864] focus:outline-none resize-none"
+                    />
+                    <div className="flex gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReportOpenId(null);
+                          setReportDetails('');
+                        }}
+                        className="flex-1 min-h-[40px] rounded-xl bg-[#1A1E27] hover:bg-white/10 text-zinc-200 font-semibold cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const detail = reportDetails.trim();
+                          onBlockProfile(
+                            currentProfile.id,
+                            detail
+                              ? `Denúncia: ${reportReason} — ${detail}`
+                              : `Denúncia: ${reportReason}`
+                          );
+                          setReportOpenId(null);
+                          setReportDetails('');
+                        }}
+                        className="flex-1 min-h-[40px] rounded-xl bg-[#FF453A] hover:bg-[#FF5B52] text-white font-bold cursor-pointer"
+                      >
+                        Denunciar e bloquear
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Desktop Photo Arrows (appear cleanly when profile has 2+ photos) */}
                 {currentPhotos.length > 1 && (
                   <>
@@ -1103,7 +1197,11 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                         </div>
                       </div>
                     ) : reportOpenId === currentProfile.id ? (
-                      <div className="p-3 rounded-xl bg-[#1C1216] border border-[#FF453A]/35 space-y-2 text-xs">
+                      <div className="p-3.5 rounded-xl bg-[#1C1216] border border-[#FF453A]/35 space-y-2 text-xs">
+                        <p className="font-bold text-white">Não é não · Denúncia confidencial</p>
+                        <p className="text-[11px] text-zinc-300 leading-snug">
+                          Todas as denúncias são sigilosas e analisadas com prioridade.
+                        </p>
                         <select
                           aria-label="Motivo da denúncia"
                           value={reportReason}
@@ -1116,10 +1214,21 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                             </option>
                           ))}
                         </select>
+                        <textarea
+                          rows={2}
+                          maxLength={220}
+                          value={reportDetails}
+                          onChange={(e) => setReportDetails(e.target.value)}
+                          placeholder="Detalhes opcionais..."
+                          className="w-full px-3 py-2 rounded-lg bg-[#090A0D] border border-white/10 text-zinc-100 text-xs resize-none"
+                        />
                         <div className="flex gap-2">
                           <button
                             type="button"
-                            onClick={() => setReportOpenId(null)}
+                            onClick={() => {
+                              setReportOpenId(null);
+                              setReportDetails('');
+                            }}
                             className="flex-1 min-h-[36px] rounded-lg bg-[#1A1E27] text-zinc-300 cursor-pointer"
                           >
                             Cancelar
@@ -1127,8 +1236,15 @@ export const SwipeDeck: React.FC<SwipeDeckProps> = ({
                           <button
                             type="button"
                             onClick={() => {
-                              onBlockProfile(currentProfile.id, `Denúncia: ${reportReason}`);
+                              const detail = reportDetails.trim();
+                              onBlockProfile(
+                                currentProfile.id,
+                                detail
+                                  ? `Denúncia: ${reportReason} — ${detail}`
+                                  : `Denúncia: ${reportReason}`
+                              );
                               setReportOpenId(null);
+                              setReportDetails('');
                             }}
                             className="flex-1 min-h-[36px] rounded-lg bg-[#FF453A] text-white font-semibold cursor-pointer"
                           >

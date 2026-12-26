@@ -277,15 +277,43 @@ function mapSecurityEvent(row: Record<string, unknown>): FounderAlertItem | null
   if (!id) return null;
   const createdAt = String(row.created_at ?? '');
   if (!createdAt) return null;
+  const eventType = String(row.event_type ?? '');
   const severity = String(row.severity ?? 'medium');
   const details = typeof row.details === 'string' && row.details.trim() ? row.details.trim() : 'Evento registrado.';
+  const isReport = eventType === 'denuncia_usuario';
   return {
     id: `sec_${id}`,
     category: 'security',
-    title: `Alerta de segurança (${severity.toUpperCase()})`,
+    title: isReport
+      ? `Denúncia recebida (${severity.toUpperCase()})`
+      : `Alerta de segurança (${severity.toUpperCase()})`,
     body: details,
     createdAt,
-    targetSection: 'security',
+    targetSection: isReport ? 'moderation' : 'security',
+    tone: 'red',
+  };
+}
+
+function mapReportBlockEvent(
+  row: Record<string, unknown>,
+  profileNameById: Map<string, string>
+): FounderAlertItem | null {
+  const id = String(row.id ?? '');
+  if (!id) return null;
+  const reason = typeof row.reason === 'string' ? row.reason.trim() : '';
+  const lower = reason.toLowerCase();
+  if (!lower.includes('denúncia') && !lower.includes('denuncia')) return null;
+  const createdAt = String(row.created_at ?? '');
+  if (!createdAt) return null;
+  const blockedId = String(row.blocked_id ?? '');
+  const targetName = profileNameById.get(blockedId) || blockedId || 'perfil';
+  return {
+    id: `rpt_${id}_${reason.slice(0, 24)}`,
+    category: 'security',
+    title: `Denúncia contra ${targetName}`,
+    body: reason,
+    createdAt,
+    targetSection: 'moderation',
     tone: 'red',
   };
 }
@@ -435,7 +463,7 @@ export const FounderNotificationsCenter: React.FC<FounderNotificationsCenterProp
     if (!isFounder || !isSupabaseConfigured || !supabase) return;
     if (initializedRef.current && typeof document !== 'undefined' && document.hidden) return;
 
-    const [profilesRes, visitsRes, securityRes] = await Promise.all([
+    const [profilesRes, visitsRes, securityRes, blocksRes] = await Promise.all([
       supabase
         .from('profiles')
         .select(
@@ -450,9 +478,14 @@ export const FounderNotificationsCenter: React.FC<FounderNotificationsCenterProp
         .limit(35),
       supabase
         .from('security_events')
-        .select('id, severity, details, created_at')
+        .select('id, event_type, severity, details, created_at')
         .order('created_at', { ascending: false })
         .limit(20),
+      supabase
+        .from('blocks')
+        .select('id, blocker_id, blocked_id, reason, created_at')
+        .order('created_at', { ascending: false })
+        .limit(25),
     ]);
 
     const nameById = new Map<string, string>(profileNameByIdRef.current);
@@ -481,6 +514,13 @@ export const FounderNotificationsCenter: React.FC<FounderNotificationsCenterProp
     if (!securityRes.error && Array.isArray(securityRes.data)) {
       for (const row of securityRes.data as Array<Record<string, unknown>>) {
         const item = mapSecurityEvent(row);
+        if (item) collected.push(item);
+      }
+    }
+
+    if (!blocksRes.error && Array.isArray(blocksRes.data)) {
+      for (const row of blocksRes.data as Array<Record<string, unknown>>) {
+        const item = mapReportBlockEvent(row, nameById);
         if (item) collected.push(item);
       }
     }
@@ -536,6 +576,16 @@ export const FounderNotificationsCenter: React.FC<FounderNotificationsCenterProp
           const row = payload.new as Record<string, unknown> | undefined;
           if (!row) return;
           const item = mapSecurityEvent(row);
+          if (item) pushIncomingAlerts([item], true);
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'blocks' },
+        (payload) => {
+          const row = payload.new as Record<string, unknown> | undefined;
+          if (!row) return;
+          const item = mapReportBlockEvent(row, profileNameByIdRef.current);
           if (item) pushIncomingAlerts([item], true);
         }
       )

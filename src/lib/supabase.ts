@@ -855,11 +855,14 @@ export async function recordBlockInSupabase(
 ): Promise<void> {
   if (!supabase) return;
   try {
-    await supabase.from('blocks').upsert({
-      blocker_id: blockerId,
-      blocked_id: blockedId,
-      reason: reason ? reason.slice(0, 240) : null,
-    });
+    await supabase.from('blocks').upsert(
+      {
+        blocker_id: blockerId,
+        blocked_id: blockedId,
+        reason: reason ? reason.slice(0, 360) : null,
+      },
+      { onConflict: 'blocker_id,blocked_id' }
+    );
   } catch {
     // Graceful fallback
   }

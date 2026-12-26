@@ -1082,10 +1082,10 @@ export default function App() {
     }
     setExampleNotice(
       reason
-        ? 'Denúncia registrada e perfil bloqueado. Ele não aparecerá mais para você.'
+        ? 'Denúncia recebida em sigilo e perfil bloqueado. Não é não — vamos analisar com prioridade.'
         : 'Perfil bloqueado. Ele não aparecerá mais para você.'
     );
-    window.setTimeout(() => setExampleNotice(null), 4000);
+    window.setTimeout(() => setExampleNotice(null), 5000);
   };
 
   const handleEnableRegionalAlerts = async () => {
