@@ -57,7 +57,10 @@ import {
 } from '../lib/founderVip';
 import { isPrejudiceReportReason } from '../lib/inclusion';
 import { deletePrivateSelfie, getFounderSelfieSignedUrl } from '../lib/storage';
-import { describeMatchScore } from '../lib/faceVerify';
+import {
+  describeMatchScore,
+  getFacialVerificationAudit,
+} from '../lib/faceVerify';
 import {
   AdminProfileRow,
   FounderDashboardData,
@@ -87,7 +90,7 @@ const TrendRadarPanel = React.lazy(() =>
 import { FounderVipBadge } from './FounderVipBadge';
 import { VerifiedBadge } from './VerifiedBadge';
 
-type AdminSection =
+export type AdminSection =
   | 'overview'
   | 'visits'
   | 'users'
@@ -103,6 +106,8 @@ type AdminSection =
 interface AdminPanelProps {
   isFounder: boolean;
   onRefreshPublicData?: () => void;
+  externalSection?: AdminSection | null;
+  onExternalSectionConsumed?: () => void;
 }
 
 const APP_PUBLIC_URL = 'https://www.trisalbrasil.com/';
@@ -152,6 +157,8 @@ const DEVICE_LABEL: Record<'mobile' | 'tablet' | 'desktop', string> = {
 export const AdminPanel: React.FC<AdminPanelProps> = ({
   isFounder,
   onRefreshPublicData,
+  externalSection,
+  onExternalSectionConsumed,
 }) => {
   const [section, setSection] = useState<AdminSection>('overview');
   const [data, setData] = useState<FounderDashboardData | null>(null);
@@ -159,7 +166,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [facialFilter, setFacialFilter] = useState<
+    'all' | 'verified_biometric' | 'pending_review' | 'not_verified' | 'badge_without_proof'
+  >('all');
   const [confirmKey, setConfirmKey] = useState<string | null>(null);
+  const [pendingApprovalWarning, setPendingApprovalWarning] = useState<{
+    profileId: string;
+    name: string;
+    reason: string;
+    selfiePath?: string | null;
+    source: 'row' | 'modal';
+  } | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [copiedLinkKey, setCopiedLinkKey] = useState<string | null>(null);
   const [radarSelectedBannerId, setRadarSelectedBannerId] = useState<string | null>(null);
@@ -172,8 +189,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     url: string;
     profileImageUrl?: string | null;
     selfiePath?: string | null;
+    selfieStatus?: AdminProfileRow['selfieStatus'];
     faceMatchScore?: number | null;
     faceLivenessOk?: boolean;
+    selfieSubmittedAt?: string | null;
     verifiedSelfie?: boolean;
   } | null>(null);
 
@@ -196,6 +215,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   useEffect(() => {
     void loadDashboard();
   }, [loadDashboard]);
+
+  useEffect(() => {
+    if (externalSection) {
+      setSection(externalSection);
+      onExternalSectionConsumed?.();
+    }
+  }, [externalSection, onExternalSectionConsumed]);
 
   const showNotice = (msg: string) => {
     setFeedback(msg);
@@ -465,18 +491,46 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const query = searchQuery.trim().toLowerCase();
 
+  const facialCounts = useMemo(() => {
+    const list = data?.profiles ?? [];
+    const counts = {
+      all: list.length,
+      verified_biometric: 0,
+      pending_review: 0,
+      not_verified: 0,
+      badge_without_proof: 0,
+    };
+    for (const p of list) {
+      const audit = getFacialVerificationAudit(p);
+      if (audit.kind === 'verified_biometric') counts.verified_biometric += 1;
+      else if (audit.kind === 'pending_review') counts.pending_review += 1;
+      else if (audit.kind === 'badge_without_proof') counts.badge_without_proof += 1;
+      else counts.not_verified += 1;
+    }
+    return counts;
+  }, [data]);
+
   const filteredProfiles = useMemo(() => {
     const list = data?.profiles ?? [];
-    if (!query) return list;
-    return list.filter(
-      (p) =>
+    return list.filter((p) => {
+      if (facialFilter !== 'all') {
+        const audit = getFacialVerificationAudit(p);
+        if (facialFilter === 'not_verified') {
+          if (audit.kind !== 'not_verified' && audit.kind !== 'rejected') return false;
+        } else if (audit.kind !== facialFilter) {
+          return false;
+        }
+      }
+      if (!query) return true;
+      return (
         p.name.toLowerCase().includes(query) ||
         (p.email ?? '').toLowerCase().includes(query) ||
         p.city.toLowerCase().includes(query) ||
         p.state.toLowerCase().includes(query) ||
         p.type.toLowerCase().includes(query)
-    );
-  }, [data, query]);
+      );
+    });
+  }, [data, query, facialFilter]);
 
   const filteredMessages = useMemo(() => {
     const list = data?.messages ?? [];
@@ -535,10 +589,40 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       url,
       profileImageUrl: profile.imageUrl,
       selfiePath: profile.selfiePath,
+      selfieStatus: profile.selfieStatus,
       faceMatchScore: profile.faceMatchScore,
       faceLivenessOk: profile.faceLivenessOk,
+      selfieSubmittedAt: profile.selfieSubmittedAt,
       verifiedSelfie: profile.verifiedSelfie,
     });
+  };
+
+  const requestApproveSelfie = (
+    profile: Pick<
+      AdminProfileRow,
+      | 'id'
+      | 'name'
+      | 'verifiedSelfie'
+      | 'selfieStatus'
+      | 'selfiePath'
+      | 'faceMatchScore'
+      | 'faceLivenessOk'
+      | 'selfieSubmittedAt'
+    >,
+    source: 'row' | 'modal'
+  ) => {
+    const audit = getFacialVerificationAudit(profile);
+    if (audit.needsApprovalWarning && audit.warningReason) {
+      setPendingApprovalWarning({
+        profileId: profile.id,
+        name: profile.name,
+        reason: audit.warningReason,
+        selfiePath: profile.selfiePath,
+        source,
+      });
+      return;
+    }
+    void handleToggleSelfie(profile.id, false, profile.selfiePath);
   };
 
   const handleChangePlan = async (profileId: string, planTier: PlanTier) => {
@@ -1333,6 +1417,122 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
               )}
 
+              {/* Facial verification guide & filter chips */}
+              <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-sm font-bold text-white">
+                      Guia de Verificação Facial (Selo Azul)
+                    </h2>
+                    <p className="text-[11px] text-zinc-400">
+                      Confira sempre o selo abaixo antes de confiar ou liberar o Selo Azul. Aprovar conta sem prova facial dispara um aviso de segurança.
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]">
+                  <div className="rounded-xl bg-emerald-500/10 border border-emerald-400/25 px-3 py-2 text-emerald-200">
+                    <p className="font-bold">Verde · Facial OK</p>
+                    <p className="text-emerald-200/80">Passou pela câmera + prova de vida + nota de compatibilidade.</p>
+                  </div>
+                  <div className="rounded-xl bg-amber-500/10 border border-amber-400/30 px-3 py-2 text-amber-200">
+                    <p className="font-bold">Âmbar · Atenção</p>
+                    <p className="text-amber-200/80">Selfie pendente OU Selo Azul ativo sem prova facial completa.</p>
+                  </div>
+                  <div className="rounded-xl bg-red-500/10 border border-red-400/25 px-3 py-2 text-red-200">
+                    <p className="font-bold">Vermelho · Recusada</p>
+                    <p className="text-red-200/80">Selfie recusada na revisão. Não liberar sem nova verificação.</p>
+                  </div>
+                  <div className="rounded-xl bg-zinc-800/70 border border-white/10 px-3 py-2 text-zinc-300">
+                    <p className="font-bold">Cinza · Não verificada</p>
+                    <p className="text-zinc-400">Ainda não passou pelo reconhecimento facial ao vivo.</p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {(
+                    [
+                      ['all', `Todos (${facialCounts.all})`],
+                      ['verified_biometric', `Facial OK (${facialCounts.verified_biometric})`],
+                      ['pending_review', `Pendentes (${facialCounts.pending_review})`],
+                      ['badge_without_proof', `Selo SEM prova (${facialCounts.badge_without_proof})`],
+                      ['not_verified', `Sem verificação (${facialCounts.not_verified})`],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setFacialFilter(key)}
+                      className={`min-h-[32px] px-3 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
+                        facialFilter === key
+                          ? key === 'badge_without_proof'
+                            ? 'bg-amber-400 text-[#090A0D] border-amber-300'
+                            : 'bg-white text-[#090A0D] border-white'
+                          : 'bg-[#090A0D] text-zinc-300 border-white/10 hover:border-white/25'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Facial verification guide & filter chips */}
+              <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-sm font-bold text-white">
+                      Guia de Verificação Facial (Selo Azul)
+                    </h2>
+                    <p className="text-[11px] text-zinc-400">
+                      Confira sempre o selo abaixo antes de confiar ou liberar o Selo Azul. Aprovar conta sem prova facial dispara um aviso de segurança.
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]">
+                  <div className="rounded-xl bg-emerald-500/10 border border-emerald-400/25 px-3 py-2 text-emerald-200">
+                    <p className="font-bold">Verde · Facial OK</p>
+                    <p className="text-emerald-200/80">Passou pela câmera + prova de vida + nota de compatibilidade.</p>
+                  </div>
+                  <div className="rounded-xl bg-amber-500/10 border border-amber-400/30 px-3 py-2 text-amber-200">
+                    <p className="font-bold">Âmbar · Atenção</p>
+                    <p className="text-amber-200/80">Selfie pendente OU Selo Azul ativo sem prova facial completa.</p>
+                  </div>
+                  <div className="rounded-xl bg-red-500/10 border border-red-400/25 px-3 py-2 text-red-200">
+                    <p className="font-bold">Vermelho · Recusada</p>
+                    <p className="text-red-200/80">Selfie recusada na revisão. Não liberar sem nova verificação.</p>
+                  </div>
+                  <div className="rounded-xl bg-zinc-800/70 border border-white/10 px-3 py-2 text-zinc-300">
+                    <p className="font-bold">Cinza · Não verificada</p>
+                    <p className="text-zinc-400">Ainda não passou pelo reconhecimento facial ao vivo.</p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {(
+                    [
+                      ['all', `Todos (${facialCounts.all})`],
+                      ['verified_biometric', `Facial OK (${facialCounts.verified_biometric})`],
+                      ['pending_review', `Pendentes (${facialCounts.pending_review})`],
+                      ['badge_without_proof', `Selo SEM prova (${facialCounts.badge_without_proof})`],
+                      ['not_verified', `Sem verificação (${facialCounts.not_verified})`],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setFacialFilter(key)}
+                      className={`min-h-[32px] px-3 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
+                        facialFilter === key
+                          ? key === 'badge_without_proof'
+                            ? 'bg-amber-400 text-[#090A0D] border-amber-300'
+                            : 'bg-white text-[#090A0D] border-white'
+                          : 'bg-[#090A0D] text-zinc-300 border-white/10 hover:border-white/25'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Profiles management */}
               <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] overflow-hidden">
                 <div className="px-5 py-3.5 border-b border-white/[0.07]">
@@ -1348,6 +1548,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       const visit =
                         visitStats.lastByProfile.get(p.id) ||
                         (p.authUserId ? visitStats.lastByAuth.get(p.authUserId) : undefined);
+                      const facialAudit = getFacialVerificationAudit(p);
+                      const facialBadgeClass =
+                        facialAudit.tone === 'emerald'
+                          ? 'bg-emerald-500/12 border-emerald-400/35 text-emerald-200'
+                          : facialAudit.tone === 'amber'
+                            ? 'bg-amber-500/15 border-amber-400/40 text-amber-200'
+                            : facialAudit.tone === 'red'
+                              ? 'bg-red-500/15 border-red-400/35 text-red-200'
+                              : 'bg-zinc-800/80 border-white/10 text-zinc-300';
+                      const isRowApprovalWarnOpen =
+                        pendingApprovalWarning?.source === 'row' &&
+                        pendingApprovalWarning.profileId === p.id;
                       return (
                       <div
                         key={p.id}
@@ -1454,7 +1666,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               )}
                               {' · Cadastro: '}
                               {formatDateTime(p.createdAt)}
+                              {p.lastLogoutAt ? ` · Última saída: ${formatDateTime(p.lastLogoutAt)}` : ''}
                             </p>
+                            <div
+                              className={`inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border px-2.5 py-1.5 text-[11px] max-w-2xl ${facialBadgeClass}`}
+                            >
+                              <span className="font-bold inline-flex items-center gap-1">
+                                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                                {facialAudit.shortLabel}
+                              </span>
+                              <span className="opacity-85">· {facialAudit.detail}</span>
+                              {p.selfieSubmittedAt && (
+                                <span className="opacity-75 font-mono-num">
+                                  · Data: {formatDateTime(p.selfieSubmittedAt)}
+                                </span>
+                              )}
+                            </div>
                             {isFounderVipActive(p) && (
                               <p className="text-[11px] text-amber-200/95 bg-amber-500/10 border border-amber-400/25 rounded-lg px-2.5 py-1.5 leading-snug max-w-xl">
                                 <span className="font-bold text-amber-300">
@@ -1549,16 +1776,56 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 <Eye className="w-3.5 h-3.5" />
                                 <span>Ver selfie</span>
                               </button>
-                              <button
-                                type="button"
-                                disabled={busyKey === `selfie_${p.id}`}
-                                onClick={() =>
-                                  void handleToggleSelfie(p.id, p.verifiedSelfie, p.selfiePath)
-                                }
-                                className="min-h-[38px] px-3 py-1 rounded-lg bg-[#181B23] hover:bg-[#222634] border border-white/10 text-xs font-medium text-zinc-200 cursor-pointer"
-                              >
-                                {p.verifiedSelfie ? 'Remover selfie' : 'Aprovar selfie'}
-                              </button>
+                              {isRowApprovalWarnOpen ? (
+                                <div className="rounded-xl bg-amber-500/15 border border-amber-400/45 p-2.5 text-[11px] text-amber-100 max-w-xs space-y-2">
+                                  <p className="font-bold text-amber-300">
+                                    Atenção antes de dar Selo Azul!
+                                  </p>
+                                  <p className="leading-snug">{pendingApprovalWarning.reason}</p>
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      disabled={busyKey === `selfie_${p.id}`}
+                                      onClick={() => {
+                                        const target = pendingApprovalWarning;
+                                        setPendingApprovalWarning(null);
+                                        if (target) {
+                                          void handleToggleSelfie(
+                                            target.profileId,
+                                            false,
+                                            target.selfiePath
+                                          );
+                                        }
+                                      }}
+                                      className="min-h-[32px] px-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#090A0D] font-bold cursor-pointer"
+                                    >
+                                      Sim, liberar mesmo assim
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setPendingApprovalWarning(null)}
+                                      className="min-h-[32px] px-2.5 rounded-lg bg-[#181B23] hover:bg-white/10 text-zinc-200 cursor-pointer"
+                                    >
+                                      Cancelar
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={busyKey === `selfie_${p.id}`}
+                                  onClick={() => {
+                                    if (p.verifiedSelfie) {
+                                      void handleToggleSelfie(p.id, true, p.selfiePath);
+                                    } else {
+                                      requestApproveSelfie(p, 'row');
+                                    }
+                                  }}
+                                  className="min-h-[38px] px-3 py-1 rounded-lg bg-[#181B23] hover:bg-[#222634] border border-white/10 text-xs font-medium text-zinc-200 cursor-pointer"
+                                >
+                                  {p.verifiedSelfie ? 'Remover selfie' : 'Aprovar selfie'}
+                                </button>
+                              )}
                             </>
                           ) : p.verifiedSelfie ? (
                             <button
@@ -2363,26 +2630,87 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
               )}
 
-              {mediaPreview.kind === 'selfie' && (
-                <div className="px-5 py-3.5 border-t border-white/[0.08] flex items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void handleToggleSelfie(mediaPreview.profileId, true)}
-                    className="min-h-[38px] px-4 py-1.5 rounded-lg bg-[#181B23] hover:bg-[#FF453A]/20 text-[#FF8A84] text-xs font-semibold cursor-pointer"
-                  >
-                    Recusar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void handleToggleSelfie(mediaPreview.profileId, false, mediaPreview.selfiePath)
-                    }
-                    className="min-h-[38px] px-4 py-1.5 rounded-lg bg-[#38BDF8] hover:bg-[#56CCF8] text-[#090A0D] text-xs font-bold cursor-pointer"
-                  >
-                    Aprovar (Selo azul)
-                  </button>
-                </div>
-              )}
+              {mediaPreview.kind === 'selfie' && (() => {
+                const isModalWarnOpen =
+                  pendingApprovalWarning?.source === 'modal' &&
+                  pendingApprovalWarning.profileId === mediaPreview.profileId;
+                return (
+                  <div className="px-5 py-3.5 border-t border-white/[0.08] space-y-2.5">
+                    {isModalWarnOpen && (
+                      <div className="rounded-xl bg-amber-500/15 border border-amber-400/45 p-3 text-xs text-amber-100 space-y-1.5">
+                        <p className="font-bold text-amber-300">
+                          Atenção: prova facial fraca ou incompleta
+                        </p>
+                        <p className="text-[11px] leading-snug">{pendingApprovalWarning.reason}</p>
+                        <p className="text-[11px] text-amber-200/80">
+                          Compare as duas fotos acima com cuidado antes de confirmar.
+                        </p>
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {isModalWarnOpen ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setPendingApprovalWarning(null)}
+                            className="min-h-[38px] px-4 py-1.5 rounded-lg bg-[#181B23] hover:bg-white/10 text-zinc-200 text-xs font-semibold cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const target = pendingApprovalWarning;
+                              setPendingApprovalWarning(null);
+                              if (target) {
+                                void handleToggleSelfie(
+                                  target.profileId,
+                                  false,
+                                  target.selfiePath
+                                );
+                              }
+                            }}
+                            className="min-h-[38px] px-4 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#090A0D] text-xs font-bold cursor-pointer"
+                          >
+                            Sim, liberar mesmo assim
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleSelfie(mediaPreview.profileId, true)}
+                            className="min-h-[38px] px-4 py-1.5 rounded-lg bg-[#181B23] hover:bg-[#FF453A]/20 text-[#FF8A84] text-xs font-semibold cursor-pointer"
+                          >
+                            Recusar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              requestApproveSelfie(
+                                {
+                                  id: mediaPreview.profileId,
+                                  name: mediaPreview.name,
+                                  verifiedSelfie: Boolean(mediaPreview.verifiedSelfie),
+                                  selfieStatus: mediaPreview.selfieStatus,
+                                  selfiePath: mediaPreview.selfiePath,
+                                  faceMatchScore: mediaPreview.faceMatchScore,
+                                  faceLivenessOk: mediaPreview.faceLivenessOk,
+                                  selfieSubmittedAt: mediaPreview.selfieSubmittedAt,
+                                },
+                                'modal'
+                              )
+                            }
+                            className="min-h-[38px] px-4 py-1.5 rounded-lg bg-[#38BDF8] hover:bg-[#56CCF8] text-[#090A0D] text-xs font-bold cursor-pointer"
+                          >
+                            Aprovar (Selo azul)
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         );

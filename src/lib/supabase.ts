@@ -1122,6 +1122,7 @@ export async function fetchFounderDashboardData(): Promise<{
         founderVipExpiresAt: row.founder_vip_expires_at ? String(row.founder_vip_expires_at) : null,
         founderVipPhrase: row.founder_vip_phrase ? String(row.founder_vip_phrase) : null,
         founderVipSeenAt: row.founder_vip_seen_at ? String(row.founder_vip_seen_at) : null,
+        lastLogoutAt: row.last_logout_at ? String(row.last_logout_at) : null,
         createdAt: String(row.created_at),
       };
     });
@@ -1799,3 +1800,13 @@ export async function grantFounderVipSingleInSupabase(
     error: null,
   };
 }
+
+export async function recordMyLogoutInSupabase(profileId: string): Promise<void> {
+  if (!supabase || !profileId) return;
+  try {
+    await supabase.rpc('record_my_logout', { p_profile_id: profileId });
+  } catch {
+    // Graceful non-blocking fallback if Aba 24 SQL hasn't been executed yet
+  }
+}
+

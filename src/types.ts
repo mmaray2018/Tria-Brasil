@@ -195,6 +195,7 @@ export interface UserSession {
   founderVipExpiresAt?: string | null;
   founderVipPhrase?: string | null;
   founderVipSeenAt?: string | null;
+  lastLogoutAt?: string | null;
   createdAt: string;
 }
 
@@ -274,6 +275,7 @@ export interface AdminProfileRow {
   founderVipExpiresAt?: string | null;
   founderVipPhrase?: string | null;
   founderVipSeenAt?: string | null;
+  lastLogoutAt?: string | null;
   createdAt: string;
 }
 

@@ -165,3 +165,118 @@ export function describeMatchScore(score: number | null | undefined): {
   }
   return { label: 'Baixa compatibilidade', tone: 'low' };
 }
+
+export type FacialVerificationKind =
+  | 'verified_biometric'
+  | 'badge_without_proof'
+  | 'pending_review'
+  | 'rejected'
+  | 'not_verified';
+
+export interface FacialVerificationAudit {
+  kind: FacialVerificationKind;
+  shortLabel: string;
+  detail: string;
+  tone: 'emerald' | 'sky' | 'amber' | 'red' | 'zinc';
+  /** True when approving Selo Azul requires an explicit founder warning first. */
+  needsApprovalWarning: boolean;
+  warningReason: string | null;
+}
+
+export interface FacialVerificationInput {
+  verifiedSelfie?: boolean;
+  selfieStatus?: 'none' | 'pending' | 'approved' | 'rejected';
+  selfiePath?: string | null;
+  faceMatchScore?: number | null;
+  faceLivenessOk?: boolean;
+  selfieSubmittedAt?: string | null;
+}
+
+/**
+ * Classifies a profile's facial recognition evidence unambiguously so the founder
+ * never grants a Selo Azul by mistake or confuses a manual badge with a verified face.
+ */
+export function getFacialVerificationAudit(
+  profile: FacialVerificationInput
+): FacialVerificationAudit {
+  const hasScore =
+    typeof profile.faceMatchScore === 'number' && !Number.isNaN(profile.faceMatchScore);
+  const score = hasScore ? Number(profile.faceMatchScore) : null;
+  const livenessOk = Boolean(profile.faceLivenessOk);
+  const strongAutoPass = livenessOk && score !== null && score >= 75;
+  const hasAnyBiometricProof = livenessOk && score !== null && score >= 55;
+
+  const warningReason = strongAutoPass
+    ? null
+    : !livenessOk && score === null
+      ? 'Esta conta NÃO passou pelo reconhecimento facial (sem prova de vida e sem pontuação).'
+      : !livenessOk
+        ? `A prova de vida ao vivo NÃO foi confirmada (pontuação: ${score}%).`
+        : score === null
+          ? 'Sem pontuação automática de compatibilidade facial registrada.'
+          : score < 55
+            ? `Compatibilidade facial BAIXA (${score}%). Risco alto de ser outra pessoa!`
+            : `Compatibilidade facial moderada (${score}%). Confira a selfie lado a lado com atenção.`;
+
+  if (profile.verifiedSelfie || profile.selfieStatus === 'approved') {
+    if (hasAnyBiometricProof) {
+      return {
+        kind: 'verified_biometric',
+        shortLabel: `Facial OK · ${score}%`,
+        detail: `Verificado pelo sistema facial (prova de vida OK + ${score}% de compatibilidade).`,
+        tone: 'emerald',
+        needsApprovalWarning: false,
+        warningReason: null,
+      };
+    }
+    return {
+      kind: 'badge_without_proof',
+      shortLabel: 'Selo SEM prova facial',
+      detail:
+        score !== null
+          ? `Atenção: Selo Azul ativo, mas prova facial incompleta (${score}% · prova de vida ${livenessOk ? 'OK' : 'não confirmada'}).`
+          : 'Atenção: Selo Azul foi ativado sem registro de reconhecimento facial / prova de vida.',
+      tone: 'amber',
+      needsApprovalWarning: true,
+      warningReason,
+    };
+  }
+
+  if (profile.selfieStatus === 'pending' && profile.selfiePath) {
+    return {
+      kind: 'pending_review',
+      shortLabel: score !== null ? `Revisar selfie · ${score}%` : 'Revisar selfie',
+      detail:
+        score !== null
+          ? `Selfie aguardando revisão (${score}% · prova de vida ${livenessOk ? 'OK' : 'não confirmada'}).`
+          : 'Selfie enviada aguardando conferência manual.',
+      tone: 'amber',
+      needsApprovalWarning: !strongAutoPass,
+      warningReason,
+    };
+  }
+
+  if (profile.selfieStatus === 'rejected') {
+    return {
+      kind: 'rejected',
+      shortLabel: 'Selfie recusada',
+      detail:
+        score !== null
+          ? `Selfie recusada (pontuação: ${score}% · prova de vida ${livenessOk ? 'OK' : 'não confirmada'}).`
+          : 'Selfie recusada na revisão.',
+      tone: 'red',
+      needsApprovalWarning: true,
+      warningReason,
+    };
+  }
+
+  return {
+    kind: 'not_verified',
+    shortLabel: 'Sem verificação facial',
+    detail: 'Esta conta ainda não passou pela câmera de reconhecimento facial.',
+    tone: 'zinc',
+    needsApprovalWarning: true,
+    warningReason,
+  };
+}
+

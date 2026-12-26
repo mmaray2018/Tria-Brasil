@@ -9,8 +9,14 @@ import { SwipeDeck } from './components/SwipeDeck';
 import { TinderSidebar } from './components/TinderSidebar';
 import { VerifiedBadge } from './components/VerifiedBadge';
 
+import type { AdminSection } from './components/AdminPanel';
 const AdminPanel = lazy(() =>
   import('./components/AdminPanel').then((m) => ({ default: m.AdminPanel }))
+);
+const FounderNotificationsCenter = lazy(() =>
+  import('./components/FounderNotificationsCenter').then((m) => ({
+    default: m.FounderNotificationsCenter,
+  }))
 );
 const ExploreHub = lazy(() =>
   import('./components/ExploreHub').then((m) => ({ default: m.ExploreHub }))
@@ -101,6 +107,7 @@ import {
   markFounderVipSeenInSupabase,
   markMatchMessagesReadInSupabase,
   recordBlockInSupabase,
+  recordMyLogoutInSupabase,
   recordSwipeInSupabase,
   saveApproxLocationInSupabase,
   saveIdentitySettingsInSupabase,
@@ -171,6 +178,8 @@ export default function App() {
     readStorage<UserSession | null>(STORAGE_KEYS.session, null)
   );
   const [activeTab, setActiveTab] = useState<AppTab>('discover');
+  const [adminTargetSection, setAdminTargetSection] = useState<AdminSection | null>(null);
+  const [adminTargetSection, setAdminTargetSection] = useState<AdminSection | null>(null);
   const [swipedIds, setSwipedIds] = useState<string[]>(() =>
     readStorage<string[]>(STORAGE_KEYS.swiped, [])
   );
@@ -1344,6 +1353,7 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    const leavingProfileId = session?.id;
     setSession(null);
     setPendingGoogleAuth(null);
     setIsFounder(false);
@@ -1351,7 +1361,13 @@ export default function App() {
     setIncomingLikes([]);
     setOutgoingLikes([]);
     setActiveTab('discover');
-    void signOutSupabase();
+    if (leavingProfileId && isSupabaseConfigured) {
+      void recordMyLogoutInSupabase(leavingProfileId).finally(() => {
+        void signOutSupabase();
+      });
+    } else {
+      void signOutSupabase();
+    }
   };
 
   const handleResetApp = () => {
@@ -1756,6 +1772,8 @@ export default function App() {
             <Suspense fallback={<TabLoadingFallback />}>
               <AdminPanel
                 isFounder={isFounder}
+                externalSection={adminTargetSection}
+                onExternalSectionConsumed={() => setAdminTargetSection(null)}
                 onRefreshPublicData={() => void refreshPublicData()}
               />
             </Suspense>
@@ -1877,6 +1895,28 @@ export default function App() {
             expiresAt={session.founderVipExpiresAt}
             phrase={session.founderVipPhrase}
             onClose={handleCloseFounderVipModal}
+          />
+        </Suspense>
+      )}
+      {session && isFounder && (
+        <Suspense fallback={null}>
+          <FounderNotificationsCenter
+            isFounder={isFounder}
+            onOpenAdminSection={(target) => {
+              setAdminTargetSection(target);
+              setActiveTab('admin');
+            }}
+          />
+        </Suspense>
+      )}
+      {session && isFounder && (
+        <Suspense fallback={null}>
+          <FounderNotificationsCenter
+            isFounder={isFounder}
+            onOpenAdminSection={(target) => {
+              setAdminTargetSection(target);
+              setActiveTab('admin');
+            }}
           />
         </Suspense>
       )}
