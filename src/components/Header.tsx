@@ -169,11 +169,11 @@ export const Header: React.FC<HeaderProps> = ({
           isFullscreenTinderTab ? 'lg:hidden' : ''
         }`}
       >
-        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-6">
+        <div className="max-w-7xl mx-auto h-full px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-6">
           <button
             type="button"
             onClick={() => onSelectTab('discover')}
-            className="font-display text-xl font-extrabold tracking-tight whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5"
+            className="font-display text-lg sm:text-xl font-extrabold tracking-tight whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1 sm:gap-1.5 min-w-0"
           >
             {!isDisguised ? (
               <FlamingHeartLogo size="sm" />

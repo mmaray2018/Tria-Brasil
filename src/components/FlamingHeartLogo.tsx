@@ -66,11 +66,17 @@ export const FlamingHeartLogo: React.FC<FlamingHeartLogoProps> = ({
       role={decorative ? undefined : 'img'}
       aria-label={decorative ? undefined : 'Coração em chamas Trisal Brasil'}
     >
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -top-1 rounded-full bg-gradient-to-t from-[#FD297B]/45 via-[#FF6A1A]/40 to-[#FDE047]/30 blur-md animate-tria-heart-glow"
+      />
       <svg
+        width="64"
+        height="78"
         viewBox="0 0 64 78"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="w-full h-full overflow-visible drop-shadow-[0_0_8px_rgba(255,107,43,0.58)]"
+        className="relative block w-full h-full overflow-visible"
         focusable="false"
       >
         <defs>

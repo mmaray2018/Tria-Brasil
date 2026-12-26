@@ -316,7 +316,6 @@
   .tria-flame-part {
     transform-box: fill-box;
     transform-origin: 50% 94%;
-    will-change: transform, opacity;
   }
 
   .animate-tria-flame-outer {

@@ -247,8 +247,8 @@ export function applyDisguiseToDocument(id?: AppDisguiseId): void {
     upsertMeta('theme-color', option.themeColor);
     upsertMeta('apple-mobile-web-app-title', 'Trisal Brasil');
     upsertHeadLink('manifest', option.manifestHref);
-    upsertHeadLink('apple-touch-icon', option.appleTouchIcon);
-    upsertHeadLink('icon', '/icon.svg', { type: 'image/svg+xml' });
+    upsertHeadLink('apple-touch-icon', `${option.appleTouchIcon}?v=chamas`);
+    upsertHeadLink('icon', '/pwa-192x192.png?v=chamas', { type: 'image/png' });
   }
 }
 
