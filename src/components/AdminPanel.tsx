@@ -1475,64 +1475,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
               </div>
 
-              {/* Facial verification guide & filter chips */}
-              <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="font-display text-sm font-bold text-white">
-                      Guia de Verificação Facial (Selo Azul)
-                    </h2>
-                    <p className="text-[11px] text-zinc-400">
-                      Confira sempre o selo abaixo antes de confiar ou liberar o Selo Azul. Aprovar conta sem prova facial dispara um aviso de segurança.
-                    </p>
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]">
-                  <div className="rounded-xl bg-emerald-500/10 border border-emerald-400/25 px-3 py-2 text-emerald-200">
-                    <p className="font-bold">Verde · Facial OK</p>
-                    <p className="text-emerald-200/80">Passou pela câmera + prova de vida + nota de compatibilidade.</p>
-                  </div>
-                  <div className="rounded-xl bg-amber-500/10 border border-amber-400/30 px-3 py-2 text-amber-200">
-                    <p className="font-bold">Âmbar · Atenção</p>
-                    <p className="text-amber-200/80">Selfie pendente OU Selo Azul ativo sem prova facial completa.</p>
-                  </div>
-                  <div className="rounded-xl bg-red-500/10 border border-red-400/25 px-3 py-2 text-red-200">
-                    <p className="font-bold">Vermelho · Recusada</p>
-                    <p className="text-red-200/80">Selfie recusada na revisão. Não liberar sem nova verificação.</p>
-                  </div>
-                  <div className="rounded-xl bg-zinc-800/70 border border-white/10 px-3 py-2 text-zinc-300">
-                    <p className="font-bold">Cinza · Não verificada</p>
-                    <p className="text-zinc-400">Ainda não passou pelo reconhecimento facial ao vivo.</p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {(
-                    [
-                      ['all', `Todos (${facialCounts.all})`],
-                      ['verified_biometric', `Facial OK (${facialCounts.verified_biometric})`],
-                      ['pending_review', `Pendentes (${facialCounts.pending_review})`],
-                      ['badge_without_proof', `Selo SEM prova (${facialCounts.badge_without_proof})`],
-                      ['not_verified', `Sem verificação (${facialCounts.not_verified})`],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => setFacialFilter(key)}
-                      className={`min-h-[32px] px-3 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
-                        facialFilter === key
-                          ? key === 'badge_without_proof'
-                            ? 'bg-amber-400 text-[#090A0D] border-amber-300'
-                            : 'bg-white text-[#090A0D] border-white'
-                          : 'bg-[#090A0D] text-zinc-300 border-white/10 hover:border-white/25'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
               {/* Profiles management */}
               <div className="rounded-2xl bg-[#12141A] border border-white/[0.08] overflow-hidden">
                 <div className="px-5 py-3.5 border-b border-white/[0.07]">

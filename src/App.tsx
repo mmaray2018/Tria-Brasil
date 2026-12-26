@@ -179,7 +179,6 @@ export default function App() {
   );
   const [activeTab, setActiveTab] = useState<AppTab>('discover');
   const [adminTargetSection, setAdminTargetSection] = useState<AdminSection | null>(null);
-  const [adminTargetSection, setAdminTargetSection] = useState<AdminSection | null>(null);
   const [swipedIds, setSwipedIds] = useState<string[]>(() =>
     readStorage<string[]>(STORAGE_KEYS.swiped, [])
   );
@@ -1895,17 +1894,6 @@ export default function App() {
             expiresAt={session.founderVipExpiresAt}
             phrase={session.founderVipPhrase}
             onClose={handleCloseFounderVipModal}
-          />
-        </Suspense>
-      )}
-      {session && isFounder && (
-        <Suspense fallback={null}>
-          <FounderNotificationsCenter
-            isFounder={isFounder}
-            onOpenAdminSection={(target) => {
-              setAdminTargetSection(target);
-              setActiveTab('admin');
-            }}
           />
         </Suspense>
       )}
