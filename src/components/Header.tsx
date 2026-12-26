@@ -173,14 +173,14 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={() => onSelectTab('discover')}
-            className="font-display text-xl font-extrabold tracking-tight tria-gradient-text whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5"
+            className="font-display text-xl font-extrabold tracking-tight whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5"
           >
             {!isDisguised ? (
               <FlamingHeartLogo size="sm" />
             ) : (
-              <Flame className="w-5 h-5 text-[#FD297B] fill-[#FD297B]" />
+              <Flame className="w-5 h-5 text-[#FD297B] fill-[#FD297B] shrink-0" />
             )}
-            <span>Trisal Brasil</span>
+            <span className="tria-gradient-text">Trisal Brasil</span>
           </button>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
