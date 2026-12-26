@@ -138,10 +138,23 @@ async function verifyFounderJwt(authHeader: string): Promise<{
 
 function cleanSecret(raw: string | undefined): string {
   if (!raw) return '';
-  return raw
+  let val = raw
     .trim()
     .replace(/^["'`]+|["'`]+$/g, '')
-    .replace(/\s+/g, '');
+    .trim();
+  // Strip accidental key prefix like "IG_ACCESS_TOKEN=" or "access_token=" or "Bearer "
+  val = val.replace(/^(IG_ACCESS_TOKEN|access_token)\s*=\s*/i, '');
+  val = val.replace(/^Bearer\s+/i, '');
+  // If a full callback URL containing access_token=... was pasted, extract only the token value
+  const urlTokenMatch = val.match(/[?#&]access_token=([^&#\s]+)/i);
+  if (urlTokenMatch?.[1]) {
+    try {
+      val = decodeURIComponent(urlTokenMatch[1]);
+    } catch {
+      val = urlTokenMatch[1];
+    }
+  }
+  return val.replace(/^["'`]+|["'`]+$/g, '').replace(/\s+/g, '');
 }
 
 function classifyTokenKind(token: string): 'instagram' | 'facebook' | 'unknown' {
@@ -150,19 +163,41 @@ function classifyTokenKind(token: string): 'instagram' | 'facebook' | 'unknown' 
   return 'unknown';
 }
 
+function describeTokenShape(token: string): string {
+  const len = token.length;
+  if (/^https?:\/\//i.test(token)) {
+    return `um link URL (${len} caracteres) — cole só o token, não o link inteiro`;
+  }
+  if (/^code=/i.test(token) || (/^AQ/i.test(token) && len > 40)) {
+    return `um código temporário de login (${len} caracteres), não um token de acesso`;
+  }
+  if (/^[0-9a-f]{32}$/i.test(token)) {
+    return `32 caracteres hexadecimais — isso é a Chave Secreta do App (App Secret), não o token`;
+  }
+  if (/^\d{10,20}$/.test(token)) {
+    return `apenas números (${len} dígitos) — isso é um ID, não o token`;
+  }
+  if (len < 40) {
+    return `texto muito curto (${len} caracteres) — um token da Meta tem mais de 100 caracteres`;
+  }
+  if (/^IG/i.test(token)) return `token IG... (${len} caracteres)`;
+  if (/^EAA/i.test(token)) return `token EAA... (${len} caracteres)`;
+  return `formato desconhecido (${len} caracteres)`;
+}
+
 async function fetchIgProfile(
   igToken: string
 ): Promise<{ id: string; username: string; accountType: string; graphBase: string }> {
   const tokenKind = classifyTokenKind(igToken);
 
-  // If the user generated a Facebook Login token (EAA...), resolve IG account via graph.facebook.com
+  // If the user generated a Facebook Login / Unified Login SUAT token (EAA...), resolve IG account via graph.facebook.com
   if (tokenKind === 'facebook') {
+    const authHeaders = { Authorization: `Bearer ${igToken}` };
+
+    // 1) Try Facebook Page -> linked Instagram Business Account
     const fbRes = await fetch(
       'https://graph.facebook.com/v22.0/me/accounts?fields=id,name,instagram_business_account{id,username}',
-      {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${igToken}` },
-      }
+      { method: 'GET', headers: authHeaders }
     );
     const fbData = (await fbRes.json()) as {
       data?: Array<{
@@ -180,8 +215,51 @@ async function fetchIgProfile(
         graphBase: 'https://graph.facebook.com/v22.0',
       };
     }
+
+    // 2) Try Unified Login SUAT -> assigned_instagram_accounts (no Facebook Page required)
+    const assignedRes = await fetch(
+      'https://graph.facebook.com/v22.0/me/assigned_instagram_accounts?fields=id,username',
+      { method: 'GET', headers: authHeaders }
+    );
+    const assignedData = (await assignedRes.json()) as {
+      data?: Array<{ id?: string; username?: string }>;
+      error?: { message?: string };
+    };
+    const assignedIg = assignedData.data?.find((a) => a.id);
+    if (assignedRes.ok && assignedIg?.id) {
+      return {
+        id: String(assignedIg.id),
+        username: String(assignedIg.username || ''),
+        accountType: 'PROFISSIONAL',
+        graphBase: 'https://graph.facebook.com/v22.0',
+      };
+    }
+
+    // 3) If IG_USER_ID env var is provided explicitly, test reading it directly
+    const envIgId = cleanSecret(process.env.IG_USER_ID);
+    if (envIgId) {
+      const directRes = await fetch(
+        `https://graph.facebook.com/v22.0/${encodeURIComponent(envIgId)}?fields=id,username`,
+        { method: 'GET', headers: authHeaders }
+      );
+      const directData = (await directRes.json()) as { id?: string; username?: string };
+      if (directRes.ok && directData.id) {
+        return {
+          id: String(directData.id),
+          username: String(directData.username || ''),
+          accountType: 'PROFISSIONAL',
+          graphBase: 'https://graph.facebook.com/v22.0',
+        };
+      }
+    }
+
+    // 4) Last check: debug message if token itself is invalid/expired
+    if (!fbRes.ok && fbData.error?.message) {
+      throw new Error(sanitizeErrorText(fbData.error.message, igToken));
+    }
+
     throw new Error(
-      'Você colou um token do Facebook (EAA...), mas nenhuma conta do Instagram vinculada a uma Página do Facebook foi encontrada. Use o token gerado em "API com login do Instagram" (começa com IG...).'
+      'Token válido da Meta, mas nenhuma conta do Instagram foi liberada para ele ainda. Ao autorizar no URL de login, marque a sua conta do Instagram (ou defina IG_USER_ID na Vercel).'
     );
   }
 
@@ -202,9 +280,9 @@ async function fetchIgProfile(
     const rawMsg = data.error?.message || 'Não foi possível validar o token no Instagram.';
     if (/active access token/i.test(rawMsg) || data.error?.code === 190 || data.error?.code === 2500) {
       throw new Error(
-        `O token em IG_ACCESS_TOKEN foi recusado pela Meta (inativo, expirado ou copiado incompleto; início detectado: ${
-          tokenKind === 'instagram' ? 'IG...' : 'formato diferente de IG...'
-        }). Gere um novo token em "API com login do Instagram", atualize na Vercel e faça Redeploy.`
+        `O valor salvo em IG_ACCESS_TOKEN foi recusado pela Meta — detectado: ${describeTokenShape(
+          igToken
+        )}. Confira o valor em Production na Vercel e faça Redeploy.`
       );
     }
     throw new Error(sanitizeErrorText(rawMsg, igToken));
